@@ -82,7 +82,7 @@ JSON-LD 構造化データは `src/libs/seo/jsonLd.ts` で生成（WebSite・Bre
 
 OG 画像（各 `opengraph-image.tsx`、`next/og` の `ImageResponse`）は Node.js Runtime で生成する（Edge Runtime は Next.js で非推奨のため使わない）。
 
-`src/app/sitemap.ts` — MicroCMS の記事・カテゴリ・タグを取得して `/sitemap.xml` を動的生成（`revalidate = 3600`）。認証ミドルウェアの対象のままで、未ログインでは取得できない（サイト全体がログイン必須でクローラーは中身を読めず、記事 ID・カテゴリ・タグの一覧を外部に出さないため）。そのため `robots.txt` に `Sitemap:` 行は出さない。
+`src/app/sitemap.ts` — MicroCMS の記事・カテゴリ・タグを取得して `/sitemap.xml` を生成する（ビルド時に静的生成し、ISR の `revalidate = 3600` で再生成）。取得に失敗したら空の一覧にせずに投げる（ISR の再生成は失敗扱いになり前回の sitemap が出続ける。Next.js がエラーをログに出し、約 30 秒後に再生成をやり直す。ビルド時はビルドが失敗する。以前は `.catch(() => [])` で抜けのある sitemap を 1 時間キャッシュしえた。#79）。個別のページではないので `handleMicroCMSError` は通さない。認証ミドルウェアの対象のままで、未ログインでは取得できない（サイト全体がログイン必須でクローラーは中身を読めず、記事 ID・カテゴリ・タグの一覧を外部に出さないため）。そのため `robots.txt` に `Sitemap:` 行は出さない。
 `src/app/robots.ts` — 全クローラーは `/api/`・`/auth/`・`/blog/*/preview/` を拒否。主要 AI クローラー（GPTBot・Google-Extended・ClaudeBot 等 6種）はサイト全体を拒否。`robots.txt` は認証ミドルウェア（`src/proxy.ts` の `matcher`）から除外しており、未ログインのクローラーも取得できる。
 
 ## フォント
