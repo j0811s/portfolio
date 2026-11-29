@@ -104,6 +104,10 @@ M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/goo
 
 ページ遷移は network-first でオフライン時に `precache-v1` の `/offline/`（`src/app/offline/page.tsx`。共通ヘッダー・フッターや MicroCMS 依存を持たない独立したページ）にフォールバックする。ページ本文や API レスポンスはキャッシュしない。`offline` と `sw.js` も `manifest.webmanifest` / アイコン群と同様に認証ミドルウェアの `matcher` から除外している。
 
+## Node.js のバージョン
+
+Node.js のバージョンは 2 か所で決まる。ローカル（nvm など）と CI（`check.yml` の `node-version-file`）は `.nvmrc`、Vercel のビルドと実行環境（Functions。SSR・API ルート・ISR の再生成）は `package.json` の `engines.node` を使う（Vercel はプロジェクト設定より `engines` を優先する）。`engines.node` は `26.x` のようにメジャーバージョンだけ固定する（Vercel は 26 系の最新版を使うので、マイナー・パッチは `.nvmrc` と一致するとは限らない）。`>=26` のように上限が無いと、Vercel は新しいメジャーバージョンが使えるようになった時点でビルドの Node.js を自動で上げる（ビルドログに `Detected "engines"` の警告が出ていた。#90）。メジャーバージョンを上げるときは、`.nvmrc`・`engines.node` を同じ PR でまとめて更新し、型の `@types/node` も同じメジャーにそろえる（`engines` は `npm install` で `package-lock.json` の写しも更新される）。
+
 ## 依存パッケージの overrides
 
 `package.json` の `overrides` で `guarded-fetch` 配下の `undici` を `7.30.2` に固定している（#54）。`just-bash@3.6.0` が依存する `guarded-fetch@0.1.3` は `undici@7.29.0` を固定で要求し、`npm audit` に high（GHSA-r53p-7pc4-xj5r など、修正は 7.30.1 以降）が出るため。`just-bash` は 404 ページのターミナル演出でブラウザ内だけで使い、ブラウザ用バンドルは `undici` を読み込まないので実害はない。`just-bash` の更新で `guarded-fetch` が `undici` 7.30.1 以降を要求するようになったら、この overrides を削除する（残すと上流の新しい `undici` を古い版に押し戻してしまう）。
