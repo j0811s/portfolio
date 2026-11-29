@@ -128,4 +128,49 @@ describe('Pagination', () => {
     );
     expect(screen.queryByRole('link', { name: '2' })).toBeNull();
   });
+
+  describe('アクセシビリティ', () => {
+    it('nav を「ページ送り」という名前で区別できる', () => {
+      render(<Pagination pager={{ totalCount: 30, limit: 10, currentPage: 1 }} />);
+      expect(screen.getByRole('navigation', { name: 'ページ送り' })).toBeTruthy();
+    });
+
+    it.each([
+      ['リンク', undefined],
+      ['ボタン', vi.fn()],
+    ])('%s のページ送りでは、今のページにだけ aria-current="page" が付く', (_, onPageChange) => {
+      const { container } = render(
+        <Pagination
+          pager={{ totalCount: 50, limit: 10, currentPage: 2 }}
+          onPageChange={onPageChange}
+        />
+      );
+
+      const current = container.querySelectorAll('[aria-current]');
+      expect(current).toHaveLength(1);
+      expect(current[0]?.getAttribute('aria-current')).toBe('page');
+      expect(current[0]?.textContent).toBe('2');
+    });
+
+    it('省略記号の ... は li ごと読み上げない（aria-hidden）', () => {
+      render(<Pagination pager={{ totalCount: 100, limit: 10, currentPage: 5 }} />);
+      const omits = screen.getAllByText('...');
+      expect(omits).toHaveLength(2);
+      for (const omit of omits) {
+        expect(omit.closest('li')?.getAttribute('aria-hidden')).toBe('true');
+      }
+
+      // 支援技術から見えるリスト項目は、1・3〜7・10 の 7 件だけ（省略記号の 2 件は含まない）
+      expect(screen.getAllByRole('listitem')).toHaveLength(7);
+    });
+
+    it('今のページの li に、ページ番号がそのまま class 名として付かない', () => {
+      const { container } = render(
+        <Pagination pager={{ totalCount: 50, limit: 10, currentPage: 2 }} />
+      );
+      for (const li of container.querySelectorAll('li')) {
+        expect([...li.classList].some((name) => /^\d+$/.test(name))).toBe(false);
+      }
+    });
+  });
 });
