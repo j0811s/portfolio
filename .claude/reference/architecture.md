@@ -97,7 +97,7 @@ M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/goo
 
 `src/app/manifest.ts` — `sitemap.ts` / `robots.ts` と同じファイル規約で `/manifest.webmanifest` を生成し、ホーム画面への追加・スタンドアロン起動を可能にする。`shortcuts` により、ホーム画面アイコン長押しメニューからブログ一覧・検索・スキル一覧・お問い合わせへ直接遷移できる。アイコンは `purpose: 'any'`（`icon-192.png` / `logo.png`）と `purpose: 'maskable'`（`icon-maskable-512.png`）を別ファイルに分けている。maskable用はOSのマスク形状（丸型・角丸など）で端が切り取られてもロゴが欠けないよう、セーフゾーン（中央80%円）内に収めた上で背景色（`background_color`）を全面に敷いた専用画像。マニフェスト本体と、そこが参照する `public/icon-192.png` / `public/icon-maskable-512.png` / `public/logo.png` は認証ミドルウェア（`src/proxy.ts` の `matcher`）から除外しており、未ログイン状態でも取得できる。`layout.tsx` の `viewport.themeColor` は OS のカラースキーム（`prefers-color-scheme`）に連動し、サイト内の Cookie ベースのテーマ切替とは独立している。
 
-`public/sw.js` は外部依存のない手書きの Service Worker で、`layout.tsx` のインラインスクリプト（テーマ初期化スクリプトと同じパターン）から登録される。キャッシュは用途別に2系統に分離している。
+`public/sw.js` は外部依存のない手書きの Service Worker で、`layout.tsx` のインラインスクリプト（テーマ初期化スクリプトと同じパターン）から登録される。スクリプトの中身は `src/libs/pwa/registerServiceWorker.ts` の `swRegisterScript`。登録に失敗してもページの表示は止めず、原因を追えるよう `console.warn` に残す（#85）。キャッシュは用途別に2系統に分離している。
 
 - `precache-v1`（install時に確定）: `/offline/` とその `<link rel="stylesheet">`（ビルド毎にファイル名がハッシュ化されるため、キャッシュ済みHTMLから実際のhrefを読み取って動的に取得する）、`icon-192.png`。オンラインで一度も `/offline/` を開いたことがなくても、初回オフライン時からフォールバックページがスタイル込みで表示される。
 - `runtime-v1`（`/_next/static/*` の cache-first ランタイムキャッシュ）: コンテンツハッシュ付きで実質不変だが、デプロイの度に新しいファイルが積み上がり続けるため、件数上限（`MAX_RUNTIME_ENTRIES`）を超えたら挿入順で古いエントリから間引く。`activate` イベントのクリーンアップは `precache-v1` / `runtime-v1` 以外のキャッシュ名を削除する。
