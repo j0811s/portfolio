@@ -81,5 +81,11 @@
     "guarded-fetch": {
       "undici": "7.30.2"
     }
+  },
+  "allowScripts": {
+    "@mongodb-js/zstd": false,
+    "@parcel/watcher": false,
+    "fsevents": false,
+    "node-liblzma": false
   }
 }
