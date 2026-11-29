@@ -55,7 +55,7 @@ export default async function Page({ params }: Props) {
   ];
 
   const type = {
-    slug: 'categories',
+    slug: 'categories' as const,
     id: catId,
     name: catName,
   };

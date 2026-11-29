@@ -10,7 +10,8 @@ type Props = {
   title: string;
   contents: ComponentProps<typeof ArticleCardList>['contents'];
   pager: ComponentProps<typeof Pagination>['pager'];
-  type?: ComponentProps<typeof Pagination>['type'];
+  // 一覧のページ送りのリンク先に使う。省略すると全記事の一覧（/blog/?page=N）へのリンクになるので必須にする
+  type: NonNullable<ComponentProps<typeof Pagination>['type']>;
 };
 
 /** アーカイブ・カテゴリ・タグ別の記事一覧ページ（1ページ目・2ページ目以降）で共通のレイアウト */

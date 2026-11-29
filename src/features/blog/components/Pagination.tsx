@@ -1,5 +1,6 @@
 import styles from '@/src/features/blog/styles/Pagination.module.css';
 import Link from 'next/link';
+import { type ListSlug, listPath } from '@/src/libs/blog/listPath';
 
 type PaginationParam = {
   pager: {
@@ -8,8 +9,8 @@ type PaginationParam = {
     currentPage?: number;
   };
   type?: {
-    slug?: string;
-    id?: string;
+    slug: ListSlug;
+    id: string;
     name?: string;
   };
   onPageChange?: (page: number) => void;
@@ -21,7 +22,14 @@ export default function Pagination({ pager, type, onPageChange }: PaginationPara
 
   const pageCount: number[] = [...Array(Math.ceil(totalCount / limit)).keys()];
 
-  const urlPath = !type?.slug ? '/blog/page/' : `/blog/${type?.slug}/${type?.id}/page/`;
+  /**
+   * ページ番号のリンク先。`trailingSlash: true` に合わせて末尾を `/` にし、1 ページ目は canonical と同じ一覧の先頭を指す（#78）。
+   * `type` が無いときは統合した一覧（`/blog/?page=N`）を指す（`/blog/page/N/` は転送するだけのルートのため）。
+   */
+  const pageHref = (page: number): string => {
+    if (type) return listPath(type.slug, type.id, page === 1 ? undefined : page);
+    return page === 1 ? '/blog/' : `/blog/?page=${page}`;
+  };
 
   const currentPageCheck = (page: number): boolean => currentPage === page + 1;
 
@@ -34,7 +42,7 @@ export default function Pagination({ pager, type, onPageChange }: PaginationPara
       );
     }
     return (
-      <Link className={styles.pageLink} href={`${urlPath}${page}`}>
+      <Link className={styles.pageLink} href={pageHref(page)}>
         {label}
       </Link>
     );

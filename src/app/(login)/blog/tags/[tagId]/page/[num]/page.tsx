@@ -76,7 +76,7 @@ export default async function Page({ params }: Props) {
   ];
 
   const type = {
-    slug: 'tags',
+    slug: 'tags' as const,
     id: tagId,
     name: tagName,
   };
