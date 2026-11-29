@@ -108,6 +108,17 @@ M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/goo
 
 `package.json` の `overrides` で `guarded-fetch` 配下の `undici` を `7.30.2` に固定している（#54）。`just-bash@3.6.0` が依存する `guarded-fetch@0.1.3` は `undici@7.29.0` を固定で要求し、`npm audit` に high（GHSA-r53p-7pc4-xj5r など、修正は 7.30.1 以降）が出るため。`just-bash` は 404 ページのターミナル演出でブラウザ内だけで使い、ブラウザ用バンドルは `undici` を読み込まないので実害はない。`just-bash` の更新で `guarded-fetch` が `undici` 7.30.1 以降を要求するようになったら、この overrides を削除する（残すと上流の新しい `undici` を古い版に押し戻してしまう）。
 
+## 依存パッケージの install script（allowScripts）
+
+npm 11.20 は、`package.json` の `allowScripts` に無い依存パッケージの install script を**実行したうえで**警告を出す（`--strict-allow-scripts` ならエラー。npm の docs には「既定でブロック」とあるが、11.20.0 の実装は警告だけ）。`false` にしたパッケージの install script だけが実行されない。次の 4 つは install script が要らないので、`false` で明示的に拒否している（#67）。拒否する前はこれらの install script が実行されていた（ネイティブビルドやビルド済みバイナリのダウンロード）。
+
+- `@mongodb-js/zstd` — `just-bash` の optionalDependencies（zstd 圧縮のネイティブ実装）。`just-bash` は 404 ページのターミナル演出でブラウザ内だけで使い、ブラウザ用バンドルはこれを読み込まない（Node 用バンドルも遅延 import で、無くても落ちない）
+- `node-liblzma` — 同じく `just-bash` の optionalDependencies（xz 圧縮）。理由は `@mongodb-js/zstd` と同じ。macOS ではネイティブビルドに失敗して optional として外れるため、ローカルには入っておらず、`npm install-scripts deny` では指定できない（`package.json` を直接編集した）
+- `@parcel/watcher` — `sass` の optionalDependencies（`sass --watch` のファイル監視）。install script は `npm_config_build_from_source=true` のときしか動かず、ネイティブ本体はプラットフォーム別のビルド済みパッケージ（`@parcel/watcher-*`）にある。Next.js の Sass コンパイルは監視機能も使わない
+- `fsevents` — `vite`（Vitest）の optionalDependencies で macOS だけに入る。実際のパッケージには install script も `binding.gyp` も無く、ビルド済みの `fsevents.node` を同梱している。lockfile の `hasInstallScript: true` に由来する警告を消すための記録
+
+依存の更新で install script を持つパッケージが増えると、`npm install` で同じ警告が出るので、そのつど要否を確かめて `deny` か `approve` で記録する。ネイティブビルドを走らせないよう、`npm install-scripts approve --all` は使わない。`npm install-scripts prune`（インストールされていないパッケージの行を消す）は、Linux では `fsevents` が、macOS では `node-liblzma` が入らないため、実行するとその行が消える。prune の後は消えた行を戻す。
+
 ## Lint・フォーマット
 
 Biome（`biome.json`）で lint とフォーマットを一元管理する。ESLint は使用していない。husky + lint-staged により `git commit` 時に `src/` 以下のステージ済みファイルへ自動実行される。`.ts/.tsx` はフォーマット後に lint チェック、`.css` は同様。lint エラーはコミットをブロックし、自動修正は行わない。フォーマットのみ自動修正される。
