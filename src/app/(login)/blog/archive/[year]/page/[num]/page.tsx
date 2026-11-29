@@ -64,7 +64,7 @@ export default async function Page({ params }: Props) {
   ];
 
   const type = {
-    slug: 'archive',
+    slug: 'archive' as const,
     id: year,
     name: yearLabel,
   };

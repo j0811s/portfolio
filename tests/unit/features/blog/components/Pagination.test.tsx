@@ -32,7 +32,7 @@ describe('Pagination', () => {
   it('現在ページ以外はリンクで表示される', () => {
     render(<Pagination pager={{ totalCount: 30, limit: 10, currentPage: 1 }} />);
     const page2 = screen.getByRole('link', { name: '2' });
-    expect(page2.getAttribute('href')).toBe('/blog/page/2');
+    expect(page2.getAttribute('href')).toBe('/blog/?page=2');
   });
 
   it('currentPage <= 3 の場合は先頭省略記号が表示されない', () => {
@@ -47,7 +47,7 @@ describe('Pagination', () => {
     // currentPage=5: firstPageNumber 表示, lastPageNumber(5+2=7 < 10)も表示
     render(<Pagination pager={{ totalCount: 100, limit: 10, currentPage: 5 }} />);
     const page1Link = screen.getByRole('link', { name: '1' });
-    expect(page1Link.getAttribute('href')).toBe('/blog/page/1');
+    expect(page1Link.getAttribute('href')).toBe('/blog/');
     expect(screen.getAllByText('...').length).toBe(2);
   });
 
@@ -55,7 +55,7 @@ describe('Pagination', () => {
     // currentPage=5, 10ページ: 5+2=7 < 10 -> 表示
     render(<Pagination pager={{ totalCount: 100, limit: 10, currentPage: 5 }} />);
     const lastLink = screen.getByRole('link', { name: '10' });
-    expect(lastLink.getAttribute('href')).toBe('/blog/page/10');
+    expect(lastLink.getAttribute('href')).toBe('/blog/?page=10');
   });
 
   it('currentPage + 2 >= 全ページ数 の場合は末尾省略記号が表示されない', () => {
@@ -73,13 +73,36 @@ describe('Pagination', () => {
       />
     );
     const link = screen.getByRole('link', { name: '2' });
-    expect(link.getAttribute('href')).toBe('/blog/categories/cat-1/page/2');
+    expect(link.getAttribute('href')).toBe('/blog/categories/cat-1/page/2/');
   });
 
-  it('type.slug が未指定の場合は /blog/page/ パスで URL が生成される', () => {
-    render(<Pagination pager={{ totalCount: 20, limit: 10, currentPage: 1 }} />);
-    const link = screen.getByRole('link', { name: '2' });
-    expect(link.getAttribute('href')).toBe('/blog/page/2');
+  it.each([
+    ['tags', 'react'],
+    ['categories', 'frontend'],
+    ['archive', '2024'],
+  ] as const)(
+    '%s の一覧では、1 ページ目は一覧の先頭、それ以外は末尾が / の page/N/ を指す',
+    (slug, id) => {
+      // 10 ページ中の 5 ページ目: 1・3・4・6・7・10 がリンクになる
+      render(
+        <Pagination pager={{ totalCount: 100, limit: 10, currentPage: 5 }} type={{ slug, id }} />
+      );
+      expect(screen.getByRole('link', { name: '1' }).getAttribute('href')).toBe(
+        `/blog/${slug}/${id}/`
+      );
+      expect(screen.getByRole('link', { name: '4' }).getAttribute('href')).toBe(
+        `/blog/${slug}/${id}/page/4/`
+      );
+      expect(screen.getByRole('link', { name: '10' }).getAttribute('href')).toBe(
+        `/blog/${slug}/${id}/page/10/`
+      );
+    }
+  );
+
+  it('type が未指定の場合は、転送用の /blog/page/N/ ではなく統合した一覧の URL を指す', () => {
+    render(<Pagination pager={{ totalCount: 30, limit: 10, currentPage: 2 }} />);
+    expect(screen.getByRole('link', { name: '1' }).getAttribute('href')).toBe('/blog/');
+    expect(screen.getByRole('link', { name: '3' }).getAttribute('href')).toBe('/blog/?page=3');
   });
 
   it('onPageChangeが渡された場合はbuttonが描画されクリックでコールバックが呼ばれる', () => {
