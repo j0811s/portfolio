@@ -361,4 +361,97 @@ describe('SearchExperience', () => {
 
     expect(mockFetch).toHaveBeenCalledWith('/api/blog?q=Hono&limit=12', expect.anything());
   });
+
+  it('デバウンスの待ち時間中に前の検索結果が届いて再レンダーされても、次の検索は実行される', async () => {
+    // 1 回目の検索のレスポンスを、2 回目の入力の待ち時間中に返すため手動で解決する
+    let resolveFirst: (value: unknown) => void = () => {};
+    mockFetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+
+    // initialPage は 1 にする（setPage(1) で再レンダーが起きない条件で、検索結果による再レンダーだけを確かめる。
+    // setPage(1) による再レンダーは「キーワード変更でページが1にリセットされる」で確かめている）
+    render(
+      <SearchExperience
+        initialKeyword=""
+        initialPage={1}
+        initialContents={[]}
+        initialTotalCount={0}
+      />
+    );
+    const input = screen.getByPlaceholderText('キーワードで検索');
+
+    fireEvent.change(input, { target: { value: 'Next' } });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(input, { target: { value: 'Next React' } });
+    await vi.advanceTimersByTimeAsync(100);
+    // 待ち時間の途中で 1 回目の結果が届き、setContents などで再レンダーされる
+    resolveFirst({
+      ok: true,
+      json: () => Promise.resolve({ contents: [createBlogPost()], totalCount: 1 }),
+    });
+    // fetch → res.json() → then の Promise の連鎖を進める（時間は進めない）
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText('テスト記事')).toBeTruthy();
+
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      '/api/blog?q=Next+React&limit=12',
+      expect.anything()
+    );
+  });
+
+  it('300ms 以内の連続入力では、最後の入力から 300ms 後に最後の値で 1 回だけ検索する', async () => {
+    render(
+      <SearchExperience
+        initialKeyword=""
+        initialPage={1}
+        initialContents={[]}
+        initialTotalCount={0}
+      />
+    );
+    const input = screen.getByPlaceholderText('キーワードで検索');
+
+    fireEvent.change(input, { target: { value: 'H' } });
+    await vi.advanceTimersByTimeAsync(100);
+    fireEvent.change(input, { target: { value: 'Ho' } });
+    await vi.advanceTimersByTimeAsync(100);
+    fireEvent.change(input, { target: { value: 'Hon' } });
+
+    await vi.advanceTimersByTimeAsync(299);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledWith('/api/blog?q=Hon&limit=12', expect.anything());
+  });
+
+  it('StrictMode 下でもキーワードを変えたときの検索は 1 回だけ', async () => {
+    render(
+      <StrictMode>
+        <SearchExperience
+          initialKeyword=""
+          initialPage={1}
+          initialContents={[]}
+          initialTotalCount={0}
+        />
+      </StrictMode>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('キーワードで検索'), {
+      target: { value: 'Hono' },
+    });
+    await flush();
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledWith('/api/blog?q=Hono&limit=12', expect.anything());
+  });
 });

@@ -8,7 +8,7 @@ import { SectionTitle } from '@/src/components';
 import { LIMIT } from '@/src/constants/blog';
 import { faSearch, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 type Props = {
   initialKeyword: string;
@@ -84,7 +84,13 @@ export default function SearchExperience({
     window.history.replaceState(null, '', queryString ? `/blog/?${queryString}` : '/blog/');
   };
 
-  // react-doctor-disable-next-line react-doctor/no-fetch-in-effect -- デバウンス付きのライブ検索として意図的に effect で取得する
+  // デバウンス後の検索は Effect Event で呼ぶ。runSearch はレンダーごとに作り直されるため、
+  // 下の effect の依存配列に入れると、待ち時間中の再レンダーでクリーンアップがタイマーを消し、
+  // 再実行された effect はキーワードのガードで return して検索が実行されなくなる
+  const runDebouncedSearch = useEffectEvent((value: string) => {
+    runSearch(value, 1);
+  });
+
   useEffect(() => {
     // previousKeywordRef (not a boolean flag) makes this guard idempotent under React
     // StrictMode's dev-mode double-invoked effects — see the StrictMode bugfix in this
@@ -99,7 +105,7 @@ export default function SearchExperience({
       clearTimeout(timerRef.current);
     }
     timerRef.current = setTimeout(() => {
-      runSearch(keyword, 1);
+      runDebouncedSearch(keyword);
     }, 300);
 
     return () => {
