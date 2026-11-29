@@ -5,12 +5,14 @@ import { client } from '@/src/libs/microcms/blog';
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // 取得に失敗したら空の配列にせず、そのまま投げる。空にすると記事などが抜けた sitemap が正常な結果として
+  // 最大 revalidate の間キャッシュされるため（#79）。投げれば ISR の再生成は失敗扱いになり、前回の sitemap が出続ける
+  // （Next.js がエラーをログに出し、約 30 秒後に再生成をやり直す）。
+  // sitemap は個別のページではないので handleMicroCMSError（400 / 404 → notFound()）は通さない
   const [posts, categories, tags] = await Promise.all([
-    client
-      .getAllContents<Blog>({ endpoint: 'blog', queries: { fields: 'id,updatedAt' } })
-      .catch(() => [] as Blog[]),
-    client.getAllContents<Category>({ endpoint: 'categories' }).catch(() => [] as Category[]),
-    client.getAllContents<Tag>({ endpoint: 'tags' }).catch(() => [] as Tag[]),
+    client.getAllContents<Blog>({ endpoint: 'blog', queries: { fields: 'id,updatedAt' } }),
+    client.getAllContents<Category>({ endpoint: 'categories' }),
+    client.getAllContents<Tag>({ endpoint: 'tags' }),
   ]);
 
   const staticPages: MetadataRoute.Sitemap = [
