@@ -52,8 +52,9 @@ export default function Pagination({ pager, type, onPageChange }: PaginationPara
     if (3 >= currentPage) return null;
     return (
       <>
-        <li className={`${styles.listItem}`}>{renderPageLink(1, 1)}</li>
-        <li className={`${styles.listItem}`} style={{ pointerEvents: 'none' }}>
+        <li className={styles.listItem}>{renderPageLink(1, 1)}</li>
+        {/* 省略記号は li ごと隠す（div だけ隠すと「中身が空のリスト項目」として読まれ、項目数も増える） */}
+        <li className={styles.listItem} aria-hidden="true">
           <div className={`${styles.pageLink} ${styles.omit}`}>...</div>
         </li>
       </>
@@ -63,12 +64,11 @@ export default function Pagination({ pager, type, onPageChange }: PaginationPara
   const rangePageNumbers = pageCount.map((page) => {
     if (currentPage - 3 <= page && page <= currentPage + 1) {
       return (
-        <li
-          key={page}
-          className={`${styles.listItem} ${currentPageCheck(page) ? currentPage : ''}`}
-        >
+        <li key={page} className={styles.listItem}>
           {currentPageCheck(page) ? (
-            <div className={`${styles.currentText} ${styles.pageLink}`}>{page + 1}</div>
+            <div className={`${styles.currentText} ${styles.pageLink}`} aria-current="page">
+              {page + 1}
+            </div>
           ) : (
             renderPageLink(page + 1, page + 1)
           )}
@@ -82,12 +82,10 @@ export default function Pagination({ pager, type, onPageChange }: PaginationPara
     if (currentPage + 2 < pageCount.length) {
       return (
         <>
-          <li className={`${styles.listItem}`} style={{ pointerEvents: 'none' }}>
+          <li className={styles.listItem} aria-hidden="true">
             <div className={`${styles.pageLink} ${styles.omit}`}>...</div>
           </li>
-          <li className={`${styles.listItem}`}>
-            {renderPageLink(pageCount.length, pageCount.length)}
-          </li>
+          <li className={styles.listItem}>{renderPageLink(pageCount.length, pageCount.length)}</li>
         </>
       );
     }
@@ -95,7 +93,7 @@ export default function Pagination({ pager, type, onPageChange }: PaginationPara
   };
 
   return (
-    <nav className={styles.container}>
+    <nav className={styles.container} aria-label="ページ送り">
       <ol className={styles.list}>
         {firstPageNumber()}
         {rangePageNumbers}
