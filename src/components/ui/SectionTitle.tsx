@@ -8,6 +8,10 @@ type Props = {
   label?: string;
   variant?: 'default' | 'editorial';
   level?: 1 | 2 | 3 | 4 | 5 | 6;
+  /** 見出しにプログラムからフォーカスを移すときに使う（`tabIndex={-1}` と組み合わせる） */
+  ref?: React.Ref<HTMLHeadingElement>;
+  /** プログラムからのフォーカス専用。見出しを Tab でたどる対象に入れないよう `-1` だけを受け付ける */
+  tabIndex?: -1;
 };
 
 export default function SectionTitle({
@@ -17,6 +21,8 @@ export default function SectionTitle({
   label,
   variant = 'default',
   level = 1,
+  ref,
+  tabIndex,
 }: Props) {
   const TitleTag = `h${level}` as const;
 
@@ -28,7 +34,7 @@ export default function SectionTitle({
             {label}
           </span>
         )}
-        <TitleTag className={styles.editorialTitle}>
+        <TitleTag className={styles.editorialTitle} ref={ref} tabIndex={tabIndex}>
           {children}
           <span>{title}</span>
         </TitleTag>
@@ -37,7 +43,7 @@ export default function SectionTitle({
   }
 
   return (
-    <TitleTag className={clsx(styles.title, className ?? '')}>
+    <TitleTag className={clsx(styles.title, className ?? '')} ref={ref} tabIndex={tabIndex}>
       {children}
       <span>{title}</span>
     </TitleTag>

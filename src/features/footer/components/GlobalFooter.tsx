@@ -13,7 +13,7 @@ export default function GlobalFooter() {
       <footer className={styles.container}>
         <div className={styles.inner}>
           <div className={styles.top}>
-            <nav className={styles.navigation}>
+            <nav className={styles.navigation} aria-label="フッターナビゲーション">
               <ul className={styles.navigationList}>
                 <li className={styles.navigationListItem}>
                   <Link className={styles.navigationListItemLink} href="/">

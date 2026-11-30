@@ -8,7 +8,19 @@ vi.mock('@fortawesome/react-fontawesome', () => ({
 }));
 
 vi.mock('@/src/components', () => ({
-  SectionTitle: ({ title }: { title: string }) => <h1>{title}</h1>,
+  SectionTitle: ({
+    title,
+    ref,
+    tabIndex,
+  }: {
+    title: string;
+    ref?: React.Ref<HTMLHeadingElement>;
+    tabIndex?: number;
+  }) => (
+    <h1 ref={ref} tabIndex={tabIndex}>
+      {title}
+    </h1>
+  ),
 }));
 
 vi.mock('@/src/features/blog/components/ArticleCardList', () => ({
@@ -453,5 +465,55 @@ describe('SearchExperience', () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch).toHaveBeenCalledWith('/api/blog?q=Hono&limit=12', expect.anything());
+  });
+
+  describe('フォーカス', () => {
+    it('ページ番号のボタンを押すと、押したボタンは消えるので、先頭の見出しにフォーカスを移す', () => {
+      render(
+        <SearchExperience
+          initialKeyword=""
+          initialPage={1}
+          initialContents={[createBlogPost()]}
+          initialTotalCount={30}
+        />
+      );
+      const page2 = screen.getByRole('button', { name: '2' });
+      page2.focus();
+
+      fireEvent.click(page2);
+
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    });
+
+    it('見出しは Tab でたどる対象には入らない（tabIndex=-1）', () => {
+      render(
+        <SearchExperience
+          initialKeyword=""
+          initialPage={1}
+          initialContents={[]}
+          initialTotalCount={0}
+        />
+      );
+      expect(screen.getByRole('heading', { level: 1 }).getAttribute('tabindex')).toBe('-1');
+    });
+
+    it('キーワードの入力で検索しても、入力中の検索欄からフォーカスを動かさない', async () => {
+      render(
+        <SearchExperience
+          initialKeyword=""
+          initialPage={2}
+          initialContents={[createBlogPost()]}
+          initialTotalCount={30}
+        />
+      );
+      const input = screen.getByPlaceholderText('キーワードで検索');
+      input.focus();
+
+      fireEvent.change(input, { target: { value: 'Hono' } });
+      await flush();
+
+      expect(mockFetch).toHaveBeenCalled();
+      expect(document.activeElement).toBe(input);
+    });
   });
 });

@@ -32,6 +32,7 @@ export default function SearchExperience({
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const abortControllerRef = useRef<AbortController | undefined>(undefined);
   const previousKeywordRef = useRef(initialKeyword);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   const runSearch = (value: string, targetPage: number) => {
     const trimmed = value.trim();
@@ -140,6 +141,10 @@ export default function SearchExperience({
     }
     setPage(newPage);
     window.scrollTo({ top: 0 });
+    // 押したページ番号のボタンは「今のページ」の div に置き換わって消え、フォーカスが body に戻るため、
+    // スクロール先と同じ先頭の見出しへ移す（ページ番号の変化は aria-live が読み上げる。#94）
+    // スクロールは直前の scrollTo に任せる（focus() によるスクロールと競合させない）
+    headingRef.current?.focus({ preventScroll: true });
     runSearch(keyword, newPage);
   };
 
@@ -148,6 +153,8 @@ export default function SearchExperience({
   return (
     <section>
       <SectionTitle
+        ref={headingRef}
+        tabIndex={-1}
         title={trimmedKeyword ? `「${trimmedKeyword}」の検索結果：${totalCount}件` : '投稿'}
       />
       <div aria-live="polite" className="sr-only">

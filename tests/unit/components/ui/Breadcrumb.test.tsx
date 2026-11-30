@@ -55,4 +55,19 @@ describe('Breadcrumb', () => {
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.getByText('トップ')).toBeTruthy();
   });
+
+  it('nav を「パンくずリスト」という名前で区別でき、今のページ（最後の項目）にだけ aria-current="page" が付く', () => {
+    const data = [
+      { name: 'トップ', url: '/' },
+      { name: 'ブログ', url: '/blog' },
+      { name: '記事タイトル', url: '/blog/1' },
+    ];
+    const { container } = render(<Breadcrumb data={data} />);
+
+    expect(screen.getByRole('navigation', { name: 'パンくずリスト' })).toBeTruthy();
+    const current = container.querySelectorAll('[aria-current]');
+    expect(current).toHaveLength(1);
+    expect(current[0]?.getAttribute('aria-current')).toBe('page');
+    expect(current[0]?.textContent).toBe('記事タイトル');
+  });
 });
