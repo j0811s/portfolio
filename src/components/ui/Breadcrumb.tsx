@@ -19,7 +19,7 @@ function Breadcrumb({ data, className }: { data: DataProps[]; className?: string
   return (
     <>
       <JsonLd data={createBreadcrumbJsonLd(data)} />
-      <nav className={clsx(styles.container, className)}>
+      <nav className={clsx(styles.container, className)} aria-label="パンくずリスト">
         <ol className={clsx(styles.list)}>
           {data.map((item, i) => {
             return dataCount === ++i ? (
@@ -30,6 +30,7 @@ function Breadcrumb({ data, className }: { data: DataProps[]; className?: string
                   'u-ellipsis u-ellipsis--short'
                 )}
                 key={item.url}
+                aria-current="page"
               >
                 {item.name}
               </li>
