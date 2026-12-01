@@ -3,6 +3,7 @@ import 'highlight.js/styles/hybrid.css';
 import '../styles/index.css';
 import { SITE_META } from '@/src/constants/site';
 import { swRegisterScript } from '@/src/libs/pwa/registerServiceWorker';
+import { themeInitScript } from '@/src/libs/theme/themeInitScript';
 import type { Metadata, Viewport } from 'next';
 import { GoogleAnalytics } from '@next/third-parties/google';
 import { GoogleTagManager } from '@next/third-parties/google';
@@ -25,8 +26,6 @@ const jetBrainsMono = JetBrains_Mono({
   display: 'swap',
   variable: '--font-jetbrains-mono',
 });
-
-const themeInitScript = `(function(){try{var c=document.cookie.split('; ').find(function(r){return r.startsWith('theme=')});var t=c?c.split('=')[1]:null;if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();`;
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },

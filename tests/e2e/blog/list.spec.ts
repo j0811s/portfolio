@@ -69,7 +69,7 @@ test('ページ番号をクリックすると遷移せず次のページが表�
   await expect(page.getByRole('heading', { name: '投稿' })).toBeVisible();
   await page.waitForLoadState('networkidle');
 
-  await page.getByRole('button', { name: '2' }).click();
+  await page.getByRole('button', { name: /^2\s*ページ目$/ }).click();
 
   await expect(page).toHaveURL(/\/blog\/\?page=2/);
 });
