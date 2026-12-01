@@ -107,8 +107,6 @@ npm run e2e:codegen  # E2E テスト自動生成
 | `GET /api/draft` | — | プレビューモード有効化 |
 | `GET /api/draft/disable` | — | プレビューモード解除 |
 | `GET /api/blog` | — | ブログ一覧取得（`q`・`limit`・`offset`対応） |
-| `GET /api/blog/:id` | — | ブログ記事詳細取得 |
-| `GET /api/skills` | — | スキル一覧取得 |
 | `POST /api/contact` | 必須 | お問い合わせメール送信（Resend） |
 
 ## MicroCMS プレビュー

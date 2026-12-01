@@ -13,8 +13,7 @@ vi.mock('resend', () => ({ Resend: vi.fn() }));
 vi.mock('next-auth', () => ({ getServerSession: vi.fn() }));
 vi.mock('next/headers', () => ({ cookies, draftMode }));
 vi.mock('@/src/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }));
-vi.mock('@/src/libs/microcms/blog', () => ({ fetchBlogList: vi.fn(), fetchBlogDetail: vi.fn() }));
-vi.mock('@/src/libs/microcms/skill', () => ({ fetchSkillAll: vi.fn() }));
+vi.mock('@/src/libs/microcms/blog', () => ({ fetchBlogList: vi.fn() }));
 
 /** クエリ文字列をそのまま連結して GET /api/draft を呼ぶ（エンコード済みの値も検証できるように） */
 const getDraft = async (query: string) => {
