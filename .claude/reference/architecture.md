@@ -20,15 +20,13 @@ next-auth の `SessionProvider` はどこにも置いていない。クライア
 カスタム API ルートは `src/app/api/[[...route]]/route.ts` の単一 Hono アプリにまとめられている。エンドポイント：
 
 - `GET /api/blog` — ブログ一覧。`limit`（1〜100）・`offset`（0 以上）は整数の表記（`0`、または 1〜9 の数字で始まる半角数字の並び）だけを受け付け、範囲外や `abc`・`1.5`・`1e2` などは microCMS に送らず 400 `{ error: 'Invalid query' }` を返す（microCMS に送ると 400 → `notFound()` で 404 になっていたため。#73）。未指定・空文字は microCMS の既定値に任せる
-- `GET /api/blog/:id` — ブログ詳細
-- `GET /api/skills` — スキル一覧
 - `GET /api/draft` — Next.js ドラフトモード有効化、`draft_key` Cookie をセット、`/blog/:id/preview/` にリダイレクト
 - `GET /api/draft/disable` — ドラフトモード無効化
 - `POST /api/contact` — お問い合わせメール送信（`getServerSession` による認証必須、Resend 経由で送信）。Resend クライアントはリクエスト時に生成し、`RESEND_API_KEY` / `RESEND_FROM_EMAIL` / `CONTACT_TO_EMAIL` のいずれかが未設定なら 500 を返す（未設定の変数名をログ出力）。キー未設定の環境（Vercel Preview など）でもビルドは通る。ボディは `src/libs/contact/validateContact.ts`（クライアントの `ContactForm` と共有するルール: 全フィールド文字列・空白のみ不可・メール形式・文字数上限・`name`/`email`/`subject` の改行禁止）で検証し、不正なら 400 を返す。`resend.emails.send` の戻り値 `error` と reject の両方を 500 `{ error: 'Failed to send email' }` で返し、入力値を含まない形でログ出力する
 
-`/api/blog`・`/api/blog/:id`・`/api/skills` の取得エラーは `respondFetchError` にまとめている。取得関数が `notFound()` を投げた場合（microCMS の 400 / 404）だけ 404 `{ error: 'Not found' }` を返し、それ以外（5xx・429・ネットワークエラーなど）は上流の障害として 502 `{ error: 'Failed to fetch' }` を返して、エンドポイント名とエラーメッセージをログに出す（検索語などリクエストの中身は含めない）。`notFound()` の判定には Next.js 内部の `isHTTPAccessFallbackError`（`next/dist/client/components/http-access-fallback/http-access-fallback`）を使っているため、Next.js を更新したら `tests/unit/app/api` の「本物の `notFound()`」のテストで壊れていないことを確認する。検索画面（`SearchExperience`）は 200 以外をすべて「検索に失敗しました。」と表示する。
+`/api/blog` の取得エラーは `respondFetchError` にまとめている。取得関数が `notFound()` を投げた場合（microCMS の 400 / 404）だけ 404 `{ error: 'Not found' }` を返し、それ以外（5xx・429・ネットワークエラーなど）は上流の障害として 502 `{ error: 'Failed to fetch' }` を返して、エンドポイント名とエラーメッセージをログに出す（検索語などリクエストの中身は含めない）。`notFound()` の判定には Next.js 内部の `isHTTPAccessFallbackError`（`next/dist/client/components/http-access-fallback/http-access-fallback`）を使っているため、Next.js を更新したら `tests/unit/app/api` の「本物の `notFound()`」のテストで壊れていないことを確認する。検索画面（`SearchExperience`）は 200 以外をすべて「検索に失敗しました。」と表示する。
 
-API ルートはミドルウェアの `matcher` 対象外のため認証されない。認証が必要なエンドポイントはハンドラー内で `getServerSession(authOptions)` を呼んでセッションを確認する。
+API ルートはミドルウェアの `matcher` 対象外のため認証されない。認証が必要なエンドポイントはハンドラー内で `getServerSession(authOptions)` を呼んでセッションを確認する。記事の詳細（`/api/blog/:id`）とスキル一覧（`/api/skills`）は、使われていないのに未ログインで記事の本文やスキルの一覧を返していたため削除した（#99。`tests/unit/app/api/removed-endpoints.test.ts` で 404 を検証）。API を追加するときは、未ログインで返してよい内容か、認証を確かめるかを決める。
 
 ## MicroCMS データ取得
 

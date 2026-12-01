@@ -3,17 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMIT } from '@/src/constants/blog';
 import { createMicroCMSError, createNotFoundError } from '../../helpers/microcms';
 
-const { fetchBlogList, fetchBlogDetail } = vi.hoisted(() => ({
+const { fetchBlogList } = vi.hoisted(() => ({
   fetchBlogList: vi.fn(async () => ({ contents: [], totalCount: 0, limit: 10, offset: 0 })),
-  fetchBlogDetail: vi.fn(async () => ({ id: 'post-1', title: 'title' })),
 }));
 
 vi.mock('resend', () => ({ Resend: vi.fn() }));
 vi.mock('next-auth', () => ({ getServerSession: vi.fn() }));
 vi.mock('next/headers', () => ({ cookies: vi.fn(), draftMode: vi.fn() }));
 vi.mock('@/src/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }));
-vi.mock('@/src/libs/microcms/blog', () => ({ fetchBlogList, fetchBlogDetail }));
-vi.mock('@/src/libs/microcms/skill', () => ({ fetchSkillAll: vi.fn() }));
+vi.mock('@/src/libs/microcms/blog', () => ({ fetchBlogList }));
 
 const get = async (path: string) => {
   const { GET } = await import('@/src/app/api/[[...route]]/route');
@@ -45,6 +43,16 @@ describe('GET /api/blog', () => {
     expect(fetchBlogList).toHaveBeenCalledWith(
       'blog',
       expect.not.objectContaining({ q: expect.anything() })
+    );
+  });
+
+  // /api/blog は未ログインでも呼べるため、記事の本文（content）を返さない（#99）
+  it('取得するフィールドを一覧の表示に使うものだけに絞り、本文（content）は返さない', async () => {
+    await getBlogList('q=Next');
+
+    expect(fetchBlogList).toHaveBeenCalledWith(
+      'blog',
+      expect.objectContaining({ fields: 'id,title,eyecatch,publishedAt,updatedAt' })
     );
   });
 
@@ -120,10 +128,7 @@ describe('GET /api/blog の limit・offset の検証', () => {
   });
 });
 
-describe.each([
-  { path: '/api/blog', endpoint: '/api/blog', mock: fetchBlogList },
-  { path: '/api/blog/post-1', endpoint: '/api/blog/:id', mock: fetchBlogDetail },
-])('$path の取得失敗', ({ path, endpoint, mock }) => {
+describe('/api/blog の取得失敗', () => {
   beforeEach(() => {
     vi.resetModules();
   });
@@ -135,16 +140,16 @@ describe.each([
   });
 
   it('取得に成功したら 200 で返す', async () => {
-    const res = await get(path);
+    const res = await get('/api/blog');
 
     expect(res.status).toBe(200);
   });
 
   it('取得関数が notFound() を投げたら（microCMS の 400 / 404）404 を返し、ログは出さない', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mock.mockRejectedValueOnce(createNotFoundError());
+    fetchBlogList.mockRejectedValueOnce(createNotFoundError());
 
-    const res = await get(path);
+    const res = await get('/api/blog');
 
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'Not found' });
@@ -153,14 +158,14 @@ describe.each([
 
   it('それ以外のエラー（microCMS の障害など）は 502 を返し、エンドポイントとエラーをログに出す', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mock.mockRejectedValueOnce(await createMicroCMSError({ status: 503 }));
+    fetchBlogList.mockRejectedValueOnce(await createMicroCMSError({ status: 503 }));
 
-    const res = await get(path);
+    const res = await get('/api/blog');
 
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'Failed to fetch' });
     expect(consoleError).toHaveBeenCalledWith(
-      `[${endpoint}] microCMS からの取得に失敗しました: fetch API response status: 503 message is \`error\``
+      '[/api/blog] microCMS からの取得に失敗しました: fetch API response status: 503 message is `error`'
     );
   });
 });

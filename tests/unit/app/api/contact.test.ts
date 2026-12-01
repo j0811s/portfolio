@@ -16,8 +16,7 @@ vi.mock('resend', () => ({ Resend: ResendMock }));
 vi.mock('next-auth', () => ({ getServerSession }));
 vi.mock('next/headers', () => ({ cookies: vi.fn(), draftMode: vi.fn() }));
 vi.mock('@/src/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }));
-vi.mock('@/src/libs/microcms/blog', () => ({ fetchBlogList: vi.fn(), fetchBlogDetail: vi.fn() }));
-vi.mock('@/src/libs/microcms/skill', () => ({ fetchSkillAll: vi.fn() }));
+vi.mock('@/src/libs/microcms/blog', () => ({ fetchBlogList: vi.fn() }));
 
 const validBody = { name: '山田', email: 'yamada@example.com', subject: '件名', message: '本文' };
 

@@ -4,8 +4,7 @@ import { handle } from 'hono/vercel';
 import { Resend } from 'resend';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/src/app/api/auth/[...nextauth]/route';
-import { fetchBlogList, fetchBlogDetail } from '@/src/libs/microcms/blog';
-import { fetchSkillAll } from '@/src/libs/microcms/skill';
+import { fetchBlogList } from '@/src/libs/microcms/blog';
 import { buildSearchFilters } from '@/src/libs/blog/buildSearchFilters';
 import { validateContact } from '@/src/libs/contact/validateContact';
 // next/navigation の unstable_rethrow も内部で使っている判定関数。公開 API ではないため、
@@ -121,27 +120,6 @@ app.get('/blog', async (c) => {
     return c.json(data);
   } catch (error) {
     return respondFetchError(c, '/api/blog', error);
-  }
-});
-
-// ブログ詳細
-app.get('/blog/:id', async (c) => {
-  const id = c.req.param('id');
-  try {
-    const data = await fetchBlogDetail('blog', id);
-    return c.json(data);
-  } catch (error) {
-    return respondFetchError(c, '/api/blog/:id', error);
-  }
-});
-
-// スキル一覧
-app.get('/skills', async (c) => {
-  try {
-    const data = await fetchSkillAll();
-    return c.json(data);
-  } catch (error) {
-    return respondFetchError(c, '/api/skills', error);
   }
 });
 
