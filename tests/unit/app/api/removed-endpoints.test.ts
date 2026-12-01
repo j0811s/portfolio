@@ -21,7 +21,7 @@ const get = async (path: string) => {
   return GET(new Request(`http://localhost${path}`));
 };
 
-// API ルートはミドルウェア（src/proxy.ts）の認証の対象外で、未ログインでも呼べる。
+// API ルートはミドルウェア（src/proxy.ts）の認証の対象外で、ハンドラーが確かめない限り未ログインでも呼べる。
 // 記事の本文やスキルの一覧を返していた使われていないエンドポイントは削除した（#99）。
 describe('削除したエンドポイント', () => {
   beforeEach(() => {

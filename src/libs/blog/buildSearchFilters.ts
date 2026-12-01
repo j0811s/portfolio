@@ -5,7 +5,8 @@ const SEARCH_FIELDS = ['title', 'content'] as const;
 // 条件式の区切り（`[and]` 等）や優先順位の括弧として解釈される文字は検索語から除く
 const FILTER_SYNTAX_CHARS = /[[\]()]/g;
 
-// /api/blog は未認証でも呼べるため、microCMS へ送る条件の長さと数に上限を設ける
+// /api/blog は未ログインでは呼べない（#102）が、ログイン済みでも devtools などから任意のクエリを送れるため、
+// microCMS へ送る条件の長さと数に上限を設ける（認証とは別の防御として残す）
 export const MAX_KEYWORD_LENGTH = 100;
 export const MAX_SEARCH_TERMS = 5;
 

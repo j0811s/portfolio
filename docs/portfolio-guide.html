@@ -196,7 +196,7 @@ flowchart LR
           <ul>
             <li><code>(login)/</code> 認証が必要なページ（トップ・ブログ・お問い合わせ。スキル一覧はトップページ内の <code>/#skills</code>）</li>
             <li><code>(logout)/</code> 公開ページ。<code>/auth</code> のみ</li>
-            <li>ミドルウェアの対象外は <code>robots.txt</code>・マニフェスト・アイコン・<code>sw.js</code>・<code>/offline/</code> と <code>/api/*</code>。API は認証が要るもの（お問い合わせ）だけハンドラーの中で確かめる</li>
+            <li>ミドルウェアの対象外は <code>robots.txt</code>・マニフェスト・アイコン・<code>sw.js</code>・<code>/offline/</code> と <code>/api/*</code>。API は認証が要るもの（ブログ一覧・検索とお問い合わせ）をハンドラーの中で確かめる</li>
           </ul>
         </div>
         <div class="panel">
