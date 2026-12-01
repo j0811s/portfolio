@@ -160,8 +160,8 @@
             <tr><td>認証</td><td>NextAuth（Credentials）</td><td class="v">4.24.15</td><td>環境変数のユーザー名・パスワードを照合。JWT セッション</td></tr>
             <tr><td>CMS</td><td>microcms-js-sdk</td><td class="v">3.6.0</td><td>ブログ記事・スキルの取得</td></tr>
             <tr><td>メール</td><td>Resend</td><td class="v">6.38.0</td><td>お問い合わせフォームの送信</td></tr>
-            <tr><td>状態管理</td><td>Jotai / SWR</td><td class="v">3.0.2 / 2.5.1</td><td>テーマ切替の状態、クライアントでのデータ取得</td></tr>
-            <tr><td>フォーム</td><td>react-hook-form</td><td class="v">7.92.0</td><td>お問い合わせ・ログインフォーム</td></tr>
+            <tr><td>状態管理</td><td>Jotai</td><td class="v">3.0.2</td><td>テーマ切替の状態。検索画面のデータ取得は <code>fetch</code> を直接使う</td></tr>
+            <tr><td>フォーム</td><td>react-hook-form</td><td class="v">7.92.0</td><td>お問い合わせフォーム（ログインフォームは <code>useState</code> で管理）</td></tr>
             <tr><td>スタイル</td><td>CSS Modules + Sass / kiso.css</td><td class="v">1.108.2 / 1.2.4</td><td>ネストを使わないフラットなセレクター。リセットは kiso.css</td></tr>
             <tr><td>アニメーション</td><td>motion</td><td class="v">14.13.0</td><td>ヒーローのアイコン演出（<code>LazyMotion</code> で軽量に読み込み）</td></tr>
             <tr><td>記事表示</td><td>html-react-parser / highlight.js</td><td class="v">6.1.9 / 11.12.0</td><td>microCMS の HTML を React に変換し、コードをハイライト</td></tr>
@@ -194,7 +194,7 @@ flowchart LR
         <div class="panel">
           <h3>ルートグループ</h3>
           <ul>
-            <li><code>(login)/</code> 認証が必要なページ（トップ・ブログ・スキル・お問い合わせ）</li>
+            <li><code>(login)/</code> 認証が必要なページ（トップ・ブログ・お問い合わせ。スキル一覧はトップページ内の <code>/#skills</code>）</li>
             <li><code>(logout)/</code> 公開ページ。<code>/auth</code> のみ</li>
             <li>未ログインでも取れるのは <code>robots.txt</code>・マニフェスト・アイコン・<code>sw.js</code>・<code>/offline/</code> だけ</li>
           </ul>
