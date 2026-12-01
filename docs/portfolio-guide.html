@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>portfolio 開発ガイド</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  /* Layout: 左に目次レール、右に本文の 2 カラム。狭い画面では 1 カラム。配色はサイト本体の CSS 変数（#e8eaf0 / #ff7e0f、ダークは #1a1c1e / #3a7fa8）に合わせる */
+  :root {
+    --bg: #e8eaf0;
+    --surface: #f4f5f8;
+    --surface-2: #dfe1e9;
+    --fg: #1a1c1e;
+    --muted: #4a4f5c;
+    --line: #c9ccd8;
+    --accent: #ff7e0f;
+    --accent-ink: #a34a00;
+    --code-bg: #dfe1e9;
+    --ok: #2f7d4f;
+    --font-display: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Noto Sans JP", sans-serif;
+    --font-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1a1c1e; --surface: #222527; --surface-2: #2b2f33; --fg: #e6e8ec; --muted: #a8adb8;
+      --line: #3a3f45; --accent: #3a7fa8; --accent-ink: #8cc4e6; --code-bg: #2b2f33; --ok: #6cc28f;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1a1c1e; --surface: #222527; --surface-2: #2b2f33; --fg: #e6e8ec; --muted: #a8adb8;
+    --line: #3a3f45; --accent: #3a7fa8; --accent-ink: #8cc4e6; --code-bg: #2b2f33; --ok: #6cc28f;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: var(--font-body); font-size: 15px; line-height: 1.8;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap {
+    max-width: 1140px; margin: 0 auto; padding-block: 40px 80px;
+    display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px;
+  }
+  @media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 24px 56px; } }
+
+  nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 13px; }
+  nav.toc p { font-family: var(--font-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: toc; }
+  nav.toc a { display: block; padding: 4px 10px; border-left: 2px solid var(--line); color: var(--muted); text-decoration: none; }
+  nav.toc a:hover { color: var(--fg); border-left-color: var(--accent); }
+  @media (max-width: 860px) {
+    nav.toc { position: static; }
+    nav.toc ol { display: flex; flex-wrap: wrap; gap: 6px; }
+    nav.toc a { border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; }
+  }
+
+  main { min-width: 0; display: grid; gap: 64px; }
+  header.hero { display: grid; gap: 14px; }
+  .eyebrow { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+  .eyebrow b { color: var(--accent-ink); font-weight: 600; }
+  h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(30px, 5vw, 44px); line-height: 1.25; margin: 0; text-wrap: balance; }
+  .lead { max-width: 62ch; color: var(--muted); margin: 0; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .chip { font-family: var(--font-mono); font-size: 12px; padding: 3px 10px; border-radius: 6px; background: var(--surface-2); color: var(--fg); }
+
+  section { display: grid; gap: 18px; scroll-margin-top: 24px; }
+  h2 { font-family: var(--font-display); font-weight: 700; font-size: 24px; margin: 0; display: flex; align-items: baseline; gap: 12px; text-wrap: balance; }
+  h2::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); transform: translateY(-3px); }
+  h3 { font-family: var(--font-display); font-weight: 700; font-size: 17px; margin: 0; }
+  p { margin: 0; max-width: 68ch; }
+  .note { font-size: 13px; color: var(--muted); }
+  code { font-family: var(--font-mono); font-size: .88em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; background: var(--surface-2); }
+  td.v { font-family: var(--font-mono); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  .diagram { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .diagram pre.mermaid { margin: 0; background: transparent; text-align: center; }
+
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 640px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .panel ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+
+  ol.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: step; }
+  ol.steps > li { counter-increment: step; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding-bottom: 18px; position: relative; }
+  ol.steps > li::before {
+    content: counter(step); font-family: var(--font-mono); font-weight: 600; font-size: 13px;
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--surface); border: 2px solid var(--accent); color: var(--fg);
+  }
+  ol.steps > li:not(:last-child)::after { content: ""; position: absolute; left: 15px; top: 32px; bottom: 0; width: 2px; background: var(--line); }
+  .step-body { display: grid; gap: 4px; padding-top: 3px; min-width: 0; }
+  .who { font-family: var(--font-mono); font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); justify-self: start; }
+  .who.human { border-color: var(--accent); color: var(--accent-ink); }
+
+  .cmd { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+  .cmd div { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .cmd div:last-child { border-bottom: 0; }
+  .cmd code { background: none; padding: 0; color: var(--accent-ink); }
+  @media (max-width: 520px) { .cmd div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+
+  a { color: var(--accent-ink); }
+  a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 3px; }
+  footer { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+
+<div class="wrap">
+  <nav class="toc" aria-label="目次">
+    <p>Contents</p>
+    <ol>
+      <li><a href="#overview">概要</a></li>
+      <li><a href="#stack">技術スタック</a></li>
+      <li><a href="#arch">システム構成</a></li>
+      <li><a href="#flow">開発ワークフロー</a></li>
+      <li><a href="#gates">品質ゲート</a></li>
+      <li><a href="#tests">テスト</a></li>
+      <li><a href="#claude">Claude Code 自動化</a></li>
+      <li><a href="#env">実行環境</a></li>
+      <li><a href="#commands">コマンド</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <header class="hero" id="overview">
+      <div class="eyebrow"><b>portfolio</b> / 開発ワークフローと環境</div>
+      <h1>ポートフォリオ兼ブログの<br>開発ガイド</h1>
+      <p class="lead">ログインした人だけが見られるポートフォリオ兼ブログサイトです。記事とスキルは microCMS で管理し、Next.js（App Router）で表示します。Vercel にデプロイし、開発は GitHub Issue を起点に Claude Code のスキルで PR まで進め、マージだけを人が行います。</p>
+      <div class="facts">
+        <span class="chip">Next.js 16.4</span>
+        <span class="chip">React 19.3</span>
+        <span class="chip">Node.js 26</span>
+        <span class="chip">Hono 4</span>
+        <span class="chip">NextAuth v4</span>
+        <span class="chip">microCMS</span>
+        <span class="chip">Vercel</span>
+      </div>
+    </header>
+
+    <section id="stack">
+      <h2>技術スタック</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>領域</th><th>採用技術</th><th>バージョン</th><th>役割</th></tr></thead>
+          <tbody>
+            <tr><td>フレームワーク</td><td>Next.js（App Router）</td><td class="v">16.4.6</td><td>SSG + ISR（<code>revalidate = 3600</code>）でページを生成</td></tr>
+            <tr><td>UI</td><td>React / TypeScript</td><td class="v">19.3.1 / 5.9.3</td><td>Server Component 中心。クライアント側は必要な所だけ</td></tr>
+            <tr><td>API</td><td>Hono</td><td class="v">4.13.18</td><td><code>/api/[[...route]]</code> の 1 つのアプリにブログ・スキル・お問い合わせ・ドラフトの API をまとめる</td></tr>
+            <tr><td>認証</td><td>NextAuth（Credentials）</td><td class="v">4.24.15</td><td>環境変数のユーザー名・パスワードを照合。JWT セッション</td></tr>
+            <tr><td>CMS</td><td>microcms-js-sdk</td><td class="v">3.6.0</td><td>ブログ記事・スキルの取得</td></tr>
+            <tr><td>メール</td><td>Resend</td><td class="v">6.38.0</td><td>お問い合わせフォームの送信</td></tr>
+            <tr><td>状態管理</td><td>Jotai / SWR</td><td class="v">3.0.2 / 2.5.1</td><td>テーマ切替の状態、クライアントでのデータ取得</td></tr>
+            <tr><td>フォーム</td><td>react-hook-form</td><td class="v">7.92.0</td><td>お問い合わせ・ログインフォーム</td></tr>
+            <tr><td>スタイル</td><td>CSS Modules + Sass / kiso.css</td><td class="v">1.108.2 / 1.2.4</td><td>ネストを使わないフラットなセレクター。リセットは kiso.css</td></tr>
+            <tr><td>アニメーション</td><td>motion</td><td class="v">14.13.0</td><td>ヒーローのアイコン演出（<code>LazyMotion</code> で軽量に読み込み）</td></tr>
+            <tr><td>記事表示</td><td>html-react-parser / highlight.js</td><td class="v">6.1.9 / 11.12.0</td><td>microCMS の HTML を React に変換し、コードをハイライト</td></tr>
+            <tr><td>Lint・整形</td><td>Biome</td><td class="v">2.6.7</td><td>ESLint・Prettier の代わりに 1 つで lint とフォーマット</td></tr>
+            <tr><td>テスト</td><td>Vitest / Playwright</td><td class="v">5.1.0 / 1.65.0</td><td>ユニット（jsdom）と e2e（本番ビルド）</td></tr>
+            <tr><td>コミット時</td><td>husky + lint-staged</td><td class="v">9.1.7 / 17.6.0</td><td>ステージしたファイルだけ整形 + lint</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="arch">
+      <h2>システム構成</h2>
+      <p>ブラウザからのリクエストは、まず <code>src/proxy.ts</code>（Next.js のミドルウェア）を通ります。ログインしていなければ <code>/auth</code> に飛ばされます。API ルートはミドルウェアの対象外なので、認証が必要な API（お問い合わせ）はハンドラーの中で <code>getServerSession</code> を呼んで確かめます。</p>
+      <div class="diagram">
+<pre class="mermaid">
+flowchart LR
+  B[ブラウザ / PWA] --> P{"proxy.ts<br/>認証ミドルウェア"}
+  P -- 未ログイン --> L["/auth ログイン<br/>(logout) グループ"]
+  P -- ログイン済み --> G["ページ<br/>(login) グループ<br/>SSG + ISR"]
+  B --> API["Hono API<br/>/api/*"]
+  B --> NA["NextAuth<br/>/api/auth/*"]
+  G --> MC[(microCMS<br/>ブログ・スキル)]
+  API --> MC
+  API -- POST /api/contact --> RS[Resend<br/>メール送信]
+  B -. オフライン時 .-> SW["sw.js<br/>/offline/ を返す"]
+</pre>
+      </div>
+      <div class="grid2">
+        <div class="panel">
+          <h3>ルートグループ</h3>
+          <ul>
+            <li><code>(login)/</code> 認証が必要なページ（トップ・ブログ・スキル・お問い合わせ）</li>
+            <li><code>(logout)/</code> 公開ページ。<code>/auth</code> のみ</li>
+            <li>未ログインでも取れるのは <code>robots.txt</code>・マニフェスト・アイコン・<code>sw.js</code>・<code>/offline/</code> だけ</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>データ取得とキャッシュ</h3>
+          <ul>
+            <li>記事ページは <code>generateStaticParams</code> でビルド時に生成し、1 時間ごとに再生成（ISR）</li>
+            <li>1 回の描画内の重複取得は React の <code>cache()</code> で除く</li>
+            <li>サイドメニューの全記事集計は <code>unstable_cache</code> でページをまたいで共有</li>
+            <li>microCMS の 400 / 404 だけ 404 にし、障害（5xx など）は投げ直して前回のページを出し続ける</li>
+          </ul>
+        </div>
+      </div>
+      <h3>ディレクトリ構成</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>パス</th><th>中身</th></tr></thead>
+          <tbody>
+            <tr><td><code>src/app/</code></td><td>ルーティング（ページ・API・<code>sitemap.ts</code>・<code>robots.ts</code>・<code>manifest.ts</code>）</td></tr>
+            <tr><td><code>src/features/</code></td><td>ドメインごとの部品：blog・contact・hero・skills・header・footer・theme・skeleton・not-found</td></tr>
+            <tr><td><code>src/components/</code></td><td>ドメインに依存しない共通 UI</td></tr>
+            <tr><td><code>src/libs/</code></td><td>microCMS クライアント、ページ番号計算、SEO（JSON-LD）、テーマ初期化、PWA 登録など</td></tr>
+            <tr><td><code>src/proxy.ts</code></td><td>認証ミドルウェア。除外パスは <code>matcher</code> の否定先読みで列挙</td></tr>
+            <tr><td><code>tests/unit/</code>・<code>tests/e2e/</code></td><td>Vitest と Playwright のテスト</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="flow">
+      <h2>開発ワークフロー</h2>
+      <p>1 つの変更は GitHub Issue から始まり、PR のマージで終わります。Claude Code が PR 作成と CI 通過まで進め、承認とマージは人が行います。</p>
+      <div class="diagram">
+<pre class="mermaid">
+flowchart LR
+  A["/propose-issues<br/>Issue 候補を出す"] --> B["GitHub Issue"]
+  B --> C["/ship-issue 番号<br/>方針の承認 → 実装"]
+  C --> D["/pre-push<br/>品質ゲート"]
+  D --> E["PR 作成"]
+  E --> F["check.yml<br/>CI"]
+  F --> G(["人が GitHub でマージ"])
+  G --> H["release.yml<br/>GitHub Release"]
+  G --> I["Vercel<br/>本番デプロイ"]
+</pre>
+      </div>
+      <ol class="steps">
+        <li><div class="step-body"><h3>Issue を作る</h3><span class="who">Claude + 人</span><p><code>/propose-issues</code> がコード・過去のセッション・本番（Vercel・Lighthouse）・依存パッケージから根拠付きの候補を出します。人が選んだものだけが Issue になります。引数 <code>code</code> / <code>sessions</code> / <code>prod</code> / <code>deps</code> で情報源を絞れます。</p></div></li>
+        <li><div class="step-body"><h3>方針を決めて実装する</h3><span class="who">Claude（方針は人が承認）</span><p><code>/ship-issue &lt;番号&gt;</code> で Issue を読み込み、方針を人が承認してから実装します。<code>src/</code> を編集するたびに PostToolUse フックがそのファイルだけ <code>biome check</code> します。</p></div></li>
+        <li><div class="step-body"><h3>push 前の品質ゲート</h3><span class="who">Claude</span><p><code>/pre-push</code> が check → build → test → e2e → コードレビューを一括で実行します（詳細は次の節）。</p></div></li>
+        <li><div class="step-body"><h3>コミットと PR</h3><span class="who">Claude（内容は人が承認）</span><p>Conventional Commits の型（<code>feat</code> / <code>fix</code> など）は変更内容に正確に合わせます。型がリリースのバージョンを決めるためです。PR 本文の <code>Closes #N</code> で Issue はマージ時に自動で閉じます。</p></div></li>
+        <li><div class="step-body"><h3>CI を通す</h3><span class="who">GitHub Actions</span><p><code>check.yml</code> が <code>npm run check</code> と <code>npm run test</code> を実行します。<code>main</code> はルールセットで守られており、PR 経由のみ・<code>check</code> ジョブ必須・force push 禁止です。</p></div></li>
+        <li><div class="step-body"><h3>マージ</h3><span class="who human">人</span><p>GitHub 上で人がマージします。Claude は <code>gh pr merge</code> を実行しません。</p></div></li>
+        <li><div class="step-body"><h3>リリースとデプロイ</h3><span class="who">GitHub Actions / Vercel</span><p><code>release.yml</code> が前回の <code>v*</code> タグ以降のコミットの型から次のバージョンを決め、GitHub Release を作ります。<code>package.json</code> の <code>version</code> は更新しません（タグで管理）。本番は Vercel が <code>main</code> からデプロイします。</p></div></li>
+      </ol>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>コミットの型</th><th>リリース</th><th>例</th></tr></thead>
+          <tbody>
+            <tr><td><code>!:</code> / <code>BREAKING CHANGE</code></td><td>major</td><td class="v">v2.0.0 → v3.0.0</td></tr>
+            <tr><td><code>feat</code></td><td>minor</td><td class="v">v2.3.0 → v2.4.0</td></tr>
+            <tr><td><code>fix</code></td><td>patch</td><td class="v">v2.3.0 → v2.3.1</td></tr>
+            <tr><td><code>refactor</code> / <code>docs</code> / <code>test</code> などだけ</td><td>リリースしない</td><td class="v">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="gates">
+      <h2>品質ゲート</h2>
+      <p>同じチェックを、編集・コミット・push・PR の 4 か所で段階的にかけています。手前ほど速く、後ろほど網羅的です。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>タイミング</th><th>仕組み</th><th>内容</th></tr></thead>
+          <tbody>
+            <tr><td>ファイル編集時</td><td>Claude Code の PostToolUse フック</td><td>編集した <code>src/</code> のファイルだけ <code>npx biome check</code>。<code>.env</code> を含むパスへの書き込みは PreToolUse フックでブロック</td></tr>
+            <tr><td>git commit 時</td><td>husky + lint-staged</td><td>ステージした <code>src/**/*.{ts,tsx,css}</code> を整形し lint。lint エラーはコミットを止める（自動修正は整形のみ）</td></tr>
+            <tr><td>push・PR 前</td><td><code>/pre-push</code> スキル</td><td>
+              ① <code>git add</code> と確認 ② <code>npm run check</code> ③ <code>npm run build</code> ④ <code>npm run test</code> / <code>npm run e2e</code> ⑤ react-doctor → code-reviewer → 変更に応じた追加レビュー</td></tr>
+            <tr><td>PR</td><td>GitHub Actions <code>check.yml</code></td><td><code>npm ci</code> → <code>npm run check</code> → <code>npm run test</code>（Node は <code>.nvmrc</code>）</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">react-doctor の指摘は 0 件を維持します。誤検知は該当行の直前に <code>react-doctor-disable-next-line &lt;rule&gt; -- &lt;理由&gt;</code> を書いて抑制します。</p>
+    </section>
+
+    <section id="tests">
+      <h2>テスト</h2>
+      <div class="grid2">
+        <div class="panel">
+          <h3>ユニットテスト（Vitest）</h3>
+          <ul>
+            <li>配置は <code>tests/unit/</code>、環境は jsdom</li>
+            <li>セットアップは <code>tests/unit/setup.ts</code></li>
+            <li>API の 404 / 502 の分岐、検索のデバウンス、テーマ初期化スクリプトなどを検証</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>e2e テスト（Playwright）</h3>
+          <ul>
+            <li>毎回 <code>next build</code> した本番ビルドをポート <code>3100</code> で起動（開発サーバーはコンパイル待ちでタイムアウトしやすいため使わない）</li>
+            <li><code>auth.setup.ts</code> でログインし、状態を <code>playwright/.auth/storageState.json</code> に保存</li>
+            <li><code>guest</code> プロジェクトだけ未ログインで実行（認証除外パスの検証など）</li>
+            <li>Service Worker はブロック（モックがすり抜けないように）。retries は使わない</li>
+          </ul>
+        </div>
+      </div>
+      <p class="note">e2e 用サーバーでは <code>RESEND_API_KEY</code>・<code>GA_ID</code>・<code>GTM_ID</code> を空にし、本物のメール送信やアナリティクスへの送信を防いでいます。</p>
+    </section>
+
+    <section id="claude">
+      <h2>Claude Code 自動化</h2>
+      <p>スキル・フック・ルール・<code>settings.json</code>・<code>CLAUDE.md</code> は別リポジトリ <code>share-claude</code> で管理し、<code>./bin/deploy.py portfolio</code> で配布しています（portfolio 側では gitignore）。編集は share-claude 側で行います。</p>
+      <h3>スキル</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>スキル</th><th>用途</th></tr></thead>
+          <tbody>
+            <tr><td><code>/propose-issues</code></td><td>根拠付きの Issue 候補を出し、選んだものを作成</td></tr>
+            <tr><td><code>/ship-issue &lt;番号&gt;</code></td><td>Issue から PR 作成・CI 通過まで進めて止まる</td></tr>
+            <tr><td><code>/pre-push</code></td><td>push・PR 前の品質ゲート一式</td></tr>
+            <tr><td><code>/wrap-up</code></td><td>未コミットの変更を論理単位でコミットし、JSDoc とセッションサマリーを更新</td></tr>
+            <tr><td><code>/biome-autofix</code></td><td>Biome の自動修正を一括適用し、残りを報告</td></tr>
+            <tr><td><code>/review-skill &lt;名前&gt;</code></td><td>スキルを公式ドキュメントに照らしてレビュー</td></tr>
+            <tr><td><code>playwright-cli</code></td><td>ブラウザ操作・Playwright テストの作成</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="grid2">
+        <div class="panel">
+          <h3>サブエージェント</h3>
+          <ul>
+            <li><code>code-reviewer</code> 型安全性・Next.js 規約・CSS Modules・a11y</li>
+            <li><code>security-reviewer</code> NextAuth・Hono API・フォームの認証 / XSS</li>
+            <li><code>doc-curator</code> JSDoc・セッションサマリー</li>
+            <li>pr-review-toolkit（silent-failure-hunter・type-design-analyzer・pr-test-analyzer など）を変更内容に応じて追加</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>MCP サーバー</h3>
+          <ul>
+            <li><code>context7</code> Next.js・Hono・microCMS SDK などの最新ドキュメントを参照</li>
+          </ul>
+          <h3>ドキュメント</h3>
+          <ul>
+            <li><code>.claude/reference/</code> の workflow・commands・architecture・automations を <code>CLAUDE.md</code> から読み込む</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="env">
+      <h2>実行環境</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>環境</th><th>Node.js の決まり方</th><th>補足</th></tr></thead>
+          <tbody>
+            <tr><td>ローカル</td><td><code>.nvmrc</code>（<span class="v">26.13.1</span>）</td><td>nvm などで切り替え。開発サーバーはポート 3000</td></tr>
+            <tr><td>CI（GitHub Actions）</td><td><code>.nvmrc</code></td><td><code>setup-node</code> の <code>node-version-file</code></td></tr>
+            <tr><td>Vercel（ビルド・Functions）</td><td><code>package.json</code> の <code>engines.node</code>（<span class="v">26.x</span>）</td><td>メジャーだけ固定。上げるときは <code>.nvmrc</code>・<code>engines</code>・<code>@types/node</code> を同じ PR で</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>環境変数（名前のみ）</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>変数</th><th>用途</th></tr></thead>
+          <tbody>
+            <tr><td><code>AUTH_USERNAME</code> / <code>AUTH_PASSWORD</code></td><td>ログインの照合（e2e も <code>.env.local</code> から読む）</td></tr>
+            <tr><td><code>NEXTAUTH_URL</code></td><td>NextAuth の基準 URL（e2e では 3100 に上書き）</td></tr>
+            <tr><td><code>RESEND_API_KEY</code> / <code>RESEND_FROM_EMAIL</code> / <code>CONTACT_TO_EMAIL</code></td><td>お問い合わせメール。どれかが無いと API は 500 を返すが、ビルドは通る</td></tr>
+            <tr><td><code>GA_ID</code> / <code>GTM_ID</code></td><td>アナリティクス</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">値は <code>.env.local</code> と Vercel のプロジェクト設定にあります。このページには載せていません。</p>
+      <div class="grid2">
+        <div class="panel">
+          <h3>依存パッケージの注意点</h3>
+          <ul>
+            <li><code>overrides</code> で <code>guarded-fetch</code> 配下の <code>undici</code> を 7.30.2 に固定（脆弱性対応。上流が追いついたら削除）</li>
+            <li><code>allowScripts</code> で不要な install script を 4 つ拒否。<code>npm install-scripts approve --all</code> は使わない</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>PWA</h3>
+          <ul>
+            <li><code>manifest.ts</code> でホーム画面追加とショートカット</li>
+            <li>手書きの <code>public/sw.js</code>。ページは network-first、オフライン時は <code>/offline/</code></li>
+            <li><code>/_next/static/*</code> は cache-first で件数上限あり</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="commands">
+      <h2>コマンド</h2>
+      <div class="cmd">
+        <div><code>npm run dev</code><span>開発サーバー（ポート 3000）</span></div>
+        <div><code>npm run build</code><span>本番ビルド</span></div>
+        <div><code>npm run check</code><span>Biome の lint + フォーマットチェック（<code>src/</code>）</span></div>
+        <div><code>npm run lint:fix</code><span>Biome lint の自動修正</span></div>
+        <div><code>npm run format</code><span>Biome フォーマットの自動修正</span></div>
+        <div><code>npm run test</code><span>Vitest（ウォッチモード）</span></div>
+        <div><code>npm run coverage</code><span>Vitest のカバレッジ</span></div>
+        <div><code>npm run e2e</code><span>Playwright（本番ビルド → ポート 3100。1〜2 分）</span></div>
+        <div><code>npm run e2e:report</code><span>Playwright の HTML レポート</span></div>
+        <div><code>npm run e2e:codegen</code><span>起動中の開発サーバーに対してテストを記録</span></div>
+      </div>
+      <p class="note">単一ファイルは <code>npx vitest run tests/unit/…test.tsx</code>、<code>npx playwright test tests/e2e/…spec.ts</code> で実行できます。</p>
+    </section>
+
+    <footer>リポジトリの <code>CLAUDE.md</code> と <code>.claude/reference/</code>、<code>package.json</code>、<code>.github/workflows/</code> をもとに 2026-12-01 時点の内容でまとめています。</footer>
+  </main>
+</div>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" });</script>
