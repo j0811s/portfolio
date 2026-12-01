@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { StrictMode } from 'react';
 import SearchExperience from '@/src/features/blog/components/SearchExperience';
@@ -195,6 +195,7 @@ describe('SearchExperience', () => {
   });
 
   it('fetch失敗時は直前の結果を保持したままエラーメッセージが表示される', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mockFetch.mockRejectedValue(new Error('network error'));
     render(
       <SearchExperience
@@ -212,9 +213,15 @@ describe('SearchExperience', () => {
 
     expect(screen.getByText('保持される記事')).toBeTruthy();
     expect(screen.getByText('検索に失敗しました。')).toBeTruthy();
+    // 原因を後から追えるようコンソールに残す
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[SearchExperience] /api/blog の取得に失敗しました',
+      expect.any(Error)
+    );
   });
 
   it('fetchがHTTPエラーを返した場合も直前の結果を保持したままエラーメッセージが表示される', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     mockFetch.mockResolvedValue({
       ok: false,
       status: 404,
@@ -236,6 +243,129 @@ describe('SearchExperience', () => {
 
     expect(screen.getByText('保持される記事')).toBeTruthy();
     expect(screen.getByText('検索に失敗しました。')).toBeTruthy();
+  });
+
+  describe('ログインが切れて /api/blog が 401 を返したとき', () => {
+    const unauthorizedResponse = {
+      ok: false,
+      status: 401,
+      json: () => Promise.resolve({ error: 'Unauthorized' }),
+    };
+    const message = 'ログイン状態を確認できませんでした。ログインし直してください。';
+
+    /** ログインリンクの href から、ログイン画面（LoginForm）が読む callbackUrl を取り出す */
+    const callbackUrlOf = (link: HTMLElement) => {
+      const url = new URL(link.getAttribute('href') ?? '', 'http://localhost');
+      expect(url.pathname).toBe('/auth');
+      return url.searchParams.get('callbackUrl');
+    };
+
+    it('再ログインを促すメッセージと、今の検索条件に戻る callbackUrl 付きのログインリンクを status の中に出す', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
+      mockFetch.mockResolvedValue(unauthorizedResponse);
+      render(
+        <SearchExperience
+          initialKeyword="Next.js"
+          initialPage={1}
+          initialContents={[createBlogPost({ title: '保持される記事' })]}
+          initialTotalCount={1}
+        />
+      );
+      fireEvent.change(screen.getByPlaceholderText('キーワードで検索'), {
+        target: { value: 'Hono 入門' },
+      });
+
+      await flush();
+
+      const status = screen.getByRole('status');
+      expect(within(status).getByText(message, { exact: false })).toBeTruthy();
+      const callbackUrl = callbackUrlOf(within(status).getByRole('link', { name: 'ログインページへ' }));
+      // アドレスバーの URL と同じ。戻った先で同じキーワードの検索になる
+      expect(callbackUrl).toBe('/blog/?q=Hono+%E5%85%A5%E9%96%80');
+      expect(replaceStateSpy).toHaveBeenLastCalledWith(null, '', callbackUrl);
+      expect(new URL(callbackUrl ?? '', 'http://localhost').searchParams.get('q')).toBe('Hono 入門');
+
+      expect(screen.queryByText('検索に失敗しました。')).toBeNull();
+      expect(screen.getByText('保持される記事')).toBeTruthy();
+      // 読み込み中の表示は止める
+      expect(document.querySelector('[data-fetching]')?.getAttribute('data-fetching')).toBe('false');
+      // ログイン切れは想定内の状態なのでコンソールには残さない
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('ページ送りで 401 になったときは、callbackUrl にキーワードとページ番号の両方を含める', async () => {
+      mockFetch.mockResolvedValue(unauthorizedResponse);
+      render(
+        <SearchExperience
+          initialKeyword="React"
+          initialPage={1}
+          initialContents={[createBlogPost()]}
+          initialTotalCount={20}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: '2' }));
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(callbackUrlOf(screen.getByRole('link', { name: 'ログインページへ' }))).toBe(
+        '/blog/?q=React&page=2'
+      );
+    });
+
+    it('401 のあとの検索が成功すると、再ログインのメッセージは消える', async () => {
+      mockFetch.mockResolvedValueOnce(unauthorizedResponse);
+      render(
+        <SearchExperience
+          initialKeyword=""
+          initialPage={1}
+          initialContents={[]}
+          initialTotalCount={0}
+        />
+      );
+      fireEvent.change(screen.getByPlaceholderText('キーワードで検索'), {
+        target: { value: 'Hono' },
+      });
+      await flush();
+      expect(screen.getByRole('link', { name: 'ログインページへ' })).toBeTruthy();
+
+      fireEvent.change(screen.getByPlaceholderText('キーワードで検索'), {
+        target: { value: 'React' },
+      });
+      await flush();
+
+      expect(screen.queryByRole('link', { name: 'ログインページへ' })).toBeNull();
+      expect(screen.queryByText(message, { exact: false })).toBeNull();
+    });
+
+    it('401 のあとに 401 以外で失敗すると、「検索に失敗しました。」だけに切り替わる', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mockFetch.mockResolvedValueOnce(unauthorizedResponse).mockResolvedValueOnce({
+        ok: false,
+        status: 502,
+        json: () => Promise.resolve({ error: 'Failed to fetch' }),
+      });
+      render(
+        <SearchExperience
+          initialKeyword=""
+          initialPage={1}
+          initialContents={[]}
+          initialTotalCount={0}
+        />
+      );
+      fireEvent.change(screen.getByPlaceholderText('キーワードで検索'), {
+        target: { value: 'Hono' },
+      });
+      await flush();
+      fireEvent.change(screen.getByPlaceholderText('キーワードで検索'), {
+        target: { value: 'React' },
+      });
+      await flush();
+
+      expect(screen.getByText('検索に失敗しました。')).toBeTruthy();
+      expect(screen.queryByRole('link', { name: 'ログインページへ' })).toBeNull();
+    });
   });
 
   it('連続入力時は古いリクエストのAbortControllerがabortされる', async () => {
