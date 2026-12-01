@@ -51,7 +51,6 @@
     "react-hook-form": "7.92.0",
     "resend": "6.38.0",
     "schema-dts": "2.1.0",
-    "swr": "2.5.1",
     "typescript": "5.9.3"
   },
   "lint-staged": {

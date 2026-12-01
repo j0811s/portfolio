@@ -4,11 +4,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>portfolio 開発ガイド</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
-  /* Layout: 左に目次レール、右に本文の 2 カラム。狭い画面では 1 カラム。配色はサイト本体の CSS 変数（#e8eaf0 / #ff7e0f、ダークは #1a1c1e / #3a7fa8）に合わせる */
+  /* Layout: 左に目次レール、右に本文の 2 カラム。狭い画面では 1 カラム。配色はサイト本体の CSS 変数（#e8eaf0 / #ff7e0f、ダークは #1a1c1e / #3a7fa8）に合わせる。
+     外部のフォント・スクリプトは読み込まない（オフラインでもそのまま表示できるように）。フォントは端末にあるものを使う */
   :root {
     --bg: #e8eaf0;
     --surface: #f4f5f8;
@@ -25,16 +23,11 @@
     --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
+    :root {
       --bg: #1a1c1e; --surface: #222527; --surface-2: #2b2f33; --fg: #e6e8ec; --muted: #a8adb8;
       --line: #3a3f45; --accent: #3a7fa8; --accent-ink: #8cc4e6; --code-bg: #2b2f33; --ok: #6cc28f;
       color-scheme: dark;
     }
-  }
-  :root[data-theme="dark"] {
-    --bg: #1a1c1e; --surface: #222527; --surface-2: #2b2f33; --fg: #e6e8ec; --muted: #a8adb8;
-    --line: #3a3f45; --accent: #3a7fa8; --accent-ink: #8cc4e6; --code-bg: #2b2f33; --ok: #6cc28f;
-    color-scheme: dark;
   }
 
   * { box-sizing: border-box; }
@@ -86,7 +79,24 @@
   td.v { font-family: var(--font-mono); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
   .diagram { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
-  .diagram pre.mermaid { margin: 0; background: transparent; text-align: center; }
+  .diagram svg { display: block; width: 100%; min-width: 700px; height: auto; font-family: var(--font-body); }
+  .diagram .node { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.5; }
+  .diagram .node.key { stroke: var(--accent); }
+  .diagram .node.ext { fill: var(--bg); stroke-dasharray: 5 4; }
+  .diagram .t { fill: var(--fg); font-size: 13px; font-weight: 700; text-anchor: middle; }
+  .diagram .s { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+  .diagram .edge { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+  .diagram .edge.dash { stroke-dasharray: 4 4; }
+  .diagram .lbl { fill: var(--accent-ink); font-size: 11px; font-family: var(--font-mono); }
+  .diagram .arrow { fill: var(--muted); }
+  ol.pipeline { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px; }
+  ol.pipeline > li { display: flex; align-items: center; gap: 6px; }
+  ol.pipeline > li + li::before { content: "→"; color: var(--muted); }
+  .stage { display: grid; gap: 2px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 13px; line-height: 1.4; }
+  .stage b { font-weight: 700; }
+  .stage small { color: var(--muted); font-size: 11px; }
+  .stage.human { border-color: var(--accent); }
+  .fork { display: grid; gap: 6px; }
 
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   @media (max-width: 640px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
@@ -175,20 +185,50 @@
 
     <section id="arch">
       <h2>システム構成</h2>
-      <p>ブラウザからのリクエストは、まず <code>src/proxy.ts</code>（Next.js のミドルウェア）を通ります。ログインしていなければ <code>/auth</code> に飛ばされます。API ルートはミドルウェアの対象外なので、認証が必要な API（お問い合わせ）はハンドラーの中で <code>getServerSession</code> を呼んで確かめます。</p>
+      <p>ブラウザからのリクエストは、まず <code>src/proxy.ts</code>（Next.js のミドルウェア）を通ります。ログインしていなければ <code>/auth</code> に飛ばされます。API ルートはミドルウェアの対象外なので、認証が必要な API（ブログ一覧・検索とお問い合わせ）はハンドラーの中で <code>getServerSession</code> を呼んで確かめます。</p>
       <div class="diagram">
-<pre class="mermaid">
-flowchart LR
-  B[ブラウザ / PWA] --> P{"proxy.ts<br/>認証ミドルウェア"}
-  P -- 未ログイン --> L["/auth ログイン<br/>(logout) グループ"]
-  P -- ログイン済み --> G["ページ<br/>(login) グループ<br/>SSG + ISR"]
-  B --> API["Hono API<br/>/api/*"]
-  B --> NA["NextAuth<br/>/api/auth/*"]
-  G --> MC[(microCMS<br/>ブログ・スキル)]
-  API --> MC
-  API -- POST /api/contact --> RS[Resend<br/>メール送信]
-  B -. オフライン時 .-> SW["sw.js<br/>/offline/ を返す"]
-</pre>
+        <svg viewBox="0 0 880 372" role="img" aria-labelledby="arch-title">
+          <title id="arch-title">ブラウザからのリクエストは proxy.ts（未ログインは /auth へ、ログイン済みはページへ）、Hono API、NextAuth、オフライン時は sw.js に向かう。ページと API は microCMS から取得し、お問い合わせは Resend で送る</title>
+          <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0 0L10 5L0 10z"/></marker></defs>
+          <!-- ブラウザから 4 つの入口へ -->
+          <path class="edge" d="M180 180H194V66H208" marker-end="url(#arr)"/>
+          <path class="edge" d="M194 180H208" marker-end="url(#arr)"/>
+          <path class="edge" d="M194 180V260H208" marker-end="url(#arr)"/>
+          <path class="edge dash" d="M194 260V336H208" marker-end="url(#arr)"/>
+          <text class="lbl" x="186" y="300" text-anchor="end">オフライン時</text>
+          <!-- proxy.ts の分岐 -->
+          <path class="edge" d="M370 56H400V26H478" marker-end="url(#arr)"/>
+          <text class="lbl" x="406" y="20">未ログイン</text>
+          <path class="edge" d="M370 76H400V106H478" marker-end="url(#arr)"/>
+          <text class="lbl" x="406" y="100">ログイン済み</text>
+          <!-- 取得と送信 -->
+          <path class="edge" d="M640 106H670V136H698" marker-end="url(#arr)"/>
+          <path class="edge" d="M370 170H670V156H698" marker-end="url(#arr)"/>
+          <path class="edge" d="M370 190H670V236H698" marker-end="url(#arr)"/>
+          <text class="lbl" x="480" y="208">POST /api/contact</text>
+
+          <rect class="node key" x="20" y="152" width="160" height="56" rx="8"/>
+          <text class="t" x="100" y="178">ブラウザ / PWA</text><text class="s" x="100" y="196">ログインした人だけ</text>
+
+          <rect class="node key" x="210" y="38" width="160" height="56" rx="8"/>
+          <text class="t" x="290" y="62">proxy.ts</text><text class="s" x="290" y="80">認証ミドルウェア</text>
+          <rect class="node" x="210" y="152" width="160" height="56" rx="8"/>
+          <text class="t" x="290" y="176">Hono API /api/*</text><text class="s" x="290" y="194">ハンドラーで認証を確認</text>
+          <rect class="node" x="210" y="232" width="160" height="56" rx="8"/>
+          <text class="t" x="290" y="256">NextAuth</text><text class="s" x="290" y="274">/api/auth/*</text>
+          <rect class="node" x="210" y="308" width="160" height="56" rx="8"/>
+          <text class="t" x="290" y="332">sw.js</text><text class="s" x="290" y="350">/offline/ を返す</text>
+
+          <rect class="node" x="480" y="2" width="160" height="50" rx="8"/>
+          <text class="t" x="560" y="24">/auth ログイン</text><text class="s" x="560" y="41">(logout) グループ</text>
+          <rect class="node" x="480" y="80" width="160" height="56" rx="8"/>
+          <text class="t" x="560" y="104">ページ</text><text class="s" x="560" y="122">(login) グループ・SSG + ISR</text>
+
+          <rect class="node ext" x="700" y="118" width="160" height="56" rx="8"/>
+          <text class="t" x="780" y="142">microCMS</text><text class="s" x="780" y="160">ブログ・スキル</text>
+          <rect class="node ext" x="700" y="208" width="160" height="56" rx="8"/>
+          <text class="t" x="780" y="232">Resend</text><text class="s" x="780" y="250">メール送信</text>
+        </svg>
       </div>
       <div class="grid2">
         <div class="panel">
@@ -229,17 +269,16 @@ flowchart LR
       <h2>開発ワークフロー</h2>
       <p>1 つの変更は GitHub Issue から始まり、PR のマージで終わります。Claude Code が PR 作成と CI 通過まで進め、承認とマージは人が行います。</p>
       <div class="diagram">
-<pre class="mermaid">
-flowchart LR
-  A["/propose-issues<br/>Issue 候補を出す"] --> B["GitHub Issue"]
-  B --> C["/ship-issue 番号<br/>方針の承認 → 実装"]
-  C --> D["/pre-push<br/>品質ゲート"]
-  D --> E["PR 作成"]
-  E --> F["check.yml<br/>CI"]
-  F --> G(["人が GitHub でマージ"])
-  G --> H["release.yml<br/>GitHub Release"]
-  G --> I["Vercel<br/>本番デプロイ"]
-</pre>
+        <ol class="pipeline" aria-label="Issue からリリースまでの流れ">
+          <li><span class="stage"><b>/propose-issues</b><small>Issue 候補を出す</small></span></li>
+          <li><span class="stage"><b>GitHub Issue</b></span></li>
+          <li><span class="stage"><b>/ship-issue 番号</b><small>方針の承認 → 実装</small></span></li>
+          <li><span class="stage"><b>/pre-push</b><small>品質ゲート</small></span></li>
+          <li><span class="stage"><b>PR 作成</b></span></li>
+          <li><span class="stage"><b>check.yml</b><small>CI</small></span></li>
+          <li><span class="stage human"><b>人が GitHub でマージ</b></span></li>
+          <li><span class="fork"><span class="stage"><b>release.yml</b><small>GitHub Release</small></span><span class="stage"><b>Vercel</b><small>本番デプロイ</small></span></span></li>
+        </ol>
       </div>
       <ol class="steps">
         <li><div class="step-body"><h3>Issue を作る</h3><span class="who">Claude + 人</span><p><code>/propose-issues</code> がコード・過去のセッション・本番（Vercel・Lighthouse）・依存パッケージから根拠付きの候補を出します。人が選んだものだけが Issue になります。引数 <code>code</code> / <code>sessions</code> / <code>prod</code> / <code>deps</code> で情報源を絞れます。</p></div></li>
@@ -410,4 +449,3 @@ flowchart LR
     <footer>リポジトリの <code>CLAUDE.md</code> と <code>.claude/reference/</code>、<code>package.json</code>、<code>.github/workflows/</code> をもとに 2026-12-01 時点の内容でまとめています。</footer>
   </main>
 </div>
-<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" });</script>
