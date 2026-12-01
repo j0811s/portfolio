@@ -8,7 +8,19 @@ import { SectionTitle } from '@/src/components';
 import { LIMIT } from '@/src/constants/blog';
 import { faSearch, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import Link from 'next/link';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+
+/**
+ * 検索の失敗の種類。`unauthorized` は `/api/blog` が 401 を返したとき（ログインの期限切れ・別タブでのログアウトなど）で、
+ * 再ログインを促す。それ以外の失敗（4xx・5xx・通信エラー）は `failed`
+ */
+type SearchError = { kind: 'failed' } | { kind: 'unauthorized'; loginHref: string };
+
+/** `/api/blog` が 401 を返したことを表す。catch で `failed` と区別するために使う */
+class UnauthorizedError extends Error {
+  override name = 'UnauthorizedError';
+}
 
 type Props = {
   initialKeyword: string;
@@ -28,7 +40,7 @@ export default function SearchExperience({
   const [contents, setContents] = useState(initialContents);
   const [totalCount, setTotalCount] = useState(initialTotalCount);
   const [isFetching, setIsFetching] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  const [searchError, setSearchError] = useState<SearchError | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const abortControllerRef = useRef<AbortController | undefined>(undefined);
   const previousKeywordRef = useRef(initialKeyword);
@@ -43,7 +55,17 @@ export default function SearchExperience({
     abortControllerRef.current = controller;
 
     setIsFetching(true);
-    setHasError(false);
+    setSearchError(null);
+
+    const urlParams = new URLSearchParams();
+    if (trimmed) {
+      urlParams.set('q', trimmed);
+    }
+    if (targetPage > 1) {
+      urlParams.set('page', String(targetPage));
+    }
+    const queryString = urlParams.toString();
+    const pageUrl = queryString ? `/blog/?${queryString}` : '/blog/';
 
     const apiParams = new URLSearchParams();
     if (trimmed) {
@@ -56,6 +78,9 @@ export default function SearchExperience({
 
     fetch(`/api/blog?${apiParams.toString()}`, { signal: controller.signal })
       .then((res) => {
+        if (res.status === 401) {
+          throw new UnauthorizedError('/api/blog responded 401');
+        }
         if (!res.ok) {
           throw new Error(`/api/blog responded ${res.status}`);
         }
@@ -71,18 +96,22 @@ export default function SearchExperience({
           return;
         }
         setIsFetching(false);
-        setHasError(true);
+        if (error instanceof UnauthorizedError) {
+          // 再ログイン後に同じ検索条件の一覧へ戻れるよう、今の URL を callbackUrl に渡す
+          // （proxy.ts が未ログインのリダイレクトで付けるものと同じ、パス＋クエリの形）
+          setSearchError({
+            kind: 'unauthorized',
+            loginHref: `/auth?callbackUrl=${encodeURIComponent(pageUrl)}`,
+          });
+          return;
+        }
+        // 原因（400・404・502・通信エラーなど）を後から追えるよう残す。検索語は含めない
+        // （Error のメッセージは `/api/blog responded <status>` の形）
+        console.warn('[SearchExperience] /api/blog の取得に失敗しました', error);
+        setSearchError({ kind: 'failed' });
       });
 
-    const urlParams = new URLSearchParams();
-    if (trimmed) {
-      urlParams.set('q', trimmed);
-    }
-    if (targetPage > 1) {
-      urlParams.set('page', String(targetPage));
-    }
-    const queryString = urlParams.toString();
-    window.history.replaceState(null, '', queryString ? `/blog/?${queryString}` : '/blog/');
+    window.history.replaceState(null, '', pageUrl);
   };
 
   // デバウンス後の検索は Effect Event で呼ぶ。runSearch はレンダーごとに作り直されるため、
@@ -186,11 +215,16 @@ export default function SearchExperience({
           <FontAwesomeIcon icon={faSearch} size="sm" />
         </button>
       </form>
-      {hasError && (
-        <p className={styles.error} role="status">
-          検索に失敗しました。
-        </p>
-      )}
+      {/* ライブリージョンは中身ごと後から追加すると読み上げられないことがあるため、器は常に置いて中身だけ差し替える */}
+      <div role="status">
+        {searchError?.kind === 'failed' && <p className={styles.error}>検索に失敗しました。</p>}
+        {searchError?.kind === 'unauthorized' && (
+          <p className={styles.error}>
+            ログイン状態を確認できませんでした。ログインし直してください。
+            <Link href={searchError.loginHref}>ログインページへ</Link>
+          </p>
+        )}
+      </div>
       <ArticleCardList
         contents={contents}
         emptyMessage={

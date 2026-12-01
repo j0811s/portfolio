@@ -21,6 +21,27 @@ test('/blog/search（キーワードなし）は /blog/ へリダイレクトさ
   await expect(page).toHaveURL('/blog/');
 });
 
+test('検索中にログインが切れて /api/blog が 401 を返すと、再ログインの案内を出し、リンクから今の検索条件を callbackUrl に付けてログイン画面へ移る', async ({
+  page,
+}) => {
+  await page.goto('/blog/');
+  await page.locator('a:has(article)').first().waitFor();
+  // ログイン切れを再現する（e2e のストレージ状態のセッションは有効なので、API の応答だけを差し替える）
+  await page.route('**/api/blog?**', (route) =>
+    route.fulfill({ status: 401, json: { error: 'Unauthorized' } })
+  );
+
+  await page.getByRole('searchbox', { name: 'ブログ記事を検索' }).fill('Next.js');
+
+  const status = page.getByRole('status').filter({ hasText: 'ログインし直してください' });
+  await expect(status).toBeVisible();
+  await expect(page.getByText('検索に失敗しました。')).toBeHidden();
+
+  await status.getByRole('link', { name: 'ログインページへ' }).click();
+  await expect(page).toHaveURL(/\/auth\/?\?/);
+  expect(new URL(page.url()).searchParams.get('callbackUrl')).toBe('/blog/?q=Next.js');
+});
+
 test('ページ番号のボタンを押すと、フォーカスが先頭の見出しに移り、Tab で検索欄へ進める', async ({ page }) => {
   await page.goto('/blog/');
   await page.locator('a:has(article)').first().waitFor();
