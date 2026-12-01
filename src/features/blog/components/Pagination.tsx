@@ -16,6 +16,18 @@ type PaginationParam = {
   onPageChange?: (page: number) => void;
 };
 
+/**
+ * ページ番号の表示。数字だけだと読み上げが「リンク、2」になり何の数字か分からないため、
+ * 見た目には出さない「ページ目」を続けて「2 ページ目」と読ませる（#96。aria-label は div では無視されうるため使わない）。
+ * `.sr-only` は絶対配置でブロック扱いになるため、ブラウザが計算する名前は数字との間に空白が入る
+ */
+const pageLabel = (label: number) => (
+  <>
+    {label}
+    <span className="sr-only">ページ目</span>
+  </>
+);
+
 export default function Pagination({ pager, type, onPageChange }: PaginationParam) {
   const { totalCount, limit, currentPage = 1 } = pager;
   if (!totalCount) return;
@@ -37,13 +49,13 @@ export default function Pagination({ pager, type, onPageChange }: PaginationPara
     if (onPageChange) {
       return (
         <button type="button" className={styles.pageLink} onClick={() => onPageChange(page)}>
-          {label}
+          {pageLabel(label)}
         </button>
       );
     }
     return (
       <Link className={styles.pageLink} href={pageHref(page)}>
-        {label}
+        {pageLabel(label)}
       </Link>
     );
   };
@@ -67,7 +79,7 @@ export default function Pagination({ pager, type, onPageChange }: PaginationPara
         <li key={page} className={styles.listItem}>
           {currentPageCheck(page) ? (
             <div className={`${styles.currentText} ${styles.pageLink}`} aria-current="page">
-              {page + 1}
+              {pageLabel(page + 1)}
             </div>
           ) : (
             renderPageLink(page + 1, page + 1)

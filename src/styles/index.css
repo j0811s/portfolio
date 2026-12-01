@@ -28,6 +28,12 @@
     --text-secondary: #5f6169;
     --text-on-theme-primary: #1a1c1e;
     --error: #e53935;
+    /*
+     * フォーカスリングの色。文字色と同じにして、ライト・ダークとも背景に対して 3:1 以上を確保する（WCAG 1.4.11）。
+     * :root[data-theme] などで --text-primary が上書きされると、この値も追従する。
+     * --theme-primary（ライトのオレンジ #ff7e0f）は背景 #e8eaf0 に対して 2.12:1 で足りないため、リングには使わない（#96）
+     */
+    --focus-ring: var(--text-primary);
   }
 
   :root[data-theme="light"] {
@@ -84,6 +90,11 @@
 @layer base {
   * {
     box-sizing: border-box;
+  }
+
+  /* キーボード操作などでフォーカスした要素のリング。outline-offset は kiso.css の 3px を使う */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
   }
 
   body {
