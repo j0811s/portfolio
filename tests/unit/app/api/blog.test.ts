@@ -3,14 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMIT } from '@/src/constants/blog';
 import { createMicroCMSError, createNotFoundError } from '../../helpers/microcms';
 
-const { fetchBlogList } = vi.hoisted(() => ({
+const { fetchBlogList, getServerSession, authOptions } = vi.hoisted(() => ({
   fetchBlogList: vi.fn(async () => ({ contents: [], totalCount: 0, limit: 10, offset: 0 })),
+  getServerSession: vi.fn(),
+  // 認証の設定を渡していることを同じ参照で確かめるため、モジュールを読み込み直しても変わらない値にする
+  authOptions: {},
 }));
 
 vi.mock('resend', () => ({ Resend: vi.fn() }));
-vi.mock('next-auth', () => ({ getServerSession: vi.fn() }));
+vi.mock('next-auth', () => ({ getServerSession }));
 vi.mock('next/headers', () => ({ cookies: vi.fn(), draftMode: vi.fn() }));
-vi.mock('@/src/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }));
+vi.mock('@/src/app/api/auth/[...nextauth]/route', () => ({ authOptions }));
 vi.mock('@/src/libs/microcms/blog', () => ({ fetchBlogList }));
 
 const get = async (path: string) => {
@@ -19,6 +22,49 @@ const get = async (path: string) => {
 };
 
 const getBlogList = (query: string) => get(`/api/blog?${query}`);
+
+// 認証以外のテストはログイン済みとして呼ぶ（未ログインのテストは「/api/blog の認証」で上書きする）。
+// 各 describe の afterEach の clearAllMocks は戻り値を消さないため、ここで毎回ログイン済みに戻す
+beforeEach(() => {
+  getServerSession.mockResolvedValue({ user: { name: 'test' } });
+});
+
+describe('/api/blog の認証', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // 本文も検索対象のため、未ログインで呼べると一致の有無から本文を推測できる（#102）
+  it.each([
+    ['', null],
+    ['q=Next', null],
+    ['limit=abc', null],
+    ['q=Next', undefined],
+  ])(
+    '未ログイン（%s、セッション %s）は検証や取得より前に 401 を返し、microCMS に問い合わせない',
+    async (query, session) => {
+      getServerSession.mockResolvedValue(session);
+
+      const res = await getBlogList(query);
+
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: 'Unauthorized' });
+      expect(fetchBlogList).not.toHaveBeenCalled();
+    }
+  );
+
+  it('ログイン済みなら 200 で一覧を返す', async () => {
+    const res = await getBlogList('q=Next');
+
+    expect(res.status).toBe(200);
+    expect(getServerSession).toHaveBeenCalledWith(authOptions);
+    expect(fetchBlogList).toHaveBeenCalledOnce();
+  });
+});
 
 describe('GET /api/blog', () => {
   beforeEach(() => {
@@ -46,7 +92,7 @@ describe('GET /api/blog', () => {
     );
   });
 
-  // /api/blog は未ログインでも呼べるため、記事の本文（content）を返さない（#99）
+  // 一覧の表示に要らない記事の本文（content）は返さない（#99）
   it('取得するフィールドを一覧の表示に使うものだけに絞り、本文（content）は返さない', async () => {
     await getBlogList('q=Next');
 

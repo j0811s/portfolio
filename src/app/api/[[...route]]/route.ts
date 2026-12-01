@@ -101,6 +101,13 @@ app.get('/draft/disable', async (c) => {
 
 // ブログ一覧
 app.get('/blog', async (c) => {
+  // 本文も検索対象（content[contains]）のため、未ログインで呼べると一致の有無から本文を推測できる（#102）。
+  // クエリの検証や microCMS への問い合わせより前に確かめる
+  const session = await getServerSession(authOptions);
+  if (!session) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+
   const q = c.req.query('q');
   // limit は microCMS の上限の 100 まで（検索画面は LIMIT の 12 件ずつ取得する）。0 は件数だけを返す値で
   // （SDK の getAllContents が totalCount の取得に使う）、検索画面では使わないので受け付けない。
