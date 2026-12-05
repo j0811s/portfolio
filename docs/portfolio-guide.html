@@ -346,7 +346,7 @@
 
     <section id="claude">
       <h2>Claude Code 自動化</h2>
-      <p>スキル・フック・ルール・<code>settings.json</code>・<code>CLAUDE.md</code> は別リポジトリ <code>share-claude</code> で管理し、<code>./bin/deploy.py portfolio</code> で配布しています（portfolio 側では gitignore）。編集は share-claude 側で行います。</p>
+      <p><code>.claude/</code> 配下と <code>CLAUDE.md</code> はこのリポジトリで管理します。共通スキル（<code>playwright-cli</code> / <code>review-skill</code>）と <code>.env</code> 書き込みブロックの hook は share-claude プラグイン（<code>share-claude@share-claude</code>）から提供されます。</p>
       <h3>スキル</h3>
       <div class="table-wrap">
         <table>
@@ -357,7 +357,7 @@
             <tr><td><code>/pre-push</code></td><td>push・PR 前の品質ゲート一式</td></tr>
             <tr><td><code>/wrap-up</code></td><td>未コミットの変更を論理単位でコミットし、JSDoc とセッションサマリーを更新</td></tr>
             <tr><td><code>/biome-autofix</code></td><td>Biome の自動修正を一括適用し、残りを報告</td></tr>
-            <tr><td><code>/review-skill &lt;名前&gt;</code></td><td>スキルを公式ドキュメントに照らしてレビュー</td></tr>
+            <tr><td><code>/share-claude:review-skill &lt;名前&gt;</code></td><td>スキルを公式ドキュメントに照らしてレビュー</td></tr>
             <tr><td><code>playwright-cli</code></td><td>ブラウザ操作・Playwright テストの作成</td></tr>
           </tbody>
         </table>

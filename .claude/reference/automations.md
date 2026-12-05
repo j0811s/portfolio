@@ -9,15 +9,15 @@
 
 ## スキル（`.claude/skills/`）
 
-`.claude/skills/`・`.claude/hooks/`・`.claude/rules/`・`.claude/settings.json`・`CLAUDE.md` は share-claude リポジトリ（`~/github/share-claude`）が配布元で、portfolio では gitignore している。編集は share-claude 側（共通は `common/`、portfolio 固有は `project/portfolio/`）で行い、`./bin/deploy.py portfolio` で配布する。
+`.claude/` 配下と CLAUDE.md はこのリポジトリで管理する。共通スキル（playwright-cli / review-skill）と `.env` 書き込みブロックの hook は share-claude プラグイン（`share-claude@share-claude`）から提供される。
 
-| スキル | share-claude 内の配置 | 用途 |
+| スキル | 提供元 | 用途 |
 |--------|--------|------|
-| `/pre-push` | `project/portfolio/skills/` | push・PR 作成前の品質ゲート（check → build → test → e2e → コードレビュー） |
-| `/wrap-up` | `project/portfolio/skills/` | 未コミット変更を論理単位で conventional commit し、JSDoc・セッションサマリーを更新 |
-| `/biome-autofix` | `project/portfolio/skills/` | Biome の自動修正可能なエラーを一括適用し、残りを報告 |
-| `/ship-issue <番号>` | `project/portfolio/skills/` | Issue から PR 作成・CI 通過まで進め、マージは人間に委ねて終了する（「ファイル編集後のワークフロー」参照） |
-| `/propose-issues` | `project/portfolio/skills/` | 根拠付きの Issue 候補を提示し、選んだものを作成 |
+| `/pre-push` | `.claude/skills/` | push・PR 作成前の品質ゲート（check → build → test → e2e → コードレビュー） |
+| `/wrap-up` | `.claude/skills/` | 未コミット変更を論理単位で conventional commit し、JSDoc・セッションサマリーを更新 |
+| `/biome-autofix` | `.claude/skills/` | Biome の自動修正可能なエラーを一括適用し、残りを報告 |
+| `/ship-issue <番号>` | `.claude/skills/` | Issue から PR 作成・CI 通過まで進め、マージは人間に委ねて終了する（「ファイル編集後のワークフロー」参照） |
+| `/propose-issues` | `.claude/skills/` | 根拠付きの Issue 候補を提示し、選んだものを作成 |
 | `/share-claude:review-skill <スキル名>` | share-claude プラグイン | スキル（SKILL.md）を Claude Code 公式ドキュメントに照らしてレビューし、修正候補を提示 |
 | `/share-claude:playwright-cli` | share-claude プラグイン | ブラウザ操作・Playwright テストの作成 |
 

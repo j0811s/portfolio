@@ -36,4 +36,4 @@
 4. マージ後、`.github/workflows/release.yml` がコミットの型から GitHub Release を自動作成する（`!:` / `BREAKING CHANGE` → major、`feat` → minor、`fix` → patch、それ以外のみならリリースなし）。Issue は PR 本文の `Closes #N` で自動クローズされる
 5. マージ後の確認は不要（`release.yml` の失敗は GitHub がメールで通知する）。マージ済みのローカルブランチは、次の `/ship-issue` のブランチ作成時に片付ける
 
-コミットの型がリリースのバージョンを決めるため、型は変更内容に正確に合わせる。スキル本体は share-claude で管理し、`bin/deploy.py` で配布する（「Claude Code 自動化」のスキルの節を参照）。
+コミットの型がリリースのバージョンを決めるため、型は変更内容に正確に合わせる。スキル本体は `.claude/skills/` にある（「Claude Code 自動化」のスキルの節を参照）。
