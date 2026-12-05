@@ -18,8 +18,8 @@
 | `/biome-autofix` | `project/portfolio/skills/` | Biome の自動修正可能なエラーを一括適用し、残りを報告 |
 | `/ship-issue <番号>` | `project/portfolio/skills/` | Issue から PR 作成・CI 通過まで進め、マージは人間に委ねて終了する（「ファイル編集後のワークフロー」参照） |
 | `/propose-issues` | `project/portfolio/skills/` | 根拠付きの Issue 候補を提示し、選んだものを作成 |
-| `/review-skill <スキル名>` | `common/skills/` | スキル（SKILL.md）を Claude Code 公式ドキュメントに照らしてレビューし、修正候補を提示 |
-| `playwright-cli` | `common/skills/` | ブラウザ操作・Playwright テストの作成 |
+| `/share-claude:review-skill <スキル名>` | share-claude プラグイン | スキル（SKILL.md）を Claude Code 公式ドキュメントに照らしてレビューし、修正候補を提示 |
+| `/share-claude:playwright-cli` | share-claude プラグイン | ブラウザ操作・Playwright テストの作成 |
 
 ## サブエージェント（`.claude/agents/`）
 

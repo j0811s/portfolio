@@ -1,0 +1,43 @@
+{
+  "env": {
+    "CLAUDE_CODE_NEW_INIT": "true"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(npm run:*)",
+      "Bash(npm test:*)",
+      "Bash(npx tsc:*)",
+      "Bash(git status)",
+      "Bash(git diff:*)"
+    ],
+    "ask": [
+      "Bash(git commit:*)",
+      "Bash(npm install)",
+      "Bash(npm ci)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/biome-check.sh"
+          }
+        ]
+      }
+    ]
+  },
+  "extraKnownMarketplaces": {
+    "share-claude": {
+      "source": {
+        "source": "github",
+        "repo": "j0811s/share-claude"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "share-claude@share-claude": true
+  }
+}
