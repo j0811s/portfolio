@@ -1,52 +1,76 @@
 'use client';
 
 import styles from '@/src/styles/pages/auth/login.module.css';
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { signIn } from 'next-auth/react';
+import { useEffect, useRef, useState } from 'react';
 import { CtaActionButton, FormInput, SectionTitle } from '@/src/components';
+import {
+  fetchCsrfToken,
+  navigateAfterSignIn,
+  signInWithCredentials,
+} from '@/src/libs/auth/credentialsSignIn';
 import clsx from 'clsx';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faLock } from '@fortawesome/free-solid-svg-icons';
+
+const ERROR_ID = 'login-error';
+const GENERIC_ERROR = 'ログインに失敗しました。もう一度お試しください';
 
 export default function LoginForm() {
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
-  // signIn を並行させると CSRF Cookie が複数発行されて検証に失敗するため、送信中は再送信させない
+  // ID・パスワードの誤りのときだけ、入力欄を無効（aria-invalid）として示す
+  const [isCredentialsError, setIsCredentialsError] = useState(false);
+  // 並行して /api/auth/* を取得すると CSRF Cookie が複数発行されて検証に失敗するため、送信中は再送信させない
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { replace } = useRouter();
+  // 入力中に CSRF トークンを取得しておき、送信時は callback の POST だけにする（本番では関数の起動待ちもここで済む）。
+  // 失敗したら null にして、送信時に取り直す
+  const csrfTokenRef = useRef<Promise<string | null> | null>(null);
+
+  useEffect(() => {
+    // StrictMode で effect が 2 回実行されても、CSRF Cookie を並行して発行させないよう 1 回だけ取得する
+    csrfTokenRef.current ??= fetchCsrfToken().catch(() => null);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
     setIsSubmitting(true);
     setErrorMessage('');
+    setIsCredentialsError(false);
 
-    // react-doctor-disable-next-line react-doctor/url-prefilled-privileged-action -- callbackUrl は遷移先に使うだけ。NextAuth の既定の redirect コールバックが同一オリジン以外を baseUrl に置き換え、res.url もその検証済みの値になる
+    // react-doctor-disable-next-line react-doctor/url-prefilled-privileged-action -- callbackUrl は遷移先に使うだけ。NextAuth の既定の redirect コールバックが同一オリジン以外を baseUrl に置き換え、成功時の url もその検証済みの値になる
     const callbackUrl = new URL(window.location.href).searchParams.get('callbackUrl') ?? '/';
 
     try {
-      const res = await signIn('credentials', {
-        redirect: false,
+      // 先読みが終わる前に送信された場合も、先読みの完了を待ってから送る（CSRF Cookie の発行を並行させない）
+      const csrfToken = (await csrfTokenRef.current) ?? (await fetchCsrfToken());
+      csrfTokenRef.current = Promise.resolve(csrfToken);
+
+      const result = await signInWithCredentials({
         username: userId,
         password,
         callbackUrl,
+        csrfToken,
       });
 
-      if (res?.error) {
-        setErrorMessage('IDまたはパスワードが間違っています');
-      } else if (res?.url && new URL(res.url).searchParams.get('csrf') === 'true') {
-        // NextAuth は CSRF 検証の失敗を error なし・ok: true の signin?csrf=true で返す
-        setErrorMessage('ログインに失敗しました。もう一度お試しください');
-      } else if (res?.ok) {
+      if (result.status === 'success') {
         // 遷移が完了するまで再送信させないため、成功時は送信中のままにする
-        replace(res.url ?? '/');
+        navigateAfterSignIn(result.url);
         return;
       }
+      if (result.status === 'invalid-credentials') {
+        setIsCredentialsError(true);
+        setErrorMessage('IDまたはパスワードが間違っています');
+      } else {
+        // Cookie とトークンが食い違っているので、次の送信では取り直す
+        csrfTokenRef.current = null;
+        setErrorMessage(GENERIC_ERROR);
+      }
     } catch {
-      // ネットワークエラーや 5xx の HTML 応答で signIn が reject した場合
-      setErrorMessage('ログインに失敗しました。もう一度お試しください');
+      // ネットワークエラーや 5xx の HTML 応答の場合。トークンが原因かもしれないので取り直す
+      csrfTokenRef.current = null;
+      setErrorMessage(GENERIC_ERROR);
     }
     setIsSubmitting(false);
   };
@@ -65,6 +89,8 @@ export default function LoginForm() {
           type="text"
           value={userId}
           onChange={(e) => setUserId(e.target.value)}
+          aria-invalid={isCredentialsError || undefined}
+          aria-describedby={errorMessage ? ERROR_ID : undefined}
           required
         />
       </label>
@@ -77,11 +103,17 @@ export default function LoginForm() {
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          aria-invalid={isCredentialsError || undefined}
+          aria-describedby={errorMessage ? ERROR_ID : undefined}
           required
         />
       </label>
 
-      {errorMessage && <p className={styles.error}>{errorMessage}</p>}
+      {errorMessage && (
+        <p id={ERROR_ID} className={styles.error} role="alert">
+          {errorMessage}
+        </p>
+      )}
 
       <CtaActionButton type="submit" disabled={isSubmitting}>
         ログイン

@@ -2,6 +2,7 @@ import type { NextAuthOptions, Session } from 'next-auth';
 import NextAuth from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import type { JWT } from 'next-auth/jwt';
+import { verifyCredentials } from '@/src/libs/auth/verifyCredentials';
 
 interface Token extends JWT {
   role?: string;
@@ -17,9 +18,10 @@ export const authOptions: NextAuthOptions = {
         password: { label: 'パスワード', type: 'password' },
       },
       async authorize(credentials) {
-        const matched =
-          credentials?.username === process.env.AUTH_USERNAME &&
-          credentials?.password === process.env.AUTH_PASSWORD;
+        const matched = verifyCredentials(
+          { username: credentials?.username, password: credentials?.password },
+          { username: process.env.AUTH_USERNAME, password: process.env.AUTH_PASSWORD }
+        );
 
         if (matched) {
           // 現状のroleは飾り
