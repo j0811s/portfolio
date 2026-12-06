@@ -92,6 +92,9 @@ npm run e2e:codegen  # E2E テスト自動生成
 | `/blog/archive/[year]/` | 年別アーカイブ（`page/[num]/` でページ送り） |
 | `/blog/categories/`・`/blog/tags/`・`/blog/archive/` | 一覧ページは持たず、404 を返す（`noindex`） |
 | `/blog/search/` | `/blog/?q=` へリダイレクト（旧検索結果URL） |
+| `/resume/` | 職務経歴書（経歴用 microCMS の `careers`・`resume`・スキルから生成） |
+| `/resume/agent/`・`/resume/index.md` | 職務経歴書を Markdown で表示（agent view）・生の Markdown |
+| `/blog/[postId]/agent/`・`/blog/[postId]/index.md` | 記事を Markdown で表示（agent view）・生の Markdown |
 | `/contact/` | お問い合わせフォーム |
 | `/auth/` | ログイン |
 | `/offline/` | オフライン時のフォールバックページ |
@@ -142,12 +145,14 @@ src/
 │   ├── robots.ts         # robots.txt 自動生成
 │   └── manifest.ts       # manifest.webmanifest 自動生成
 ├── features/             # 機能別コンポーネント
+│   ├── agent-view/       # agent view（Markdown 表示）の部品
 │   ├── blog/
 │   ├── contact/          # お問い合わせフォーム (react-hook-form)
 │   ├── header/
 │   ├── footer/
 │   ├── hero/
 │   ├── theme/
+│   ├── resume/           # 職務経歴書ページの表示部品
 │   ├── skills/
 │   ├── skeleton/
 │   └── not-found/        # 404 ページのターミナル演出 (@wterm/react + @wterm/just-bash)
@@ -155,6 +160,8 @@ src/
 ├── libs/                 # ユーティリティ
 │   ├── microcms/         # MicroCMS クライアント
 │   ├── blog/             # ブログヘルパー
+│   ├── markdown/         # 記事・職務経歴書の Markdown 生成
+│   ├── resume/           # 職務経歴書の整形・技術スタックの突き合わせ
 │   ├── contact/          # お問い合わせの入力検証（クライアントと API で共有）
 │   └── seo/              # メタデータ生成
 ├── styles/               # グローバル CSS（index.css）とページ単位の CSS Modules（pages/）
