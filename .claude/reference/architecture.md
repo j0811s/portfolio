@@ -9,11 +9,13 @@
 - `src/app/(login)/` — 認証必須。コンテンツページやブログ全般
 - `src/app/(logout)/` — 公開。`/auth` ログインページのみ
 
-next-auth の `SessionProvider` はどこにも置いていない。クライアント側でセッションを参照する箇所（`useSession`・`getSession`・`signOut` 等）が無く、`next-auth/react` の利用はログインフォームの `signIn`（Provider 不要）のみのため。`SessionProvider` はマウント時に `/api/auth/session` を取得し、ログイン画面では `signIn` と並行すると CSRF Cookie が上書きされて CSRF 検証に失敗する原因にもなっていた（PR #19）。セッションが必要になった場合は Provider を追加するより、Server Component で `getServerSession(authOptions)` を使う。
+next-auth の `SessionProvider` はどこにも置いていない。クライアント側でセッションを参照する箇所（`useSession`・`getSession`・`signOut` 等）が無く、クライアントで `next-auth/react` は使っていない（ログインも下記の自前の fetch）。`SessionProvider` はマウント時に `/api/auth/session` を取得し、ログイン画面ではログインの送信と並行すると CSRF Cookie が上書きされて CSRF 検証に失敗する原因にもなっていた（PR #19）。セッションが必要になった場合は Provider を追加するより、Server Component で `getServerSession(authOptions)` を使う。
 
-`LoginForm` は送信中の再送信を禁止し、NextAuth が CSRF 検証失敗を `ok: true` の `signin?csrf=true` で返すケースもエラーとして表示する。
+ログインは `next-auth/react` の `signIn` ではなく、`src/libs/auth/credentialsSignIn.ts` で NextAuth の API を直接呼ぶ。`signIn` は送信のたびに `/api/auth/providers` → `/api/auth/csrf` → `/api/auth/callback/credentials` を直列に取得し（送信後に `getSession` でセッションも取得する）、`trailingSlash: true` のためそれぞれの URL に 308 のリダイレクトが挟まる（providers・csrf・callback・session の各リクエストが、リダイレクトを含めて 2 往復ずつになる。往復数の実測はしていない）。本番の Vercel ではこれが関数の起動待ちと重なって、ログインボタンを押してから TOP が出るまで数秒かかっていた。今は `LoginForm` の表示時に `/api/auth/csrf/` を 1 回だけ先読みし（入力中に関数の起動待ちも済む）、送信時は末尾 `/` 付きの `/api/auth/callback/credentials/` への POST（`json=true`）だけを行う。成功時の遷移先は `url.origin` が今のオリジンと同じときだけ使い、違えば（`javascript:` なども含め）`/` にする。失敗かどうかはクエリの `error` ではなく、返ってきた `url` の pathname がサインインページ（`/auth`・`/api/auth/signin` など）かで判定し、`error=CredentialsSignin` だけを「IDまたはパスワードが間違っています」にして、`csrf=true` やその他の `error` は一般的な失敗にする（成功時の callbackUrl に `?error=1` が付いていても成功のまま）。先読みが終わる前に送信されたら先読みの完了を待つ（CSRF Cookie を発行する取得を並行させない。PR #19 と同じ理由）。成功後は `window.location.replace` でドキュメントごと遷移する。`router.replace` だと、プリフェッチできない `/` への遷移でルートの `loading.tsx` が先に出て、React が Suspense のフォールバックを最低 300ms 見せるため、RSC が届いた後も待たされていた。NextAuth v4 の HTTP の取り決め（成功・失敗を JSON の `url` の送り先ページと `error` / `csrf=true` で返す）に依存しているので、NextAuth を更新したら `tests/unit/libs/auth` と `tests/e2e/auth` で確かめる。
 
-認証は NextAuth v4 の Credentials プロバイダー（`src/app/api/auth/[...nextauth]/route.ts`）で処理し、`AUTH_USERNAME` / `AUTH_PASSWORD` 環境変数を照合する。セッションは JWT 戦略（`maxAge` は開発: 60分、本番: 24時間）。
+`LoginForm` は送信中の再送信を禁止し、NextAuth が CSRF 検証失敗を `error` なしの `signin?csrf=true` で返すケースもエラーとして表示する（次の送信ではトークンを取り直す）。
+
+認証は NextAuth v4 の Credentials プロバイダー（`src/app/api/auth/[...nextauth]/route.ts`）で処理し、`AUTH_USERNAME` / `AUTH_PASSWORD` 環境変数を照合する。照合は `src/libs/auth/verifyCredentials.ts` にまとめており、どちらかの環境変数が未設定・空文字なら（`undefined === undefined` で誰でも通ってしまうのを防ぐため）入力に関わらず拒否して未設定の変数名だけを `console.error` に出す（値や入力は出さない）。比較は両側を SHA-256 でハッシュして `timingSafeEqual` で行い（長さの違いも漏らさない）、ID とパスワードの両方を比較してから判定する。セッションは JWT 戦略（`maxAge` は開発: 60分、本番: 24時間）。
 
 ## API レイヤー（Hono）
 
@@ -91,7 +93,7 @@ M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/goo
 
 ## react-doctor
 
-`npx -y react-doctor@latest . --verbose` の指摘は 0 件を維持する。誤検知・意図的なものは該当行の直前に `react-doctor-disable-next-line <rule> -- <理由>` を書いて抑制する（現在 5 箇所: `LoginForm` の callbackUrl、`offline/page.tsx` の a 要素、`site.ts` の `new URL`、`PageTop` / `DrawerMenu` のポータル先 `document.body`）。
+`npx -y react-doctor@latest . --verbose` の指摘は 0 件を維持する。誤検知・意図的なものは該当行の直前に `react-doctor-disable-next-line <rule> -- <理由>` を書いて抑制する（現在 6 箇所: `LoginForm` の callbackUrl、`credentialsSignIn.ts` の 401 を含む応答の読み取り、`offline/page.tsx` の a 要素、`site.ts` の `new URL`、`PageTop` / `DrawerMenu` のポータル先 `document.body`）。
 
 ## PWA
 
