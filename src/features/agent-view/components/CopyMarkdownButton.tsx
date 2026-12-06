@@ -23,6 +23,8 @@ export default function CopyMarkdownButton({ markdown }: Props) {
   const [status, setStatus] = useState<CopyStatus>('idle');
 
   const handleClick = async () => {
+    // 一度空にして、連続クリックでも同じ文言が再度読み上げられるようにする
+    setStatus('idle');
     try {
       // navigator.clipboard は非セキュアコンテキストなどで undefined になる
       await navigator.clipboard.writeText(markdown);

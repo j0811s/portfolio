@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import CopyMarkdownButton from '@/src/features/agent-view/components/CopyMarkdownButton';
 
@@ -32,7 +32,7 @@ describe('CopyMarkdownButton', () => {
     render(<CopyMarkdownButton markdown="x" />);
     fireEvent.click(screen.getByRole('button', { name: 'copy markdown' }));
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toBe('コピーできませんでした')
+      expect(screen.getByRole('status').textContent).toBe('コピーできませんでした'),
     );
   });
 
@@ -41,7 +41,25 @@ describe('CopyMarkdownButton', () => {
     render(<CopyMarkdownButton markdown="x" />);
     fireEvent.click(screen.getByRole('button', { name: 'copy markdown' }));
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toBe('コピーできませんでした')
+      expect(screen.getByRole('status').textContent).toBe('コピーできませんでした'),
     );
+  });
+
+  it('連続クリックでは一度空になってから再度「コピーしました」が設定される', async () => {
+    let resolveSecond: () => void = () => {};
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (resolveSecond = resolve)));
+    setClipboard({ writeText });
+    render(<CopyMarkdownButton markdown="x" />);
+    const button = screen.getByRole('button', { name: 'copy markdown' });
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('コピーしました'));
+
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(''));
+    await act(async () => resolveSecond());
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('コピーしました'));
   });
 });

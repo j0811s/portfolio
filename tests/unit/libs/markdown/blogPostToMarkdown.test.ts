@@ -61,7 +61,9 @@ describe('blogPostToMarkdown', () => {
           '<div data-filename="app.ts"><pre><code>const a: number = 1;\nexport default a;</code></pre></div>',
       }),
     );
-    expect(md).toMatch(/---\n\n`app\.ts`\n\n```\w+\nconst a: number = 1;\nexport default a;\n```\n$/);
+    expect(md).toMatch(
+      /---\n\n`app\.ts`\n\n```\w+\nconst a: number = 1;\nexport default a;\n```\n$/,
+    );
   });
 
   it('data-filename が無い・空ならファイル名の行を出さない', () => {
@@ -76,9 +78,7 @@ describe('blogPostToMarkdown', () => {
   });
 
   it('コードに ``` を含むときはフェンスを 1 つ長くする', () => {
-    const md = blogPostToMarkdown(
-      makePost({ content: '<pre><code>```\nfoo\n```</code></pre>' }),
-    );
+    const md = blogPostToMarkdown(makePost({ content: '<pre><code>```\nfoo\n```</code></pre>' }));
     expect(md).toMatch(/\n````\w*\n```\nfoo\n```\n````\n$/);
   });
 
@@ -86,5 +86,25 @@ describe('blogPostToMarkdown', () => {
     const md = blogPostToMarkdown(makePost({ content: '<pre>plain text</pre>' }));
     expect(md).toContain('plain text');
     expect(md).toMatch(/```\w*\nplain text\n```\n$/);
+  });
+
+  describe('サイト内の相対パス', () => {
+    const body = (content: string) => blogPostToMarkdown(makePost({ content })).split('---\n\n')[1];
+
+    it('相対リンクを絶対 URL にする', () => {
+      expect(body('<p><a href="/blog/x/">記事</a></p>')).toBe(`[記事](${SITE_URL}/blog/x/)\n`);
+    });
+
+    it('絶対 URL・ハッシュ・mailto はそのままにする', () => {
+      expect(
+        body(
+          '<p><a href="https://example.com/a">a</a> <a href="#sec">b</a> <a href="mailto:a@example.com">c</a></p>',
+        ),
+      ).toBe('[a](https://example.com/a) [b](#sec) [c](mailto:a@example.com)\n');
+    });
+
+    it('相対パスの画像を絶対 URL にする', () => {
+      expect(body('<p><img src="/img/a.png" alt="図"></p>')).toBe(`![図](${SITE_URL}/img/a.png)\n`);
+    });
   });
 });

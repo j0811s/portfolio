@@ -24,6 +24,7 @@ export default async function ResumeAgentPage() {
 
   return (
     <AgentView
+      title="職務経歴書"
       markdown={resumeToMarkdown(resume, careers, skillSets)}
       rawHref="/resume/index.md"
       humanHref="/resume/"

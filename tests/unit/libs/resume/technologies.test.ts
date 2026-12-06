@@ -41,7 +41,7 @@ describe('buildSkillUsage', () => {
           { project: '案件A', technologies: ' react ' },
           { project: '案件B', technologies: 'React' },
         ]),
-      ]
+      ],
     );
     expect(result).toEqual([
       { category: 'Frontend', skills: [{ name: 'React', projects: ['案件A', '案件B'] }] },
@@ -51,7 +51,7 @@ describe('buildSkillUsage', () => {
   it('NextJS は Next.js と一致しない', () => {
     const result = buildSkillUsage(
       [skillSet('Frontend', [{ name: 'Next.js' }])],
-      [career([{ project: '案件A', technologies: 'NextJS' }])]
+      [career([{ project: '案件A', technologies: 'NextJS' }])],
     );
     expect(result[0].skills).toEqual([{ name: 'Next.js', projects: [] }]);
   });
@@ -62,7 +62,7 @@ describe('buildSkillUsage', () => {
         skillSet('Frontend', [{ name: 'React' }, { name: 'Vue', hidden: true }]),
         skillSet('Other', [{ name: 'Perl', hidden: true }]),
       ],
-      []
+      [],
     );
     expect(result).toEqual([{ category: 'Frontend', skills: [{ name: 'React', projects: [] }] }]);
   });
@@ -76,8 +76,22 @@ describe('buildSkillUsage', () => {
           { technologies: 'React' },
           { project: '案件A', technologies: 'React' },
         ]),
-      ]
+      ],
     );
     expect(result[0].skills[0].projects).toEqual(['案件A']);
+  });
+
+  it('複数の職務経歴で同じプロジェクト名は 1 回だけ、初出の順に入れる', () => {
+    const result = buildSkillUsage(
+      [skillSet('Frontend', [{ name: 'React' }])],
+      [
+        career([{ project: '案件A', technologies: 'React' }]),
+        career([
+          { project: '案件B', technologies: 'React' },
+          { project: '案件A', technologies: 'React' },
+        ]),
+      ],
+    );
+    expect(result[0].skills[0].projects).toEqual(['案件A', '案件B']);
   });
 });

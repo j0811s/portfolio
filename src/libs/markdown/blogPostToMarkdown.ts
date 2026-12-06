@@ -45,6 +45,29 @@ turndown.addRule('codeBlockWithFilename', {
   },
 });
 
+/** `/` 始まり（`//` 始まりのプロトコル相対は除く）のパスか */
+const isRootRelative = (value: string): boolean => value.startsWith('/') && !value.startsWith('//');
+
+/** エージェントは相対パスを解決できないため、サイト内の相対リンクを絶対 URL にする */
+turndown.addRule('absoluteLink', {
+  filter: (node) => node.nodeName === 'A' && isRootRelative(node.getAttribute('href') ?? ''),
+  replacement: (content, node) => {
+    const href = new URL((node as HTMLElement).getAttribute('href') ?? '', SITE_URL).href;
+    return `[${content}](${href})`;
+  },
+});
+
+/** 画像の `src` も同様に絶対 URL にする */
+turndown.addRule('absoluteImage', {
+  filter: (node) => node.nodeName === 'IMG' && isRootRelative(node.getAttribute('src') ?? ''),
+  replacement: (_content, node) => {
+    const element = node as HTMLElement;
+    const src = new URL(element.getAttribute('src') ?? '', SITE_URL).href;
+    const alt = element.getAttribute('alt') ?? '';
+    return `![${alt}](${src})`;
+  },
+});
+
 /**
  * ブログ記事をエージェント向けの Markdown に変換する。
  * 先頭にタイトルとメタ情報（公開日・更新日・カテゴリ・タグ・URL）、`---` の後に本文を置く。

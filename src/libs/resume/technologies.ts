@@ -30,7 +30,7 @@ export const buildSkillUsage = (skillSets: SkillSet[], careers: Career[]): Skill
       if (!project) continue;
       for (const technology of new Set(splitTechnologies(info.technologies).map(normalize))) {
         const projects = projectsByTechnology.get(technology) ?? [];
-        projects.push(project);
+        if (!projects.includes(project)) projects.push(project);
         projectsByTechnology.set(technology, projects);
       }
     }

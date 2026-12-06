@@ -25,7 +25,7 @@ export default function ViewSwitcher({ current, humanHref, agentHref }: Props) {
             {view}
           </span>
         ) : (
-          <Link key={view} href={href} className={styles.link}>
+          <Link key={view} href={href} prefetch={false} className={styles.link}>
             {view}
           </Link>
         )

@@ -43,7 +43,10 @@ const Project = ({ info }: { info: CareerInfo }) => {
   const details = clean(info.details);
   const member = clean(info.member);
   const achievements = clean(info.achievements);
-  const technologies = splitTechnologies(info.technologies);
+  const technologies = splitTechnologies(info.technologies).map((technology, position) => ({
+    key: `${technology}-${position}`,
+    technology,
+  }));
 
   return (
     <article className={styles.project}>
@@ -66,8 +69,8 @@ const Project = ({ info }: { info: CareerInfo }) => {
         {technologies.length > 0 && (
           <Labeled label="技術スタック">
             <ul className={styles.tags}>
-              {technologies.map((technology) => (
-                <li key={technology} className={styles.tag}>
+              {technologies.map(({ key, technology }) => (
+                <li key={key} className={styles.tag}>
                   {technology}
                 </li>
               ))}
@@ -94,7 +97,15 @@ export default function ResumeDocument({ resume, careers, skillSets }: Props) {
         .filter(({ info }) => hasProjectContent(info)),
     }))
     .filter(({ projects }) => projects.length > 0);
-  const skillUsage = buildSkillUsage(skillSets, careers);
+  // カテゴリ名・スキル名が重複してもキーがぶつからないよう、位置を足して作る
+  const skillUsage = buildSkillUsage(skillSets, careers).map((entry, categoryPosition) => ({
+    ...entry,
+    key: `${entry.category}-${categoryPosition}`,
+    skills: entry.skills.map((skill, skillPosition) => ({
+      ...skill,
+      key: `${skill.name}-${skillPosition}`,
+    })),
+  }));
 
   return (
     <div className={styles.container}>
@@ -125,12 +136,12 @@ export default function ResumeDocument({ resume, careers, skillSets }: Props) {
       )}
       {skillUsage.length > 0 && (
         <Section id="resume-skills" title="技術スキル">
-          {skillUsage.map(({ category, skills }) => (
-            <div key={category} className={styles.career}>
+          {skillUsage.map(({ key, category, skills }) => (
+            <div key={key} className={styles.career}>
               <h3 className={styles.careerHeading}>{category}</h3>
               <ul className={styles.skills}>
-                {skills.map(({ name, projects }) => (
-                  <li key={name} className={styles.skill}>
+                {skills.map(({ key, name, projects }) => (
+                  <li key={key} className={styles.skill}>
                     <span className={styles.skillName}>{name}</span>
                     {projects.length > 0 && (
                       <span className={styles.skillProjects}>（{projects.join('、')}）</span>

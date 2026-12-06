@@ -38,6 +38,7 @@ export default async function BlogAgentPage({ params }: Props) {
 
   return (
     <AgentView
+      title={post.title}
       markdown={blogPostToMarkdown(post)}
       rawHref={`/blog/${post.id}/index.md`}
       humanHref={`/blog/${post.id}/`}
