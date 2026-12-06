@@ -22,7 +22,7 @@ const Section = ({
   children: React.ReactNode;
 }) => (
   <section className={styles.section} aria-labelledby={id}>
-    <SectionTitle id={id} title={title} level={2} />
+    <SectionTitle id={id} title={title} level={2} className={styles.sectionTitle} />
     {children}
   </section>
 );
@@ -141,14 +141,30 @@ export default function ResumeDocument({ resume, careers, skillSets }: Props) {
               <h3 className={styles.careerHeading}>{category}</h3>
               <ul className={styles.skills}>
                 {skills.map(({ key, name, projects }) => (
-                  <li key={key} className={styles.skill}>
-                    <span className={styles.skillName}>{name}</span>
+                  <li key={key} className={styles.skillChip}>
+                    {name}
                     {projects.length > 0 && (
-                      <span className={styles.skillProjects}>（{projects.join('、')}）</span>
+                      // 件数は見た目の目印。読み上げは下の案件名の一覧に任せる
+                      <span className={styles.skillCount} aria-hidden="true">
+                        ×{projects.length}
+                      </span>
                     )}
                   </li>
                 ))}
               </ul>
+              {skills.some(({ projects }) => projects.length > 0) && (
+                // 案件名をチップの下に添えるとチップの間隔が崩れるため、並びの下にまとめる
+                <dl className={styles.skillUsage}>
+                  {skills
+                    .filter(({ projects }) => projects.length > 0)
+                    .map(({ key, name, projects }) => (
+                      <div key={key} className={styles.skillUsageRow}>
+                        <dt className={styles.skillUsageName}>{name}</dt>
+                        <dd className={styles.skillUsageProjects}>{projects.join('、')}</dd>
+                      </div>
+                    ))}
+                </dl>
+              )}
             </div>
           ))}
         </Section>

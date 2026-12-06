@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ResumeDocument } from '@/src/features/resume';
 
@@ -71,7 +71,7 @@ describe('ResumeDocument', () => {
     ]);
     expect(screen.getByText('サンプルの職務要約')).toBeTruthy();
     expect(screen.getByText('サンプル株式会社（2020年4月〜2024年3月）')).toBeTruthy();
-    expect(screen.getByText('案件A')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 4, name: '案件A' })).toBeTruthy();
     expect(screen.getAllByText('React').length).toBeGreaterThan(0);
     expect(screen.getByText('TypeScript')).toBeTruthy();
   });
@@ -108,6 +108,26 @@ describe('ResumeDocument', () => {
     expect(skills.textContent).toContain('React');
     expect(skills.textContent).toContain('案件A');
     expect(skills.textContent).toContain('Vue');
+  });
+
+  it('技術スキルはカテゴリごとのチップの一覧で、使った案件の件数と案件名を添える', () => {
+    render(<ResumeDocument resume={{ ...meta }} careers={careers} skillSets={skillSets} />);
+
+    const skills = screen.getByRole('region', { name: '技術スキル' });
+    const items = within(skills).getAllByRole('listitem');
+    const react = items.find((item) => item.textContent?.includes('React'));
+    const vue = items.find((item) => item.textContent?.includes('Vue'));
+
+    // 件数は見た目だけ（読み上げは案件名に任せる）
+    const count = react?.querySelector('[aria-hidden="true"]');
+    expect(count?.textContent).toBe('×1');
+    expect(react?.textContent).toBe('React×1');
+    // 案件名はチップの並びの下に、スキル名と組にして出す
+    const term = within(skills).getByRole('term');
+    expect(term.textContent).toBe('React');
+    expect(term.nextElementSibling?.textContent).toBe('案件A');
+    // 使っていないスキルは名前だけ（件数も括弧も出さない）
+    expect(vue?.textContent).toBe('Vue');
   });
 
   it('案件名が無くても他の項目は出し、中身が無い案件と会社は出さない', () => {

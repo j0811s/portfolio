@@ -10,6 +10,20 @@
     margin-top: 3rem;
   }
 
+  /* ページの h1（中央寄せ・下線）と区別するため、節の h2 は左寄せ・左の縦線にする */
+  .sectionTitle {
+    font-size: var(--font-size-xl);
+    text-align: left;
+    padding-block: 0.15em;
+    padding-left: 0.75em;
+    border-left: 6px solid var(--theme-primary);
+    line-height: 1.4;
+  }
+
+  .sectionTitle::after {
+    content: none;
+  }
+
   .text {
     margin-top: 1.25rem;
     font-size: var(--font-size-m);
@@ -77,20 +91,50 @@
     border: 1px solid var(--text-secondary);
   }
 
+  /* カテゴリごとにチップを横に並べ、折り返す。使った案件は並びの下に一覧で添える */
   .skills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     margin-top: 0.75rem;
-    font-size: var(--font-size-m);
   }
 
-  .skill {
-    margin-top: 0.25rem;
+  .skillChip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35em;
+    padding: 0.15em 0.85em;
+    border-radius: 9999px;
+    border: 1px solid var(--text-secondary);
+    font-size: var(--font-size-s);
+    font-weight: 700;
+    line-height: 1.6;
   }
 
-  .skillName {
+  .skillCount {
+    font-weight: 700;
+    color: var(--text-secondary);
+  }
+
+  .skillUsage {
+    margin-top: 0.75rem;
+    font-size: var(--font-size-s);
+    line-height: 1.6;
+  }
+
+  .skillUsageRow {
+    display: flex;
+    gap: 0.75em;
+  }
+
+  .skillUsageName {
+    flex-shrink: 0;
     font-weight: 700;
   }
 
-  .skillProjects {
+  .skillUsageProjects {
+    margin: 0;
     color: var(--text-secondary);
+    overflow-wrap: anywhere;
   }
 }
