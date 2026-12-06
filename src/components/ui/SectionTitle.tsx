@@ -4,6 +4,8 @@ import clsx from 'clsx';
 type Props = {
   children?: React.ReactNode;
   className?: string;
+  /** 節の `aria-labelledby` から参照するときに使う */
+  id?: string;
   title: string;
   label?: string;
   variant?: 'default' | 'editorial';
@@ -17,6 +19,7 @@ type Props = {
 export default function SectionTitle({
   children,
   className,
+  id,
   title,
   label,
   variant = 'default',
@@ -34,7 +37,7 @@ export default function SectionTitle({
             {label}
           </span>
         )}
-        <TitleTag className={styles.editorialTitle} ref={ref} tabIndex={tabIndex}>
+        <TitleTag id={id} className={styles.editorialTitle} ref={ref} tabIndex={tabIndex}>
           {children}
           <span>{title}</span>
         </TitleTag>
@@ -43,7 +46,7 @@ export default function SectionTitle({
   }
 
   return (
-    <TitleTag className={clsx(styles.title, className ?? '')} ref={ref} tabIndex={tabIndex}>
+    <TitleTag id={id} className={clsx(styles.title, className ?? '')} ref={ref} tabIndex={tabIndex}>
       {children}
       <span>{title}</span>
     </TitleTag>

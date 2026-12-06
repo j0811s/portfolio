@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { isDrawerOpenAtom } from '@/src/features/header/stores/atoms';
-import { faHouse, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
+import { faFileLines, faHouse, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
 import { GithubLink } from '@/src/features/header/components/GithubLink';
 
 const waitModalAnimation = (
@@ -41,6 +41,12 @@ const MenuList = ({
             <Link href={`/blog/`}>
               <FontAwesomeIcon icon={faPenToSquare} />
               <span>投稿</span>
+            </Link>
+          </li>
+          <li>
+            <Link href={`/resume/`}>
+              <FontAwesomeIcon icon={faFileLines} />
+              <span>職務経歴書</span>
             </Link>
           </li>
           <li>

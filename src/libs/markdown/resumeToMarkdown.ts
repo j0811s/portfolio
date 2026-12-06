@@ -1,7 +1,5 @@
+import { careerHeading, clean } from '@/src/libs/resume/format';
 import { buildSkillUsage, splitTechnologies } from '@/src/libs/resume/technologies';
-
-/** 前後の空白を除く（内部の改行は保つ）。未指定は空文字 */
-const clean = (value: string | undefined): string => value?.trim() ?? '';
 
 /** 見出し（`**ラベル**`）と本文のブロック。本文が空なら出さない */
 const labeled = (label: string, body: string): string[] => (body ? [`**${label}**`, body] : []);
@@ -32,9 +30,7 @@ const projectBlocks = (info: CareerInfo): string[] => {
 
 /** 職務経歴 1 社分のブロック。会社名・期間が空なら見出しを出さない */
 const careerBlocks = (career: Career): string[] => {
-  const company = clean(career.company);
-  const period = clean(career.period);
-  const heading = company && period ? `${company}（${period}）` : company || period;
+  const heading = careerHeading(career);
   const projects = (career.info ?? []).flatMap(projectBlocks);
   if (projects.length === 0) return [];
   return [...(heading ? [`### ${heading}`] : []), ...projects];

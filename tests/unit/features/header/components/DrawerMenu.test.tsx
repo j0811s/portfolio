@@ -54,7 +54,9 @@ describe('DrawerMenu', () => {
       </Provider>
     );
 
-    expect(container.querySelector('nav[aria-label="サイトナビゲーションメニュー"]')).not.toBeNull();
+    expect(
+      container.querySelector('nav[aria-label="サイトナビゲーションメニュー"]')
+    ).not.toBeNull();
   });
 
   it('ドロワーが開いているとき子要素が表示される', () => {
@@ -88,5 +90,26 @@ describe('DrawerMenu', () => {
     const blogLink = container.querySelector('a[href="/blog/"]');
     expect(topLink).not.toBeNull();
     expect(blogLink).not.toBeNull();
+  });
+
+  it('ドロワーが開いているとき職務経歴書へのリンクが投稿の次に表示される', () => {
+    const store = createStore();
+    store.set(isDrawerOpenAtom, true);
+
+    const { container } = render(
+      <Provider store={store}>
+        <DrawerMenu>
+          <span />
+        </DrawerMenu>
+      </Provider>
+    );
+
+    const links = Array.from(container.querySelectorAll('a'));
+    expect(links.slice(0, 3).map((link) => link.getAttribute('href'))).toEqual([
+      '/',
+      '/blog/',
+      '/resume/',
+    ]);
+    expect(links[2].textContent).toBe('職務経歴書');
   });
 });

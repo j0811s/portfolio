@@ -1,0 +1,96 @@
+@layer feature {
+  .container {
+    max-width: 800px;
+    margin-inline: auto;
+    color: var(--text-primary);
+    line-height: 1.8;
+  }
+
+  .section {
+    margin-top: 3rem;
+  }
+
+  .text {
+    margin-top: 1.25rem;
+    font-size: var(--font-size-m);
+    white-space: pre-line;
+  }
+
+  .career {
+    margin-top: 2rem;
+  }
+
+  .careerHeading {
+    font-size: var(--font-size-l);
+    font-weight: 700;
+  }
+
+  .project {
+    margin-top: 1.25rem;
+    padding: 1.25rem;
+    border-radius: 14px;
+    background-color: var(--bg-primary);
+    box-shadow: var(--neumorphism-shadow);
+  }
+
+  .projectName {
+    font-size: var(--font-size-m);
+    font-weight: 700;
+  }
+
+  .fields {
+    display: grid;
+    gap: 0.25rem 1rem;
+    grid-template-columns: 1fr;
+    margin-top: 0.75rem;
+    font-size: var(--font-size-m);
+  }
+
+  .label {
+    margin-top: 0.75rem;
+    font-size: var(--font-size-s);
+    font-weight: 700;
+    color: var(--text-secondary);
+  }
+
+  .value {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .link {
+    color: var(--text-link-color);
+    text-decoration: underline;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .tag {
+    padding: 0.1em 0.75em;
+    border-radius: 9999px;
+    font-size: var(--font-size-s);
+    border: 1px solid var(--text-secondary);
+  }
+
+  .skills {
+    margin-top: 0.75rem;
+    font-size: var(--font-size-m);
+  }
+
+  .skill {
+    margin-top: 0.25rem;
+  }
+
+  .skillName {
+    font-weight: 700;
+  }
+
+  .skillProjects {
+    color: var(--text-secondary);
+  }
+}

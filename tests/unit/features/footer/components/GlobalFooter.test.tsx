@@ -16,6 +16,6 @@ describe('GlobalFooter', () => {
 
     const nav = screen.getByRole('navigation', { name: 'フッターナビゲーション' });
     const links = Array.from(nav.querySelectorAll('a'), (a) => a.getAttribute('href'));
-    expect(links).toEqual(['/', '/blog/', '/contact/']);
+    expect(links).toEqual(['/', '/blog/', '/resume/', '/contact/']);
   });
 });
