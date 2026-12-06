@@ -56,6 +56,10 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 
 目次（ToC）は `src/libs/blog/extractToc.ts` で生の HTML から正規表現により `id` 属性を持つ `<h2>`〜`<h3>` タグを抽出して生成する。
 
+## CSS のカスケードレイヤー
+
+スタイルは `src/styles/index.css` 先頭の `@layer reset, variables, base, components, feature, page, utilities, overwrite;` の順番で重ねる（後ろのレイヤーほど強い）。レイヤーの順番は最初に現れた `@layer` で決まるが、本番ビルドでは Next.js（Turbopack）が CSS をチャンクにまとめ、CSS Modules を `index.css` より前に置くことがある。職務経歴書と agent view を追加したとき、`@layer page { … }` で始まるファイルが共有チャンクの先頭に来て、reset（kiso.css の `img { max-width: 100% }` など）が page・feature より強くなり、本番だけ TOP の経験アイコンなどが崩れた（開発サーバーでは再現しない）。そのため `@layer` を使う CSS ファイルはすべて先頭で同じ順番を宣言する。新しい CSS ファイルにも同じ 1 行を入れる（`tests/unit/styles/layerOrder.test.ts` が検証する）。`<head>` のインライン `<style>` では Next.js の `<link>` より後ろに出るため効かなかった。
+
 ## テーマシステム
 
 ダーク/ライトテーマは Cookie（`theme=light|dark`）に保存する。FOUC を防ぐため、`src/app/layout.tsx` のインラインスクリプト（中身は `src/libs/theme/themeInitScript.ts` の `themeInitScript`。テストのため切り出している。#96）が React ハイドレーション前に Cookie を読み取り `<html>` の `data-theme` をセットする（`light` / `dark` 以外なら `prefers-color-scheme` に従い、例外は握って表示を止めない）。ハイドレーション後は `ThemeProvider`（`src/features/theme/`）が Jotai の `themeAtom` と Cookie・DOM を同期する。
