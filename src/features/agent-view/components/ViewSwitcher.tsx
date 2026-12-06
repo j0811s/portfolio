@@ -19,17 +19,19 @@ export default function ViewSwitcher({ current, humanHref, agentHref }: Props) {
   return (
     <nav className={styles.switcher} aria-label="表示の切り替え">
       <span>view as:</span>
-      {items.map(({ view, href }) =>
-        view === current ? (
-          <span key={view} className={styles.current} aria-current="page">
-            {view}
-          </span>
-        ) : (
-          <Link key={view} href={href} prefetch={false} className={styles.link}>
-            {view}
-          </Link>
-        )
-      )}
+      <span className={styles.options}>
+        {items.map(({ view, href }) =>
+          view === current ? (
+            <span key={view} className={styles.current} aria-current="page">
+              {view}
+            </span>
+          ) : (
+            <Link key={view} href={href} prefetch={false} className={styles.link}>
+              {view}
+            </Link>
+          )
+        )}
+      </span>
     </nav>
   );
 }

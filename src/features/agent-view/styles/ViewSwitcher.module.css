@@ -1,20 +1,52 @@
 @layer feature {
+  /* 「view as:」のラベルと、human / agent の 2 つに分かれたトグル。本文の右上に置く */
   .switcher {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.75rem;
+    /* 記事ページではすぐ下がアイキャッチ画像なので、間を空ける */
+    margin-bottom: 1.5rem;
     font-family: var(--font-mono);
     font-size: var(--font-size-s);
     color: var(--text-secondary);
   }
 
+  .options {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 9999px;
+    background-color: var(--bg-primary);
+    box-shadow: var(--neumorphism-shadow-sm-hover);
+  }
+
+  .current,
+  .link {
+    min-width: 5.5em;
+    padding: 0.3em 1em;
+    border-radius: 9999px;
+    text-align: center;
+    line-height: 1.5;
+  }
+
+  /* 今の表示。ブランドカラーの背景に、AA を満たす専用の文字色を載せる */
   .current {
-    color: var(--text-primary);
     font-weight: 700;
+    color: var(--text-on-theme-primary);
+    background-color: var(--theme-primary);
+    box-shadow: var(--neumorphism-shadow-sm);
   }
 
   .link {
-    color: var(--text-link-color);
-    text-decoration: underline;
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition:
+      color 0.2s,
+      background-color 0.2s;
+  }
+
+  .link:hover {
+    color: var(--text-primary);
+    background-color: var(--bg-secondary);
   }
 }
