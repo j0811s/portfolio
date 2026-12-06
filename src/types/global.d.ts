@@ -110,4 +110,31 @@ declare global {
     category: string;
     skills: SkillInfo;
   };
+
+  // 職務経歴の詳細（careers の繰り返しフィールド infomation）
+  export type CareerInfo = {
+    fieldId: 'infomation';
+    project?: string;
+    details?: string;
+    url?: string;
+    role?: string;
+    member?: string;
+    technologies?: string;
+    achievements?: string;
+  };
+
+  // 職務経歴（リスト形式の API careers）
+  export type Career = {
+    id: string;
+    company?: string;
+    period?: string;
+    info?: CareerInfo[];
+  } & MicroCMSDate;
+
+  // 職務要約・強み・自己PR（オブジェクト形式の API resume）
+  export type Resume = {
+    summary?: string;
+    strengths?: string;
+    selfPr?: string;
+  } & MicroCMSDate;
 }

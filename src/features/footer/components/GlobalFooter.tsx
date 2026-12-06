@@ -26,6 +26,11 @@ export default function GlobalFooter() {
                   </Link>
                 </li>
                 <li className={styles.navigationListItem}>
+                  <Link className={styles.navigationListItemLink} href="/resume/">
+                    職務経歴書
+                  </Link>
+                </li>
+                <li className={styles.navigationListItem}>
                   <Link className={styles.navigationListItemLink} href="/contact/">
                     お問い合わせ
                   </Link>

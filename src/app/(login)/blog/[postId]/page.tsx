@@ -4,6 +4,7 @@ import { cache } from 'react';
 import { SITE_URL } from '@/src/constants/site';
 import { Breadcrumb, JsonLd } from '@/src/components';
 import { createArticleJsonLd } from '@/src/libs/seo/jsonLd';
+import { ViewSwitcher } from '@/src/features/agent-view';
 import { ArticleDetail, AsideMenu } from '@/src/features/blog';
 import { fetchAllBlogId, fetchBlogDetail } from '@/src/libs/microcms/blog';
 import { metadata as rootMetadata } from '@/src/app/layout';
@@ -59,6 +60,11 @@ export default async function Page({ params }: Props) {
       />
       <div className={styles.contents}>
         <Breadcrumb data={breadcrumb} />
+        <ViewSwitcher
+          current="human"
+          humanHref={`/blog/${post.id}/`}
+          agentHref={`/blog/${post.id}/agent/`}
+        />
         <ArticleDetail post={post} />
         <AsideMenu className={styles.aside} />
       </div>

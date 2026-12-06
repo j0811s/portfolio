@@ -51,6 +51,7 @@
     "react-hook-form": "7.92.0",
     "resend": "6.38.0",
     "schema-dts": "2.1.0",
+    "turndown": "7.2.5",
     "typescript": "5.9.3"
   },
   "lint-staged": {
@@ -68,6 +69,7 @@
     "@playwright/test": "1.65.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
+    "@types/turndown": "5.0.6",
     "@vitejs/plugin-react": "6.3.0",
     "dotenv": "18.0.10",
     "husky": "9.1.7",

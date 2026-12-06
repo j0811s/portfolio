@@ -42,6 +42,8 @@ API ルートはミドルウェアの `matcher` 対象外のため認証され�
 
 リクエスト時のエラーは `src/app/(login)/error.tsx` が受け止め、ヘッダー・フッターを残したまま 500 の画面（`retry()` による再試行と、トップページへのリンク）を出す。エラーメッセージは表示せず、サーバーログと照合できる `digest` だけを出す。`src/app/layout.tsx` と `(login)/layout.tsx` はデータを取得しないので `global-error.tsx` は置いていない。`error.tsx` は同じセグメントの `layout.tsx` のエラーを受け止めないため、`(login)/layout.tsx` に取得処理を足すなら `global-error.tsx`（または上位の `error.tsx`）が必要になる。ISR のキャッシュがあるページは、再生成に失敗しても前回のページが出続ける（エラー画面はキャッシュされない。#69 で本番ビルドにより確認済み）。
 
+スキルと職務経歴は、ブログとは別の「経歴用」microCMS サービス（`historyClient.ts`。環境変数は `MICROCMS_HISTORY_SERVICE_DOMAIN` / `MICROCMS_HISTORY_API_KEY`）から取得する。使う API は `skill`（スキルセット）、`careers`（職務経歴。リスト形式）、`resume`（職務要約。オブジェクト形式）。`resume` は公開されていない（または未作成の）と `fetchResume` が `notFound()` になり、`/resume/` が 404 になる。これは意図した挙動で、中身の無い職務経歴書を公開しないための仕様。
+
 ## ブログ一覧・検索の統合
 
 `/blog/` は `?q=`（検索キーワード）・`?page=`（ページ番号）を受け付ける唯一のブログ一覧エントリーポイントで、`src/features/blog/components/SearchExperience.tsx`（Client Component）が入力・ページ送りの両方をデバウンス付きの `/api/blog` フェッチと `window.history.replaceState` によるURL同期でライブに処理する（`next/navigation` のナビゲーションは発生しない）。キーワード入力のデバウンス検索は、`useEffect`（依存は `keyword` だけ）のタイマーから `useEffectEvent` 経由で `runSearch` を呼ぶ。`runSearch` を依存配列に足すと（Biome の `useExhaustiveDependencies` の unsafe fix）、待ち時間中の再レンダー（ページを 1 に戻す・前の検索結果が届く）でクリーンアップがタイマーを消し、再実行された effect は `previousKeywordRef` のガードで return するため、検索が実行されなくなる（#92。ユニットテストで検証）。ページ送りのボタンを押すと、押したボタンは「今のページ」の `div` に置き換わってフォーカスが `<body>` に戻るため、`handlePageChange` はスクロール先と同じ先頭の見出し（`SectionTitle` に `ref` と `tabIndex={-1}` を渡す）へフォーカスを移す。キーワード入力・リセットでは入力欄からフォーカスを奪わないよう動かさない（#94。e2e の `tests/e2e/blog/search.spec.ts` で検証）。`/blog/page/[num]` と `/blog/search` は `permanentRedirect` によって `/blog/` へのリダイレクトのみを行う薄いルートになっている。`?page=` と `/blog/page/[num]` のページ番号は `parsePageNumber`（`src/libs/blog/pagination.ts`）で読み、`1e2`・`01`・offset が安全な整数を超える巨大な値などの不正な番号は、`?page=` なら URL はそのままで 1 ページ目を表示し（canonical は `/blog/`）、`/blog/page/[num]` なら `/blog/` へ転送する（#81）。
@@ -71,12 +73,35 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 | `blog/`      | 記事一覧・詳細・カテゴリ・タグ・検索・アーカイブ・ToC・シンタックスハイライト。アーカイブ・カテゴリ・タグ別一覧ページは `BlogListLayout` で共通化 |
 | `contact/`   | お問い合わせフォーム（react-hook-form）。`POST /api/contact` へ送信し Resend でメール配信 |
 | `hero/`      | トップページのヒーローセクション（スキルアイコンをランダム表示）。アニメーションは `motion` を `LazyMotion`（`domAnimation`）+ `m` で読み込む |
+| `agent-view/` | agent view（Markdown の生テキスト表示）の部品。`AgentView`（`<pre>` と操作ボタン）・`CopyMarkdownButton`・`ViewSwitcher`（human / agent の切り替え） |
+| `resume/`    | 職務経歴書ページ（`ResumeDocument`）の表示部品 |
 | `skills/`    | スキルセット一覧                                                                          |
 | `header/`    | グローバルヘッダー                                                                        |
 | `footer/`    | グローバルフッター（ナビゲーション・PageTop）                                             |
 | `theme/`     | ダーク/ライトテーマ切替（Jotai + Cookie）                                                 |
 | `skeleton/`  | ローディングスケルトン                                                                    |
 | `not-found/` | 404 ページ（`src/app/not-found.tsx`）のターミナル演出。`NotFoundTerminalClient` が `dynamic(..., { ssr: false })` で `TerminalWindow`（`src/components/ui/`。`@wterm/react` + `@wterm/just-bash`）をブラウザだけで読み込む。`styles/` は持たない（ページのレイアウトは `src/styles/pages/not-found.module.css`、ターミナルの見た目は `src/components/styles/ui/TerminalWindow.module.css`） |
+
+## 職務経歴書と agent view
+
+職務経歴書と、人間向けページの内容を Markdown で見せる「agent view」を追加している。AI エージェントなどが HTML を解析せずに内容を読めるようにするため。
+
+ルート（すべて `src/app/(login)/` 配下で、認証必須）：
+
+- `/resume/` — 職務経歴書（人間向け）。`revalidate = 3600`
+- `/resume/agent/` — 同じ内容の Markdown を `<pre>` で表示する agent view（`robots` は `noindex`）
+- `/resume/index.md` — Markdown の生テキスト（`text/markdown`。Route Handler）
+- `/blog/[postId]/agent/`・`/blog/[postId]/index.md` — 記事の agent view と Markdown。公開済みの記事だけを返し、ドラフトキーは読まない
+
+人間向けページと agent view の上には `ViewSwitcher`（`view as: human / agent`）を置く。agent view の `AgentView` には `copy markdown`（クリップボードへコピー。結果は `role="status"` に「コピーしました」と出す）・`raw .md`（`index.md` への通常の `a` 要素。Next.js のページではないのでクライアント遷移させない）・`view as human` がある。ドロワーメニュー（`DrawerMenu`）・フッター（`GlobalFooter`）にも「職務経歴書」のリンクを出す。
+
+職務経歴の技術スタック（`CareerInfo.technologies`）はテキストエリアの文字列で、改行・半角カンマ・読点（`、`）で区切る（`src/libs/resume/technologies.ts` の `splitTechnologies`）。スキル一覧との突き合わせ（`buildSkillUsage`）は、前後の空白と大文字小文字を無視した完全一致だけで行う（`NextJS` と `Next.js` は別のスキル扱い。曖昧な一致で別のスキルを使ったことにしないため）。`hidden` のスキルと、表示するスキルが無いカテゴリは出さない。そのため、スキル名と技術スタックの表記は microCMS 側でそろえる必要がある。
+
+Markdown は人間向けページと同じデータ・同じ整形関数（`src/libs/resume/format.ts` など）から作る（`src/libs/markdown/resumeToMarkdown.ts`・`blogPostToMarkdown.ts`）。別々に書くと、片方だけ更新されて内容がずれるため。agent view の画面と `index.md` も同じ関数の結果を使う。記事本文は `turndown` で HTML から Markdown にし、コードブロックは本文中の最長のバッククォートより長いフェンスで囲む。
+
+`index.md` の Route Handler は `export const revalidate = 3600` と `generateStaticParams`（記事）で静的に生成する。`revalidate` でビルド時に生成して ISR で再生成し、記事側は `generateStaticParams` で公開済みの記事の ID を渡す（リクエストごとに microCMS へ問い合わせないため）。取得に失敗したときは握りつぶさず投げる（ISR の再生成は失敗扱いになり、前回の内容が出続ける）。`trailingSlash: true` でも、拡張子のあるパス（`index.md`）は末尾に `/` が付かずリダイレクトされない。認証は他のページと同じ `src/proxy.ts` のままで、`.md` も `matcher` から除外していない（未ログインでは `/auth` へリダイレクトされる）。
+
+e2e は `tests/e2e/resume/page.spec.ts`・`tests/e2e/blog/agent-view.spec.ts`・`tests/e2e/guest/agent-view-auth.spec.ts`。経歴の実データ（会社名など）は書かず、構造とコードで決まる見出し・Markdown の先頭行だけを検証する。クリップボードの読み取り権限は Chromium だけが付与できるため、コピーのテストは WebKit（Desktop Safari・iPhone 15）ではスキップする。
 
 ## SEO
 
