@@ -1,0 +1,20 @@
+@layer feature {
+  .switcher {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-s);
+    color: var(--text-secondary);
+  }
+
+  .current {
+    color: var(--text-primary);
+    font-weight: 700;
+  }
+
+  .link {
+    color: var(--text-link-color);
+    text-decoration: underline;
+  }
+}
