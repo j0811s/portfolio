@@ -102,6 +102,8 @@ export class RobotRenderer {
   private rgba = new Uint8ClampedArray(0);
 
   private pointer: { x: number; y: number } | null = null;
+  /** キャンバスの中心（クライアント座標）。毎フレーム測らないよう、大きさとウィンドウが変わったときに測り直す */
+  private center = { cx: 0, cy: 0 };
   private jumpAt: number | null = null;
   private lastFace: FaceName | 'sleep' | null = null;
   private lastDrawAt = Number.NEGATIVE_INFINITY;
@@ -143,6 +145,7 @@ export class RobotRenderer {
     glCanvas.addEventListener('webglcontextlost', this.handleContextLost);
     glCanvas.addEventListener('webglcontextrestored', this.handleContextRestored);
     document.addEventListener('visibilitychange', this.handleVisibility);
+    window.addEventListener('resize', this.handleResize);
 
     this.applyTheme(options.theme);
     this.applySize(options.size);
@@ -183,29 +186,34 @@ export class RobotRenderer {
 
   /** 表示用キャンバスの大きさと、体を描く粗い描画バッファを作り直す */
   setSize(size: MascotSize): void {
+    if (this.disposed) return;
     this.applySize(size);
     this.redraw();
   }
 
   /** テーマの色に切り替える */
   setTheme(theme: Theme): void {
+    if (this.disposed) return;
     this.applyTheme(theme);
     this.redraw();
   }
 
   /** 動きを減らす設定を切り替える */
   setReducedMotion(reduced: boolean): void {
+    if (this.disposed) return;
     this.reducedMotion = reduced;
     this.redraw();
   }
 
   /** 最後のポインターの位置（クライアント座標）を記録する */
   setPointer(clientX: number, clientY: number): void {
+    if (this.disposed) return;
     this.pointer = { x: clientX, y: clientY };
   }
 
   /** ジャンプを始める。ジャンプ中なら何もしない */
   jump(now: number): void {
+    if (this.disposed) return;
     if (this.jumpAt !== null && now - this.jumpAt < JUMP_MS) return;
     this.jumpAt = now;
   }
@@ -230,6 +238,7 @@ export class RobotRenderer {
     this.glCanvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.glCanvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
     document.removeEventListener('visibilitychange', this.handleVisibility);
+    window.removeEventListener('resize', this.handleResize);
     this.bodyGeometry.dispose();
     this.screenGeometry.dispose();
     this.bodyMaterial.dispose();
@@ -253,6 +262,15 @@ export class RobotRenderer {
   private handleVisibility = (): void => {
     this.sync();
   };
+
+  private handleResize = (): void => {
+    this.measureCenter();
+  };
+
+  private measureCenter(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    this.center = { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2 };
+  }
 
   /** ループを回すべきかに合わせて rAF を始める・止める（二重には登録しない） */
   private sync(): void {
@@ -299,13 +317,18 @@ export class RobotRenderer {
   private applySize(size: MascotSize): void {
     const cells = cellsFor(size);
     this.cells = cells;
-    this.pxPerDot = devicePxPerDot(window.devicePixelRatio || 1);
+    const dpr = window.devicePixelRatio || 1;
+    this.pxPerDot = devicePxPerDot(dpr);
     this.unit = VIEW_HEIGHT / cells;
 
+    // 1 ドットを整数のデバイスピクセルにするため、CSS の大きさは描画バッファ ÷ dpr にする
+    // （dpr 1・1.5・2 ではちょうど size px。dpr 1.25 では 80→96px・60→72px、1.75 では 80→約 91px と大きさは変わるが、ドットの大きさはそろう）
+    const cssPx = `${(cells * this.pxPerDot) / dpr}px`;
     this.canvas.width = cells * this.pxPerDot;
     this.canvas.height = cells * this.pxPerDot;
-    this.canvas.style.width = `${size}px`;
-    this.canvas.style.height = `${size}px`;
+    this.canvas.style.width = cssPx;
+    this.canvas.style.height = cssPx;
+    this.measureCenter();
 
     this.renderer.setSize(cells, cells, false);
     this.raw = new Uint8Array(cells * cells * 4);
@@ -362,13 +385,10 @@ export class RobotRenderer {
     if (sleeping) {
       ny = SLEEP_NY;
     } else if (!reduced && this.pointer) {
-      const rect = this.canvas.getBoundingClientRect();
-      ({ nx, ny } = normalizePointer(
-        this.pointer.x,
-        this.pointer.y,
-        { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2 },
-        { w: window.innerWidth, h: window.innerHeight }
-      ));
+      ({ nx, ny } = normalizePointer(this.pointer.x, this.pointer.y, this.center, {
+        w: window.innerWidth,
+        h: window.innerHeight,
+      }));
     }
 
     const jt = this.jumpAt === null ? -1 : (now - this.jumpAt) / JUMP_MS;

@@ -1,0 +1,179 @@
+'use client';
+
+import { useAtomValue } from 'jotai';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { FaceController } from '@/src/features/mascot/libs/faceController';
+import { type MascotSize, sizeForViewport } from '@/src/features/mascot/libs/grid';
+import { IdleTracker } from '@/src/features/mascot/libs/idle';
+import { isInternalNavigationClick, shouldShowHeart } from '@/src/features/mascot/libs/triggers';
+import { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
+import styles from '@/src/features/mascot/styles/Mascot.module.css';
+import type { Theme } from '@/src/features/theme';
+import { themeAtom } from '@/src/features/theme/stores/atoms';
+
+const WIDE_QUERY = '(min-width: 768px)';
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+/** マウント時のテーマ。atom は ThemeProvider の同期前のことがあるため、themeInitScript が決めた data-theme を読む */
+const initialTheme = (): Theme =>
+  document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+
+/**
+ * 左下に出すドット絵のロボット。
+ * ブラウザのイベントを RobotRenderer と FaceController に伝える。表情は data-face を直接書き換え、再レンダーしない。
+ */
+export function Mascot() {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<RobotRenderer | null>(null);
+  const heartShownRef = useRef(false);
+  const themeSyncedRef = useRef(false);
+  const lastThemeRef = useRef<string | undefined>(undefined);
+  const lastLocationRef = useRef<string | null>(null);
+  const [faces] = useState(() => new FaceController());
+  const [idle] = useState(() => new IdleTracker(performance.now()));
+  const theme = useAtomValue(themeAtom);
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+
+  // レンダラーとブラウザのイベント
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const canvas = canvasRef.current;
+    if (!wrapper || !canvas) return;
+
+    const wide = window.matchMedia(WIDE_QUERY);
+    const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
+    let size: MascotSize = sizeForViewport(wide.matches);
+
+    const renderer = RobotRenderer.create(canvas, {
+      size,
+      theme: initialTheme(),
+      reducedMotion: reducedMotion.matches,
+      faces,
+      idle,
+      onFaceChange: (face) => {
+        wrapper.dataset.face = face;
+      },
+    });
+    if (!renderer) {
+      wrapper.dataset.state = 'unsupported';
+      return;
+    }
+    rendererRef.current = renderer;
+    renderer.start();
+
+    const handleWide = () => {
+      size = sizeForViewport(wide.matches);
+      renderer.setSize(size);
+    };
+    const handleReducedMotion = () => renderer.setReducedMotion(reducedMotion.matches);
+
+    // devicePixelRatio が変わる（ズーム・別のディスプレイへの移動）と、1 ドットのデバイスピクセル数を計算し直す
+    let dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    const handleDpr = () => {
+      renderer.setSize(size);
+      dprQuery.removeEventListener('change', handleDpr);
+      dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      dprQuery.addEventListener('change', handleDpr);
+    };
+
+    const handlePointer = (event: PointerEvent) => {
+      renderer.setPointer(event.clientX, event.clientY);
+      idle.markActive(performance.now());
+    };
+    const handleActive = () => idle.markActive(performance.now());
+
+    let scrollRaf: number | null = null;
+    const handleScroll = () => {
+      idle.markActive(performance.now());
+      if (scrollRaf !== null) return;
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = null;
+        const show = shouldShowHeart({
+          scrollY: window.scrollY,
+          innerHeight: window.innerHeight,
+          scrollHeight: document.documentElement.scrollHeight,
+          alreadyShown: heartShownRef.current,
+        });
+        if (!show) return;
+        heartShownRef.current = true;
+        faces.request('readEnd', performance.now());
+      });
+    };
+
+    const handleCanvasPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      const now = performance.now();
+      renderer.jump(now);
+      faces.request('click', now);
+    };
+
+    const handleClick = (event: MouseEvent) => {
+      if (!isInternalNavigationClick(event, window.location)) return;
+      faces.request('navStart', performance.now());
+    };
+
+    wide.addEventListener('change', handleWide);
+    dprQuery.addEventListener('change', handleDpr);
+    reducedMotion.addEventListener('change', handleReducedMotion);
+    window.addEventListener('pointermove', handlePointer, { passive: true });
+    window.addEventListener('pointerdown', handlePointer, { passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('keydown', handleActive);
+    canvas.addEventListener('pointerdown', handleCanvasPointerDown);
+    document.addEventListener('click', handleClick, { capture: true });
+
+    return () => {
+      wide.removeEventListener('change', handleWide);
+      reducedMotion.removeEventListener('change', handleReducedMotion);
+      dprQuery.removeEventListener('change', handleDpr);
+      window.removeEventListener('pointermove', handlePointer);
+      window.removeEventListener('pointerdown', handlePointer);
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('keydown', handleActive);
+      canvas.removeEventListener('pointerdown', handleCanvasPointerDown);
+      document.removeEventListener('click', handleClick, { capture: true });
+      if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
+      renderer.dispose();
+      rendererRef.current = null;
+    };
+  }, [faces, idle]);
+
+  // テーマ: 最初の同期（ThemeProvider が data-theme を atom に移す）ではびっくりしない
+  useEffect(() => {
+    rendererRef.current?.setTheme(theme);
+    if (!themeSyncedRef.current) {
+      themeSyncedRef.current = true;
+      lastThemeRef.current = document.documentElement.dataset.theme;
+      return;
+    }
+    if (theme === lastThemeRef.current) return;
+    lastThemeRef.current = theme;
+    faces.request('theme', performance.now());
+  }, [theme, faces]);
+
+  // ページの移動が終わったら、読み込み中をチェックに変え、ハートをまた出せるようにする
+  useEffect(() => {
+    const location = `${pathname}?${search}`;
+    const previous = lastLocationRef.current;
+    lastLocationRef.current = location;
+    if (previous === null || previous === location) return;
+    heartShownRef.current = false;
+    faces.request('navEnd', performance.now());
+  }, [pathname, search, faces]);
+
+  return (
+    <div
+      ref={wrapperRef}
+      className={styles.container}
+      aria-hidden="true"
+      data-mascot
+      data-face="eyes"
+      data-state="ready"
+    >
+      <canvas ref={canvasRef} className={styles.canvas} />
+    </div>
+  );
+}
