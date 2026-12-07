@@ -270,6 +270,12 @@ export class RobotRenderer {
     this.measureCenter();
   };
 
+  /** キャンバスの位置を測り直す（マスコットの置き場所を外から動かしたときに呼ぶ） */
+  remeasure(): void {
+    if (this.disposed) return;
+    this.measureCenter();
+  }
+
   private measureCenter(): void {
     // getBoundingClientRect は transform を含むので、ジャンプ中に測ってもジャンプしていない位置にする
     const rect = this.canvas.getBoundingClientRect();

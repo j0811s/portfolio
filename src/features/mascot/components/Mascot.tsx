@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FaceController } from '@/src/features/mascot/libs/faceController';
 import { type MascotSize, sizeForViewport } from '@/src/features/mascot/libs/grid';
 import { IdleTracker } from '@/src/features/mascot/libs/idle';
+import { footerLift } from '@/src/features/mascot/libs/footerLift';
 import { isInternalNavigationClick, shouldShowHeart } from '@/src/features/mascot/libs/triggers';
 import { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
 import styles from '@/src/features/mascot/styles/Mascot.module.css';
@@ -25,6 +26,7 @@ const initialTheme = (): Theme =>
 export function Mascot() {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hitRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<RobotRenderer | null>(null);
   const heartShownRef = useRef(false);
   const themeSyncedRef = useRef(false);
@@ -40,7 +42,8 @@ export function Mascot() {
   useEffect(() => {
     const wrapper = wrapperRef.current;
     const canvas = canvasRef.current;
-    if (!wrapper || !canvas) return;
+    const hit = hitRef.current;
+    if (!wrapper || !canvas || !hit) return;
 
     const wide = window.matchMedia(WIDE_QUERY);
     const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
@@ -84,9 +87,27 @@ export function Mascot() {
     };
     const handleActive = () => idle.markActive(performance.now());
 
+    // ページの一番下でフッターが見えたら、その高さだけ持ち上げてフッターのリンクに重ならないようにする
+    let lift = 0;
+    const updateLift = () => {
+      const footer = document.querySelector('[data-global-footer]');
+      const next = footerLift(
+        footer ? footer.getBoundingClientRect().top : null,
+        window.innerHeight,
+        window.devicePixelRatio || 1
+      );
+      if (next === lift) return;
+      lift = next;
+      wrapper.style.transform = lift === 0 ? '' : `translateY(${-lift}px)`;
+      renderer.remeasure();
+    };
+    updateLift();
+
     let scrollRaf: number | null = null;
     const handleScroll = () => {
       idle.markActive(performance.now());
+      // 持ち上げはスクロールと同じフレームで行う（次のフレームまで待つと、一瞬フッターに重なって見える）
+      updateLift();
       if (scrollRaf !== null) return;
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = null;
@@ -102,7 +123,7 @@ export function Mascot() {
       });
     };
 
-    const handleCanvasPointerDown = (event: PointerEvent) => {
+    const handleHitPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
       const now = performance.now();
       renderer.jump(now);
@@ -121,7 +142,12 @@ export function Mascot() {
     window.addEventListener('pointerdown', handlePointer, { passive: true });
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('keydown', handleActive);
-    canvas.addEventListener('pointerdown', handleCanvasPointerDown);
+    window.addEventListener('resize', updateLift);
+    // ページの移動などで中身の高さが変わると、スクロールしなくてもフッターの位置が変わる
+    const bodyObserver =
+      typeof ResizeObserver === 'function' ? new ResizeObserver(updateLift) : null;
+    bodyObserver?.observe(document.body);
+    hit.addEventListener('pointerdown', handleHitPointerDown);
     document.addEventListener('click', handleClick, { capture: true });
 
     return () => {
@@ -132,7 +158,9 @@ export function Mascot() {
       window.removeEventListener('pointerdown', handlePointer);
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('keydown', handleActive);
-      canvas.removeEventListener('pointerdown', handleCanvasPointerDown);
+      window.removeEventListener('resize', updateLift);
+      bodyObserver?.disconnect();
+      hit.removeEventListener('pointerdown', handleHitPointerDown);
       document.removeEventListener('click', handleClick, { capture: true });
       if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
       renderer.dispose();
@@ -179,6 +207,8 @@ export function Mascot() {
       data-state="ready"
     >
       <canvas ref={canvasRef} className={styles.canvas} />
+      {/* 体の上だけクリックを受ける（キャンバスの透明な部分は下のリンクなどへ通す） */}
+      <div ref={hitRef} className={styles.hit} data-mascot-hit />
     </div>
   );
 }

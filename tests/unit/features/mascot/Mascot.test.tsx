@@ -6,7 +6,7 @@ import { Mascot } from '@/src/features/mascot/components/Mascot';
 import { FaceController } from '@/src/features/mascot/libs/faceController';
 import type { RobotRendererOptions } from '@/src/features/mascot/renderer/RobotRenderer';
 import type { Theme } from '@/src/features/theme';
-import { themeAtom } from '@/src/features/theme/stores/atoms';
+import { themeAtom } from '@/src/features/theme';
 
 const { create, nav } = vi.hoisted(() => ({
   create: vi.fn(),
@@ -28,6 +28,7 @@ const fakeRenderer = () => ({
   setReducedMotion: vi.fn(),
   setPointer: vi.fn(),
   jump: vi.fn(),
+  remeasure: vi.fn(),
   start: vi.fn(),
   stop: vi.fn(),
   dispose: vi.fn(),
@@ -158,16 +159,103 @@ describe('Mascot', () => {
     expect(container.querySelector('[data-mascot]')?.getAttribute('data-face')).toBe('surprise');
   });
 
-  it('キャンバスの主ボタンの pointerdown でジャンプとにっこり', () => {
+  it('体の範囲（キャンバスではない要素）の主ボタンの pointerdown でジャンプとにっこり', () => {
     const { container } = renderMascot();
     const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
 
-    fireEvent.pointerDown(canvas, { button: 2 });
+    // キャンバスは透明な部分のクリックを下へ通すので、キャンバス自体では反応しない
+    fireEvent.pointerDown(canvas, { button: 0 });
     expect(renderer.jump).not.toHaveBeenCalled();
 
-    fireEvent.pointerDown(canvas, { button: 0 });
+    fireEvent.pointerDown(hit, { button: 2 });
+    expect(renderer.jump).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(hit, { button: 0 });
     expect(renderer.jump).toHaveBeenCalledTimes(1);
     expect(eventsRequested(request)).toContain('click');
+  });
+
+  describe('フッターとの重なり', () => {
+    let footer: HTMLElement;
+    let footerTop: number;
+    let frames: FrameRequestCallback[];
+    const scrollAndFlush = () => {
+      fireEvent.scroll(window);
+      for (const cb of frames.splice(0)) cb(0);
+    };
+
+    beforeEach(() => {
+      footerTop = 2000;
+      footer = document.createElement('footer');
+      footer.setAttribute('data-global-footer', '');
+      footer.getBoundingClientRect = () => ({ top: footerTop }) as DOMRect;
+      document.body.appendChild(footer);
+      vi.stubGlobal('innerHeight', 800);
+      vi.stubGlobal('devicePixelRatio', 1);
+      frames = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        frames.push(cb);
+        return frames.length;
+      });
+    });
+
+    afterEach(() => {
+      footer.remove();
+    });
+
+    it('フッターが見えていないときは動かさない', () => {
+      const { container } = renderMascot();
+      const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
+      expect(wrapper.style.transform).toBe('');
+    });
+
+    it('スクロールでフッターが見えたら、見えている高さだけ持ち上げて位置を測り直す', () => {
+      const { container } = renderMascot();
+      const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
+
+      footerTop = 650;
+      scrollAndFlush();
+      expect(wrapper.style.transform).toBe('translateY(-150px)');
+      expect(renderer.remeasure).toHaveBeenCalled();
+
+      footerTop = 900;
+      scrollAndFlush();
+      expect(wrapper.style.transform).toBe('');
+    });
+
+    it('ページの高さが変わったとき（ResizeObserver）も計算し直し、アンマウントで見張りをやめる', () => {
+      let notify: () => void = () => {};
+      const disconnect = vi.fn();
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: () => void) {
+            notify = cb;
+          }
+          observe = vi.fn();
+          disconnect = disconnect;
+        }
+      );
+      const { container, unmount } = renderMascot();
+      const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
+
+      footerTop = 760;
+      act(() => notify());
+      expect(wrapper.style.transform).toBe('translateY(-40px)');
+
+      unmount();
+      expect(disconnect).toHaveBeenCalled();
+    });
+
+    it('画面の大きさが変わったときも計算し直す', () => {
+      const { container } = renderMascot();
+      const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
+
+      footerTop = 700;
+      fireEvent(window, new Event('resize'));
+      expect(wrapper.style.transform).toBe('translateY(-100px)');
+    });
   });
 
   it('devicePixelRatio が変わると今の大きさで setSize し直し、新しい倍率を見張る', () => {

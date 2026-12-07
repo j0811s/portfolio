@@ -8,6 +8,8 @@
     left: 20px;
     bottom: 20px;
     z-index: 9990;
+    /* キャンバスの透明な部分は、下のリンクなどへクリックを通す（受けるのは .hit だけ） */
+    pointer-events: none;
   }
 
   /* width・height は RobotRenderer が style を書く前の仮の大きさ */
@@ -15,6 +17,14 @@
     display: block;
     width: 80px;
     height: 80px;
+  }
+
+  /* 体のおおよその範囲（キャンバスに対する割合。アンテナと周りの余白は含めない）。
+     RobotRenderer の体の大きさ（40×40 ドット中、およそ横 5〜35・縦 11〜36 ドット）に合わせた値なので、体の形を変えたら合わせて直す */
+  .hit {
+    position: absolute;
+    inset: 28% 12% 10%;
+    pointer-events: auto;
     cursor: pointer;
     touch-action: manipulation;
   }

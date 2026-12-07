@@ -110,3 +110,38 @@ test('コンソールにエラーが出ない', async ({ page }) => {
 
   expect(errors).toEqual([]);
 });
+
+test('一番下までスクロールすると、フッターに重ならない位置まで持ち上がる', async ({ page }) => {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const footer = page.locator('[data-global-footer]');
+  await expect(footer).toBeInViewport();
+
+  // スクロールの次のフレームで持ち上げるので、重ならなくなるまで待つ
+  await expect
+    .poll(async () => {
+      const m = await mascot(page).boundingBox();
+      const f = await footer.boundingBox();
+      if (!m || !f) return Number.NaN;
+      return f.y - (m.y + m.height);
+    })
+    .toBeGreaterThanOrEqual(0);
+});
+
+test('体の外（キャンバスの透明な部分）はクリックを下へ通す', async ({ page }) => {
+  const box = await mascot(page).boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+  // キャンバスの左上の角は透明（アンテナより左・頭より上）
+  const hitTag = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.closest('[data-mascot]') === null,
+    [box.x + 2, box.y + 2]
+  );
+  expect(hitTag).toBe(true);
+
+  // 体の真ん中はマスコットがクリックを受ける
+  const onBody = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.hasAttribute('data-mascot-hit') ?? false,
+    [box.x + box.width / 2, box.y + box.height * 0.6]
+  );
+  expect(onBody).toBe(true);
+});
