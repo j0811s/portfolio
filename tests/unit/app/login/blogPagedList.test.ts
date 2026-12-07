@@ -184,6 +184,17 @@ describe('年別アーカイブの page/[num]', () => {
     );
   });
 
+  it('日本時間の 1 月 1 日 0:00〜8:59 の記事は、日本時間の年のページ数に数える（#115）', async () => {
+    // 2024 年（JST）の記事が 12 件ちょうど。UTC では 2023 年の 1 件が入ると 13 件になり 2 ページ目ができる
+    mocks.fetchBlogSummaryAll.mockResolvedValue([
+      ...Array.from({ length: 11 }, () => ({ publishedAt: '2024-05-01T00:00:00.000Z' })),
+      { publishedAt: '2023-12-31T15:00:00.000Z' }, // JST 2024-01-01 00:00
+    ]);
+
+    const generated = await archivePage.generateStaticParams();
+    expect(generated).toEqual([{ year: '2024', num: '1' }]);
+  });
+
   it('範囲内のページ番号なら、その年の記事を取得して表示する', async () => {
     mocks.fetchBlogList.mockResolvedValue({ contents: [], totalCount: 13 });
 
@@ -191,7 +202,9 @@ describe('年別アーカイブの page/[num]', () => {
 
     expect(mocks.fetchBlogList).toHaveBeenCalledWith('blog', {
       limit: 12,
-      filters: 'publishedAt[contains]2024',
+      // 日本時間の 2024 年の範囲（#115）
+      filters:
+        'publishedAt[greater_than]2023-12-31T14:59:59.999Z[and]publishedAt[less_than]2024-12-31T15:00:00.000Z',
       offset: 12,
     });
   });
@@ -210,8 +223,8 @@ describe('年別アーカイブの page/[num]', () => {
     }
   );
 
-  it.each(['20', 'abcd', '20245'])(
-    '年が 4 桁の数字でない（%s）なら microCMS に問い合わせずに notFound() を返す',
+  it.each(['20', 'abcd', '20245', '0000'])(
+    '年が 1000〜9999 の 4 桁の数字でない（%s）なら microCMS に問い合わせずに notFound() を返す',
     async (year) => {
       const result = archivePage.default({ params: Promise.resolve({ year, num: '1' }) });
       await expect(result).rejects.toBe(NOT_FOUND);
@@ -235,11 +248,34 @@ describe('年別アーカイブの一覧（/blog/archive/[year]/）', () => {
     expect(generated).toEqual(expect.arrayContaining([{ year: '2024' }, { year: '2023' }]));
   });
 
-  it('年が 4 桁の数字でなければ microCMS に問い合わせずに notFound() を返す', async () => {
-    const result = archiveTopPage.default({ params: Promise.resolve({ year: '20' }) });
-    await expect(result).rejects.toBe(NOT_FOUND);
-    expect(mocks.fetchBlogList).not.toHaveBeenCalled();
+  it('日本時間の 1 月 1 日 0:00〜8:59 の記事は、日本時間の年として生成する（#115）', async () => {
+    mocks.fetchBlogSummaryAll.mockResolvedValue([
+      { publishedAt: '2023-12-31T15:00:00.000Z' }, // JST 2024-01-01 00:00（UTC では 2023 年）
+    ]);
+
+    expect(await archiveTopPage.generateStaticParams()).toEqual([{ year: '2024' }]);
   });
+
+  it('日本時間のその年の範囲で記事を取得する（#115）', async () => {
+    mocks.fetchBlogList.mockResolvedValue({ contents: [], totalCount: 1 });
+
+    await archiveTopPage.default({ params: Promise.resolve({ year: '2024' }) });
+
+    expect(mocks.fetchBlogList).toHaveBeenCalledWith('blog', {
+      limit: 12,
+      filters:
+        'publishedAt[greater_than]2023-12-31T14:59:59.999Z[and]publishedAt[less_than]2024-12-31T15:00:00.000Z',
+    });
+  });
+
+  it.each(['20', '0000'])(
+    '年が 1000〜9999 の 4 桁の数字でない（%s）なら microCMS に問い合わせずに notFound() を返す',
+    async (year) => {
+      const result = archiveTopPage.default({ params: Promise.resolve({ year }) });
+      await expect(result).rejects.toBe(NOT_FOUND);
+      expect(mocks.fetchBlogList).not.toHaveBeenCalled();
+    }
+  );
 
   it('記事の無い年は notFound() を返す', async () => {
     mocks.fetchBlogList.mockResolvedValue({ contents: [], totalCount: 0 });
