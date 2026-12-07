@@ -86,6 +86,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 | `footer/`    | グローバルフッター（ナビゲーション・PageTop）                                             |
 | `theme/`     | ダーク/ライトテーマ切替（Jotai + Cookie）                                                 |
 | `skeleton/`  | ローディングスケルトン                                                                    |
+| `mascot/`   | ログイン後のページの左下に出すドット絵のロボット（Three.js）。`components/`（`Mascot`・`MascotClient`）・`renderer/`（`RobotRenderer`）・`libs/`（グリッド・顔・色・きっかけ・眠りの純粋な計算）・`styles/` |
 | `not-found/` | 404 ページ（`src/app/not-found.tsx`）のターミナル演出。`NotFoundTerminalClient` が `dynamic(..., { ssr: false })` で `TerminalWindow`（`src/components/ui/`。`@wterm/react` + `@wterm/just-bash`）をブラウザだけで読み込む。`styles/` は持たない（ページのレイアウトは `src/styles/pages/not-found.module.css`、ターミナルの見た目は `src/components/styles/ui/TerminalWindow.module.css`） |
 
 ## 職務経歴書と agent view
@@ -125,6 +126,18 @@ M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/goo
 ## react-doctor
 
 `npx -y react-doctor@latest . --verbose` の指摘は 0 件を維持する。誤検知・意図的なものは該当行の直前に `react-doctor-disable-next-line <rule> -- <理由>` を書いて抑制する（現在 6 箇所: `LoginForm` の callbackUrl、`credentialsSignIn.ts` の 401 を含む応答の読み取り、`offline/page.tsx` の a 要素、`site.ts` の `new URL`、`PageTop` / `DrawerMenu` のポータル先 `document.body`）。
+
+## マスコット
+
+ログイン後のページの左下に、ドット絵のロボット（`src/features/mascot/`）を出す。`src/app/(login)/layout.tsx` が `MascotClient` を置き、`MascotClient` は `dynamic(..., { ssr: false })` で `Mascot` をブラウザだけで読み込む（`three` と WebGL はサーバーで使えないため。`/auth` などの `(logout)` 側には出さない）。ルート要素は `aria-hidden="true"` で、キャンバスはフォーカスを受けない（飾りのため）。
+
+描画は React Three Fiber を使わず、`RobotRenderer`（`renderer/RobotRenderer.ts`）が `three` を直接使う。ロボットを 1 ドット = 2 CSS px の粗い解像度で描いて読み戻し、顔の画面・目・アンテナなどのドットを描き足してからキャンバスに出すため、R3F の描画の流れ（シーンを毎フレーム描いてそのまま出す）に合わない。1 ドットを整数のデバイスピクセルにするため、キャンバスの CSS の大きさは「ドット数 × デバイスピクセル ÷ `devicePixelRatio`」で、dpr 1・1.5・2・3 ではちょうど 80px（768px 未満は 60px）になり、それ以外（Pixel 7 の 2.625 など）では少しずれる。描画は 15fps（動きを減らす設定では 2fps）。WebGL2 が使えないとレンダラーを作らず、ルート要素を `data-state="unsupported"` にして隠す。
+
+顔の画面の表情は `FaceController`（`libs/faceController.ts`）が優先度と表示時間で切り替える。きっかけと優先度は、サイト内のリンクのクリック → 読み込み中（`loading`、4）、ページの移動が終わる → チェック（`check`、4。読み込み中のときだけ）、テーマの切り替え → びっくり（`surprise`、3）、キャンバスのクリック → にっこり＋ジャンプ（`smile`、2）、長いページの一番下まで読む → ハート（`heart`、1。ページごとに 1 回）。表示中より優先度が低いものは捨てる。60 秒操作が無いと眠る。表情は React の state にせず、`onFaceChange` でルート要素の `data-face` を直接書き換える（毎フレームの再レンダーを避けるため）。
+
+テーマはマウント時に `data-theme`（`themeInitScript` が決めた値）を読み、`themeAtom` の変化で色を変えてびっくりする。ただし、`ThemeProvider` が `data-theme` を atom に移す前の atom は古い値（既定の `light`）のことがあるため、atom が `data-theme` と一致するまでは色も変えず、びっくりもしない（一致したときを最初の同期とする）。「最初の 1 回の実行」で判定すると、StrictMode の effect の再実行で古い atom がびっくりを起こしていた。
+
+e2e（`tests/e2e/feature/mascot/mascot.spec.ts`・`tests/e2e/guest/mascot.spec.ts`）は WebGL の描画結果を読まず、`data-face`・`data-state` と位置・大きさで確かめる。WebGL2 が使えないブラウザでは `data-state="unsupported"` を見て skip する。
 
 ## PWA
 
