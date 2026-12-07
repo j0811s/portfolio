@@ -11,7 +11,7 @@ import {
   useTransform,
 } from 'motion/react';
 import Image from 'next/image';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import styles from '@/src/features/hero/styles/Hero.module.css';
 
 const SWAP_INTERVAL = 6000;
@@ -68,14 +68,7 @@ type ShapeProps = {
 
 function HeroShape({ skill, index, delay, springX, springY }: ShapeProps) {
   const shouldReduceMotion = useReducedMotion();
-  const { wrapper, shadow, depth, floatY, floatDuration, floatDelay, entryDelay } = SHAPES[index];
-  const isFirstMount = useRef(true);
-
-  useEffect(() => {
-    isFirstMount.current = false;
-  }, []);
-
-  const activeDelay = isFirstMount.current ? entryDelay : delay;
+  const { wrapper, shadow, depth, floatY, floatDuration, floatDelay } = SHAPES[index];
 
   const x = useTransform(springX, (v) => v * depth);
   const y = useTransform(springY, (v) => v * depth);
@@ -95,12 +88,12 @@ function HeroShape({ skill, index, delay, springX, springY }: ShapeProps) {
           }
           exit={
             shouldReduceMotion
-              ? { opacity: 0, transition: { duration: 0.15, delay: activeDelay } }
-              : { scale: 0, opacity: 0, transition: { duration: 0.2, delay: activeDelay } }
+              ? { opacity: 0, transition: { duration: 0.15, delay } }
+              : { scale: 0, opacity: 0, transition: { duration: 0.2, delay } }
           }
           transition={{
-            scale: { type: 'spring', stiffness: 260, damping: 20, delay: activeDelay },
-            opacity: { duration: 0.4, delay: activeDelay },
+            scale: { type: 'spring', stiffness: 260, damping: 20, delay },
+            opacity: { duration: 0.4, delay },
             y: {
               duration: floatDuration,
               repeat: Infinity,
@@ -135,7 +128,8 @@ export default function HeroShapes({ skills }: Props) {
 
   const [swap, setSwap] = useState(() => ({
     displayed: skills.slice(0, 4) as SkillInfo,
-    delays: [0, 0, 0, 0],
+    // 初回の登場は図形ごとの entryDelay で順に出す。入れ替え後は setSwap のランダムな遅延になる
+    delays: SHAPES.map((shape): number => shape.entryDelay),
   }));
 
   useEffect(() => {
