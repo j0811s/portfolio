@@ -45,6 +45,7 @@ export default function SearchExperience({
   const abortControllerRef = useRef<AbortController | undefined>(undefined);
   const previousKeywordRef = useRef(initialKeyword);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const runSearch = (value: string, targetPage: number) => {
     const trimmed = value.trim();
@@ -121,6 +122,17 @@ export default function SearchExperience({
     runSearch(value, 1);
   });
 
+  // 検索欄はサーバーで描画されるため、ハイドレーションが終わる前にも入力できる（遅い端末や、
+  // 重いスクリプトの読み込みでハイドレーションが遅れたとき）。React はハイドレーション時に DOM の値を
+  // 残すが onChange は呼ばないため、そのままでは入力が表示されたまま検索されない。
+  // マウント時に DOM の値を state に移し、下の effect でいつもどおりデバウンスして検索する
+  useEffect(() => {
+    const value = inputRef.current?.value;
+    if (value !== undefined && value !== previousKeywordRef.current) {
+      setKeyword(value);
+    }
+  }, []);
+
   useEffect(() => {
     // previousKeywordRef (not a boolean flag) makes this guard idempotent under React
     // StrictMode's dev-mode double-invoked effects — see the StrictMode bugfix in this
@@ -192,6 +204,7 @@ export default function SearchExperience({
       <search>
         <form className={searchFormStyles.form} onSubmit={handleSubmit}>
           <input
+            ref={inputRef}
             className={searchFormStyles.input}
             type="search"
             name="q"
