@@ -47,6 +47,7 @@
     "react-hook-form": "7.92.0",
     "resend": "6.38.0",
     "schema-dts": "2.1.0",
+    "three": "0.187.0",
     "turndown": "7.2.5"
   },
   "lint-staged": {
@@ -67,6 +68,7 @@
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
     "@types/turndown": "5.0.6",
     "@vitejs/plugin-react": "6.3.0",
     "dotenv": "18.0.10",

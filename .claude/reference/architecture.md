@@ -46,7 +46,7 @@ API ルートはミドルウェアの `matcher` 対象外のため認証され�
 
 ## ブログ一覧・検索の統合
 
-`/blog/` は `?q=`（検索キーワード）・`?page=`（ページ番号）を受け付ける唯一のブログ一覧エントリーポイントで、`src/features/blog/components/SearchExperience.tsx`（Client Component）が入力・ページ送りの両方をデバウンス付きの `/api/blog` フェッチと `window.history.replaceState` によるURL同期でライブに処理する（`next/navigation` のナビゲーションは発生しない）。キーワード入力のデバウンス検索は、`useEffect`（依存は `keyword` だけ）のタイマーから `useEffectEvent` 経由で `runSearch` を呼ぶ。`runSearch` を依存配列に足すと（Biome の `useExhaustiveDependencies` の unsafe fix）、待ち時間中の再レンダー（ページを 1 に戻す・前の検索結果が届く）でクリーンアップがタイマーを消し、再実行された effect は `previousKeywordRef` のガードで return するため、検索が実行されなくなる（#92。ユニットテストで検証）。ページ送りのボタンを押すと、押したボタンは「今のページ」の `div` に置き換わってフォーカスが `<body>` に戻るため、`handlePageChange` はスクロール先と同じ先頭の見出し（`SectionTitle` に `ref` と `tabIndex={-1}` を渡す）へフォーカスを移す。キーワード入力・リセットでは入力欄からフォーカスを奪わないよう動かさない（#94。e2e の `tests/e2e/blog/search.spec.ts` で検証）。`/blog/page/[num]` と `/blog/search` は `permanentRedirect` によって `/blog/` へのリダイレクトのみを行う薄いルートになっている。`?page=` と `/blog/page/[num]` のページ番号は `parsePageNumber`（`src/libs/blog/pagination.ts`）で読み、`1e2`・`01`・offset が安全な整数を超える巨大な値などの不正な番号は、`?page=` なら URL はそのままで 1 ページ目を表示し（canonical は `/blog/`）、`/blog/page/[num]` なら `/blog/` へ転送する（#81）。
+`/blog/` は `?q=`（検索キーワード）・`?page=`（ページ番号）を受け付ける唯一のブログ一覧エントリーポイントで、`src/features/blog/components/SearchExperience.tsx`（Client Component）が入力・ページ送りの両方をデバウンス付きの `/api/blog` フェッチと `window.history.replaceState` によるURL同期でライブに処理する（`next/navigation` のナビゲーションは発生しない）。キーワード入力のデバウンス検索は、`useEffect`（依存は `keyword` だけ）のタイマーから `useEffectEvent` 経由で `runSearch` を呼ぶ。`runSearch` を依存配列に足すと（Biome の `useExhaustiveDependencies` の unsafe fix）、待ち時間中の再レンダー（ページを 1 に戻す・前の検索結果が届く）でクリーンアップがタイマーを消し、再実行された effect は `previousKeywordRef` のガードで return するため、検索が実行されなくなる（#92。ユニットテストで検証）。ページ送りのボタンを押すと、押したボタンは「今のページ」の `div` に置き換わってフォーカスが `<body>` に戻るため、`handlePageChange` はスクロール先と同じ先頭の見出し（`SectionTitle` に `ref` と `tabIndex={-1}` を渡す）へフォーカスを移す。キーワード入力・リセットでは入力欄からフォーカスを奪わないよう動かさない（#94。e2e の `tests/e2e/blog/search.spec.ts` で検証）。検索欄はサーバーで描画されるため、ハイドレーションの前にも入力できる。React はハイドレーション時に DOM の値を残すが `onChange` は呼ばないため、マウント時の effect で DOM の値を `keyword` に移し、いつもどおりデバウンスして検索する（以前は入力が表示されたまま検索されなかった。ユニットテストで `renderToString` → DOM の値を変更 → `hydrateRoot` の順に検証）。`/blog/page/[num]` と `/blog/search` は `permanentRedirect` によって `/blog/` へのリダイレクトのみを行う薄いルートになっている。`?page=` と `/blog/page/[num]` のページ番号は `parsePageNumber`（`src/libs/blog/pagination.ts`）で読み、`1e2`・`01`・offset が安全な整数を超える巨大な値などの不正な番号は、`?page=` なら URL はそのままで 1 ページ目を表示し（canonical は `/blog/`）、`/blog/page/[num]` なら `/blog/` へ転送する（#81）。
 
 `src/app/(login)/blog/loading.tsx` はNext.jsのファイル規約上、`/blog/` 自身だけでなく `/blog/[postId]`・`/blog/archive/*`・`/blog/tags/*`・`/blog/categories/*` とそれぞれの `page/[num]` など、配下の全ルートの遷移時フォールバックにもなる（`loading.tsx` はそのセグメント以下の子ルート全てをSuspense境界でラップするため）。これにより、これらのページへの遷移時もルート直下の `src/app/loading.tsx`（ヘッダー・フッターごと覆う全画面オーバーレイ）ではなく、ヘッダー・フッターを残した狭いフォールバックに変わる。意図して設計した副作用ではなく、`/blog/` の統合ページ化に伴う波及効果だが、個別に切り分けるにはルートグループの再編が必要になる規模のため、現状は許容している。
 
@@ -86,6 +86,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 | `footer/`    | グローバルフッター（ナビゲーション・PageTop）                                             |
 | `theme/`     | ダーク/ライトテーマ切替（Jotai + Cookie）                                                 |
 | `skeleton/`  | ローディングスケルトン                                                                    |
+| `mascot/`   | ログイン後のページの左下に出すドット絵のロボット（Three.js）。`components/`（`Mascot`・`MascotClient`）・`renderer/`（`RobotRenderer`）・`libs/`（グリッド・顔・色・きっかけ・眠りの純粋な計算）・`styles/` |
 | `not-found/` | 404 ページ（`src/app/not-found.tsx`）のターミナル演出。`NotFoundTerminalClient` が `dynamic(..., { ssr: false })` で `TerminalWindow`（`src/components/ui/`。`@wterm/react` + `@wterm/just-bash`）をブラウザだけで読み込む。`styles/` は持たない（ページのレイアウトは `src/styles/pages/not-found.module.css`、ターミナルの見た目は `src/components/styles/ui/TerminalWindow.module.css`） |
 
 ## 職務経歴書と agent view
@@ -125,6 +126,22 @@ M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/goo
 ## react-doctor
 
 `npx -y react-doctor@latest . --verbose` の指摘は 0 件を維持する。誤検知・意図的なものは該当行の直前に `react-doctor-disable-next-line <rule> -- <理由>` を書いて抑制する（現在 6 箇所: `LoginForm` の callbackUrl、`credentialsSignIn.ts` の 401 を含む応答の読み取り、`offline/page.tsx` の a 要素、`site.ts` の `new URL`、`PageTop` / `DrawerMenu` のポータル先 `document.body`）。
+
+## マスコット
+
+ログイン後のページの左下に、ドット絵のロボット（`src/features/mascot/`）を出す。`src/app/(login)/layout.tsx` が `MascotClient` を置き、`MascotClient` は `dynamic(..., { ssr: false })` で `Mascot` をブラウザだけで読み込む（`three` と WebGL はサーバーで使えないため。`/auth` などの `(logout)` 側には出さない）。`three` を含むチャンクは gzip で約 137KB あるため、`MascotClient` は `requestIdleCallback`（最大 2 秒待つ）でブラウザが空くまで `Mascot` を描かない（ページの表示と操作の反応を遅らせないため。アンマウントしたら待つのを取り消す）。`requestIdleCallback` が無いブラウザ（Safari などの WebKit）では、`load` を待ってから 1 秒後（`IDLE_FALLBACK_DELAY_MS`）に読み込む。`MascotClient` の effect はレイアウトのハイドレーション時に動き、ページ本体はまだハイドレーションされていないため、以前の `setTimeout(1)` ではすぐに `three` の読み込みで描画が中断され、ページ本体のハイドレーションが待たされていた（iPhone 15 の e2e で検索欄のハイドレーションが約 240ms → 約 770ms に遅れ、その間の入力が失われて `tests/e2e/blog/search.spec.ts` の 401 のテストが毎回失敗した）。ルート要素は `aria-hidden="true"` で、キャンバスはフォーカスを受けない（飾りのため）。
+
+描画は React Three Fiber を使わず、`RobotRenderer`（`renderer/RobotRenderer.ts`）が `three` を直接使う。ロボットを 1 ドット = 2 CSS px の粗い解像度で描いて読み戻し、顔の画面・目・アンテナなどのドットを描き足してからキャンバスに出すため、R3F の描画の流れ（シーンを毎フレーム描いてそのまま出す）に合わない。1 ドットを整数のデバイスピクセルにするため、キャンバスの CSS の大きさは「ドット数 × デバイスピクセル ÷ `devicePixelRatio`」で、dpr 1・1.5・2・3 ではちょうど 80px（768px 未満は 60px）になる。小数の dpr では、ドットの大きさをそろえるほうを優先して表示の大きさが変わる。Windows の 125% 表示（dpr 1.25）では 96px（60px は 72px）、1.75 では約 91px と大きくなり、Pixel 7 の 2.625 では少し小さくなる。描画は 15fps（動きを減らす設定では 2fps）。
+
+ロボットはポインターの方を向く（体を左右 5 段階で回し、目を動かす）。向きの計算（`libs/grid.ts` の `normalizePointer`）は、キャンバスの中心からポインターまでの距離を、ポインターがある側の画面の端までの距離で割る（左なら中心の x、右なら画面の幅 − 中心の x。上下も同じ）。左下の隅に置くと左側は数十 px しか無く、画面の幅の半分で割ると左を向けなかったため。ジャンプはキャンバスの中では跳ばず、キャンバス要素を `transform: translateY(...)` で上へ動かす（整数のデバイスピクセル分）。大きさの決まったキャンバスの中で跳ぶと、頂点でアンテナや頭が切れていたため。`transform` はレイアウトを変えないので、ルート要素の大きさ・位置は変わらない。WebGL2 が使えないとレンダラーを作らず、ルート要素を `data-state="unsupported"` にして隠す。
+
+左下に固定しているので、下のリンクやフッターを覆わないようにしている。キャンバスとルート要素は `pointer-events: none` で、クリックを受けるのは体のおおよその範囲に重ねた `.hit` 要素だけ（キャンバスの透明な部分のクリックは下へ通る）。ページの一番下でフッターが見えると、見えている高さだけルート要素を `translateY` で持ち上げる（`libs/footerLift.ts`。移動量は整数のデバイスピクセルにそろえる）。計算し直すのはスクロール・画面の大きさの変化・`ResizeObserver` で見た `body` の高さの変化（ページの移動で中身が変わったとき）のとき。持ち上げたら `RobotRenderer.remeasure()` で向きの計算に使う中心の位置を測り直す。本文の途中でロボットの体の真下にあるものは押せない（WCAG 2.4.11 の観点で、フッターだけは必ず避ける）
+
+顔の画面の表情は `FaceController`（`libs/faceController.ts`）が優先度と表示時間で切り替える。きっかけと優先度は、サイト内のリンクのクリック → 読み込み中（`loading`、4）、ページの移動が終わる → チェック（`check`、4。読み込み中のときだけ）、テーマの切り替え → びっくり（`surprise`、3）、キャンバスのクリック → にっこり＋ジャンプ（`smile`、2）、長いページの一番下まで読む → ハート（`heart`、1。ページごとに 1 回）。表示中より優先度が低いものは捨てる。60 秒操作が無いと眠る。表情は React の state にせず、`onFaceChange` でルート要素の `data-face` を直接書き換える（毎フレームの再レンダーを避けるため）。
+
+テーマはマウント時に `data-theme`（`themeInitScript` が決めた値）を読み、`themeAtom` の変化で色を変えてびっくりする。ただし、`ThemeProvider` が `data-theme` を atom に移す前の atom は古い値（既定の `light`）のことがあるため、atom が `data-theme` と一致するまでは色も変えず、びっくりもしない（一致したときを最初の同期とする）。「最初の 1 回の実行」で判定すると、StrictMode の effect の再実行で古い atom がびっくりを起こしていた。
+
+e2e（`tests/e2e/feature/mascot/mascot.spec.ts`・`tests/e2e/guest/mascot.spec.ts`）は WebGL の描画結果を読まず、`data-face`・`data-state` と位置・大きさで確かめる。WebGL2 が使えないブラウザでは `data-state="unsupported"` を見て skip する。
 
 ## PWA
 

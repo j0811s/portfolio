@@ -10,7 +10,8 @@ export default function GlobalFooter() {
   return (
     <>
       <PageTop />
-      <footer className={styles.container}>
+      {/* data-global-footer: マスコットがこのフッターに重ならないよう位置を読む目印（記事の中の footer と区別する） */}
+      <footer className={styles.container} data-global-footer>
         <div className={styles.inner}>
           <div className={styles.top}>
             <nav className={styles.navigation} aria-label="フッターナビゲーション">

@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>決定版の見た目と大きさ</title>
+<style>
+  :root{--bg:#e8eaf0;--bg2:#dfe1e9;--text:#3d3f47;--text2:#5f6169;--primary:#ff7e0f;}
+  [data-theme="dark"]{--bg:#1a1c1e;--bg2:#222527;--text:#e6e6e6;--text2:#a9a9aa;--primary:#3a7fa8;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;background:var(--bg);color:var(--text);transition:background .4s,color .4s}
+  main{max-width:1240px;margin:0 auto;padding:32px 24px 160px}
+  h1{font-size:1.5rem;margin:0 0 8px}
+  .sub{color:var(--text2);margin:0 0 20px;line-height:1.7}
+  .bar{display:flex;gap:12px;align-items:center;margin-bottom:24px;flex-wrap:wrap}
+  button{font:inherit;cursor:pointer;border-radius:999px;border:2px solid var(--text);background:transparent;color:var(--text);padding:6px 14px;font-size:.88rem}
+  button.primary{background:var(--primary);border-color:var(--primary);color:#1a1c1e}
+  [data-theme="dark"] button.primary{color:#000}
+  .cards{display:grid;grid-template-columns:minmax(0,720px);gap:18px}
+  .sizes-row{display:flex;gap:12px;align-items:stretch}
+  .mock{position:relative;flex:1;height:200px;background:var(--bg);border-radius:12px;overflow:hidden;transition:background .4s}
+  .mock.sp{flex:0 0 170px}
+  .mock-text{padding:16px 20px;display:grid;gap:10px}
+  .mock-text span{display:block;height:8px;border-radius:4px;background:var(--text2);opacity:.25}
+  .mock .char{position:absolute;left:12px;bottom:12px;cursor:pointer}
+  .mock-top{position:absolute;right:12px;bottom:12px;width:48px;height:48px;border-radius:50%;background:var(--bg2);box-shadow:0 2px 6px rgba(0,0,0,.15)}
+  .mock.sp .mock-top{width:40px;height:40px}
+  .mock-label{position:absolute;left:12px;top:auto;bottom:auto;right:12px;font-size:.7rem;color:var(--text2);text-align:right;top:6px}
+  .card{background:var(--bg2);border-radius:20px;padding:14px;border:3px solid transparent}
+  .card.selected{border-color:var(--primary)}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .cell{background:var(--bg);border-radius:12px;position:relative;transition:background .4s}
+  .cell .tag{position:absolute;left:10px;top:8px;font-size:.72rem;color:var(--text2)}
+  .cell canvas.big{width:100%;height:220px;display:block;cursor:pointer}
+  .minis{display:flex;align-items:flex-end;gap:10px;padding:0 10px 8px}
+  .minis canvas{display:block;cursor:pointer}
+  .minis .m64{width:64px;height:64px}
+  .minis .m48{width:48px;height:48px}
+  .minis span{font-size:.68rem;color:var(--text2);padding-bottom:4px}
+  .card h2{font-size:1.05rem;margin:12px 0 4px}
+  .card p{margin:0 0 10px;color:var(--text2);line-height:1.6;font-size:.88rem}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  .dock{position:fixed;left:20px;bottom:20px;width:64px;height:64px;z-index:50}
+  .dock canvas{width:100%;height:100%;display:block;cursor:pointer}
+  .dock-label{position:fixed;left:16px;bottom:88px;font-size:.72rem;color:var(--text2);z-index:50}
+  @media (max-width:767px){ .dock{width:48px;height:48px} .dock-label{bottom:72px} }
+  .pagetop{position:fixed;right:20px;bottom:20px;width:48px;height:48px;border-radius:50%;background:var(--primary);display:grid;place-items:center;color:#1a1c1e;font-weight:700}
+
+  h2{font-size:1.1rem;margin:28px 0 12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+  .item{background:#dfe1e9;border-radius:14px;padding:12px;text-align:center}
+  .item canvas{display:block;margin:0 auto 6px;image-rendering:pixelated}
+  .item .real{display:flex;gap:10px;justify-content:center;align-items:flex-end;margin:8px 0 4px;font-size:.7rem;color:#5f6169}
+  .item .real canvas{margin:0}
+  .item p{margin:4px 0 0;font-size:.85rem}
+  .item small{color:#5f6169}
+  .ng{opacity:.55}
+  table{border-collapse:collapse;margin:8px 0 0}
+  td,th{border:1px solid #c9ccd3;padding:6px 12px;font-size:.9rem;text-align:left}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<main>
+  <h1>決定版の見た目と大きさ</h1>
+  <p class="sub">見た目と大きさが決まった版です。実寸で、本文（灰色の線）と右下の PageTop ボタンと並べています。画面左下にも同じ大きさで置いています（ウィンドウの幅 768px 未満ではスマホの 60px）。</p>
+  <div class="bar">
+    <button id="themeBtn" class="primary">テーマ切替（今: ライト）</button>
+    <button id="sleepBtn">眠らせる</button>
+    
+  </div>
+  <div class="cards" id="cards"></div>
+
+</main>
+
+<div class="dock-label">実寸</div>
+<div class="dock"><canvas id="dockCanvas"></canvas></div>
+<div class="pagetop" aria-hidden="true">↑</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const PATTERNS = [
+  {id:'vB2', name:'決定版：D1（輪郭線なし）・B\u2032 耳がくっつく', desc:'シルバーの体に黒い画面の顔。目・足・耳・アンテナはドットのマス目にそろえて描く。マウスの方を向き（左右 5 段階）、止まっているときは屈伸、クリックでジャンプ。'},
+];
+const PALETTE = {
+  light:{body:0xc9ccd3, accent:0x3d3f47, screen:0x23252b, glow:0xff8a1f},
+  dark: {body:0xb4b8c0, accent:0x5a5d66, screen:0x111214, glow:0x5fb8ec},
+};
+let theme = 'light', sleeping = false;
+const pointer = {x:innerWidth/2, y:innerHeight/2};
+addEventListener('pointermove', e => { pointer.x = e.clientX; pointer.y = e.clientY; });
+
+// --- カードを作る ---
+const cardsEl = document.getElementById('cards');
+const SIZES = [
+  {id:'s80', name:'決定版：B. 1.25 倍（パソコン 80px・スマホ 60px、1 ドット 2px）', pc:80, sp:60, dot:2, desc:'シルバーの体に黒い画面の顔、正面では体にくっつく耳、右寄りのアンテナ。マウスの方を向き（左右 5 段階）、止まっているときは屈伸、クリックでジャンプ。顔の画面は約 20×15 ドット。'},
+];
+const rowsEl = document.getElementById('cards');
+for (const z of SIZES) {
+  const el = document.createElement('div');
+  el.className = 'card selected'; el.dataset.choice = z.id;
+  el.innerHTML = `
+    <div class="sizes-row">
+      <div class="mock">
+        <div class="mock-text"><span></span><span></span><span style="width:70%"></span><span></span><span style="width:50%"></span></div>
+        <canvas class="char" style="width:${z.pc}px;height:${z.pc}px" data-p="vB2" data-m="clean" data-small data-dot="${z.dot}"></canvas>
+        <div class="mock-top"></div>
+        <span class="mock-label">パソコン ${z.pc}px</span>
+      </div>
+      <div class="mock sp">
+        <div class="mock-text"><span></span><span style="width:80%"></span><span></span></div>
+        <canvas class="char" style="width:${z.sp}px;height:${z.sp}px" data-p="vB2" data-m="clean" data-small data-dot="${z.dot}"></canvas>
+        <div class="mock-top"></div>
+        <span class="mock-label">スマホ ${z.sp}px</span>
+      </div>
+    </div>
+    <h2>${z.name}</h2><p>${z.desc}</p>
+    <div class="btns"><button data-size="${z.id}">左下で見る</button></div>`;
+  rowsEl.appendChild(el);
+}
+
+// --- 部品 ---
+const rbox = (w,h,d,r,mat) => new THREE.Mesh(new RoundedBoxGeometry(w,h,d,4,r), mat);
+function antenna(parent, mats, x, baseY, tilt){
+  const len = 0.26;
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,len), mats.accent);
+  stick.position.set(x - Math.sin(tilt)*len/2, baseY + Math.cos(tilt)*len/2, 0); stick.rotation.z = tilt; parent.add(stick);
+  const tip = new THREE.Vector3(x - Math.sin(tilt)*(len+0.1), baseY + Math.cos(tilt)*(len+0.1), 0);
+  const core = bulb(parent, tip); core.userData.stick = stick; return core;
+}
+function bulb(parent, pos, r=0.12){
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(r,24,16), new THREE.MeshStandardMaterial({color:0xffffff, transparent:true, opacity:0.18, roughness:0.08, depthWrite:false}));
+  glass.position.copy(pos); glass.renderOrder = 1; parent.add(glass);
+  const mat = new THREE.MeshBasicMaterial({color:0xffffff});
+  const core = new THREE.Mesh(new THREE.SphereGeometry(r*0.7,16,12), mat); core.position.copy(pos); core.userData.glass = glass; parent.add(core);
+  return core;
+}
+function face(parent, mat, x, y, z, w, h, kind, round){
+  const m = round ? new THREE.Mesh(new THREE.CircleGeometry(w/2, 24), mat) : rbox(w, h, 0.02, Math.min(w,h)*0.3, mat);
+  m.position.set(x,y,z); m.userData = {base:m.position.clone(), w, h, kind}; parent.add(m); return m;
+}
+function feetPair(g, mats, dx, y){ return [-dx,dx].map(x => { const f = rbox(0.3,0.16,0.4,0.07,mats.accent); f.position.set(x,y,0.05); g.add(f); return f; }); }
+
+const BUILD = {
+  base(m, o = {}){ const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
+    b.add(rbox(1.2,1.05,1.0,0.14,m.body));
+    const s = rbox(0.96,0.74,0.04,0.03,m.screen); s.position.set(0,0.04,0.495); b.add(s);
+    const parts = [face(b,m.glow,-0.2,0.08,0.53,0.12,0.18,'eye'), face(b,m.glow,0.2,0.08,0.53,0.12,0.18,'eye')];
+    const bolts = [-0.64,0.64].map(x => { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,0.08,20), m.accent); k.rotation.z = Math.PI/2; k.position.set(x,0,0); b.add(k); return k; });
+    const leds = [{core: antenna(b,m,o.ax ?? 0.35,0.52,0), phase:0}];
+    return {g, b, parts, leds, bolts, stick: leds[0].core.userData.stick, feet: feetPair(g,m,o.fdx ?? 0.28,-0.62), fit:1, opt:o};
+  },
+  vA(m){ return BUILD.base(m, {}); },
+  vB(m){ return BUILD.base(m, {blocks:true, ax:0.35, bolt:[0.08,0.2], footW:0.3, footH:0.16, fdx:0.28, cap:false}); },
+  vC(m){ return BUILD.base(m, {blocks:true, ax:0, bolt:[0.08,0.26], footW:0.24, footH:0.12, fdx:0.3, cap:true}); },
+  vB2(m){ return BUILD.base(m, {blocks:true, ax:0.35, bolt:[0.08,0.2], footW:0.3, footH:0.16, fdx:0.28, cap:false, boltAttach:true}); },
+  vD(m){ return BUILD.base(m, {blocks:true, ax:0.35, bolt:[0.13,0.32], footW:0.34, footH:0.16, fdx:0.3, cap:true}); },
+  tv(m){ const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
+    b.add(rbox(1.5,0.95,0.9,0.24,m.body));
+    const s = rbox(1.18,0.6,0.06,0.03,m.screen); s.position.set(0,0.04,0.44); b.add(s);
+    const parts = [face(b,m.glow,-0.26,0.06,0.48,0.13,0.18,'eye'), face(b,m.glow,0.26,0.06,0.48,0.13,0.18,'eye')];
+    const leds = [{core: antenna(b,m,-0.25,0.47,0.45), phase:0}, {core: antenna(b,m,0.25,0.47,-0.45), phase:Math.PI}];
+    return {g, b, parts, leds, feet: feetPair(g,m,0.42,-0.57), fit:0.86};
+  },
+  smile(m){ const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
+    b.add(rbox(1.2,1.05,1.0,0.28,m.body));
+    const s = rbox(0.92,0.64,0.06,0.03,m.screen); s.position.set(0,0.06,0.49); b.add(s);
+    const parts = [face(b,m.glow,-0.2,0.14,0.53,0.14,0.14,'eye',true), face(b,m.glow,0.2,0.14,0.53,0.14,0.14,'eye',true),
+                   face(b,m.glow,0,-0.08,0.53,0.18,0.045,'mouth')];
+    [-0.64,0.64].forEach(x => { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,0.08,20), m.accent); k.rotation.z = Math.PI/2; k.position.set(x,0,0); b.add(k); });
+    const leds = [{core: antenna(b,m,0.35,0.52,0), phase:0}];
+    return {g, b, parts, leds, feet: feetPair(g,m,0.28,-0.62), fit:1};
+  },
+  headset(m){ const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
+    b.add(rbox(1.2,1.05,1.0,0.28,m.body));
+    const s = rbox(0.92,0.64,0.06,0.03,m.screen); s.position.set(0,0.06,0.49); b.add(s);
+    const parts = [face(b,m.glow,-0.2,0.08,0.53,0.12,0.18,'eye'), face(b,m.glow,0.2,0.08,0.53,0.12,0.18,'eye')];
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.66,0.05,12,40,Math.PI), m.accent); band.position.y = 0.05; b.add(band);
+    const leds = [-1,1].map((sx,i) => { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.16,28), m.accent); cup.rotation.z = Math.PI/2; cup.position.set(sx*0.66,0.05,0); b.add(cup);
+      return {core: bulb(b, new THREE.Vector3(sx*0.66,0.05,0.2), 0.09), phase:0}; });
+    return {g, b, parts, leds, feet: feetPair(g,m,0.28,-0.62), fit:0.92};
+  },
+  tall(m){ const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
+    b.add(rbox(1.0,1.25,0.9,0.26,m.body));
+    const s = rbox(0.76,0.5,0.06,0.03,m.screen); s.position.set(0,0.24,0.44); b.add(s);
+    const parts = [face(b,m.glow,-0.16,0.26,0.48,0.11,0.16,'eye'), face(b,m.glow,0.16,0.26,0.48,0.11,0.16,'eye')];
+    const arms = [-1,1].map(sx => { const a = rbox(0.14,0.36,0.2,0.07,m.accent); a.position.set(sx*0.58,-0.12,0); a.userData.sx = sx; b.add(a); return a; });
+    const leds = [{core: antenna(b,m,0,0.62,0), phase:0}];
+    return {g, b, parts, leds, arms, feet: feetPair(g,m,0.24,-0.72), fit:0.84};
+  },
+  visor(m){ const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
+    b.add(rbox(1.2,1.05,1.0,0.28,m.body));
+    const s = rbox(1.1,0.32,0.06,0.03,m.screen); s.position.set(0,0.1,0.49); b.add(s);
+    const parts = [face(b,m.glow,-0.22,0.1,0.53,0.22,0.08,'eye'), face(b,m.glow,0.22,0.1,0.53,0.22,0.08,'eye')];
+    const grill = [-0.18,-0.06,0.06,0.18].map(x => { const l = rbox(0.06,0.18,0.03,0.02,m.accent); l.position.set(x,-0.25,0.5); b.add(l); });
+    [-0.64,0.64].forEach(x => { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,0.08,20), m.accent); k.rotation.z = Math.PI/2; k.position.set(x,0.1,0); b.add(k); });
+    const leds = [{core: antenna(b,m,-0.35,0.52,0), phase:0}];
+    return {g, b, parts, leds, feet: feetPair(g,m,0.28,-0.62), fit:1};
+  },
+};
+
+// --- 描画：WebGL は 2 つだけ作り、各キャンバスへ描き写す ---
+const MAX = 600, DPR = Math.min(devicePixelRatio, 2);
+const R = new THREE.WebGLRenderer({antialias:true, alpha:true}); R.setPixelRatio(DPR); R.setSize(MAX,MAX,false); R.setClearColor(0,0);
+const READ = document.createElement('canvas').getContext('2d', {willReadFrequently:true});
+const LR = new THREE.WebGLRenderer({antialias:false, alpha:true}); LR.setPixelRatio(1); LR.setSize(128,128,false); LR.setClearColor(0,0);
+
+class Stage {
+  constructor(canvas, pid, mode){
+    this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.pid = pid; this.mode = mode;
+    this.small = canvas.hasAttribute('data-small') || canvas.id === 'dockCanvas';
+    this.dist = this.small ? 3.2 : 4.4; this.phase = Math.random()*6; this.jumpAt = -10;
+    this.scene = new THREE.Scene();
+    this.scene.add(new THREE.HemisphereLight(0xffffff,0x888899,1.6));
+    this.light = new THREE.DirectionalLight(0xffffff,1.4); this.light.position.set(2,3,4); this.scene.add(this.light);
+    this.ortho = new THREE.OrthographicCamera(-1,1,1,-1,0.1,50); this.ortho.position.set(0,0.05,10); this.ortho.lookAt(0,0.05,0);
+    this.camera = new THREE.PerspectiveCamera(32,1,0.1,50); this.camera.position.set(0,0.2,this.dist); this.camera.lookAt(0,0.05,0);
+    this.mats = {}; this.applyPalette(); this.setPattern(pid, mode);
+    canvas.addEventListener('click', () => { this.jumpAt = performance.now()/1000; });
+    new ResizeObserver(() => this.resize()).observe(canvas); this.resize();
+  }
+  applyPalette(){ const p = PALETTE[theme]; for (const k in p) { if (!this.mats[k]) this.mats[k] = k === 'glow' ? new THREE.MeshBasicMaterial({color:p[k]}) : new THREE.MeshToonMaterial({color:p[k]}); else this.mats[k].color.setHex(p[k]); } }
+  setPattern(pid, mode){
+    if (this.root) this.scene.remove(this.root);
+    this.pid = pid; this.mode = mode; this.c = BUILD[pid](this.mats);
+    if (this.light) this.light.position.set(...(mode === 'pixel' ? [2,3,4] : [0,0.6,4]));
+    this.root = new THREE.Group(); this.root.scale.setScalar(this.c.fit); this.root.add(this.c.g); this.scene.add(this.root);
+  }
+  resize(){ const r = this.canvas.getBoundingClientRect(); this.w = Math.round(r.width); this.h = Math.round(r.height); this.canvas.width = this.w*DPR; this.canvas.height = this.h*DPR; }
+  cells(){ const d = this.canvas.dataset.dot || this.dockDot; if (d) return Math.round(this.h / +d); return this.small ? (this.h < 56 ? 24 : 32) : Math.round(32 * this.dist / 3.2); }
+  // 体だけを粗い解像度で描き、足・耳のボルト・アンテナ・目は、マス目にそろえたブロックで描く
+  drawBlocks(ctx, cam, cw, ch, s, ox, oy0, unit, offCells, crouch){
+    const bodyOff = offCells + crouch;
+    const {parts, leds, feet, bolts, stick, b, opt:o, fit} = this.c, led = leds[0].core;
+    const hidden = [...parts, ...feet, ...bolts, stick, led, led.userData.glass];
+    hidden.forEach(m => m.visible = false);
+    LR.setViewport(0,0,cw,ch); LR.setScissor(0,0,cw,ch); LR.setScissorTest(true); LR.clear(); LR.render(this.scene, cam);
+    hidden.forEach(m => m.visible = true);
+    READ.canvas.width = cw; READ.canvas.height = ch; READ.clearRect(0,0,cw,ch);
+    READ.drawImage(LR.domElement, 0, 128-ch, cw, ch, 0, 0, cw, ch);
+    const a = READ.getImageData(0,0,cw,ch).data, filled = (x,y) => x>=0 && y>=0 && x<cw && y<ch && a[(y*cw+x)*4+3] > 60;
+    const proj = v => { const q = v.project(cam); return {x:(q.x+1)/2*cw, y:(1-q.y)/2*ch}; };
+    const at = (x,y,z) => proj(new THREE.Vector3(x,y,z).applyMatrix4(b.matrixWorld));
+    const dots = wu => Math.max(1, Math.round(wu*fit/unit));
+    const put = (x,y,w,h,color,off = bodyOff) => { ctx.fillStyle = color; ctx.fillRect(ox + x*s, oy0 + (y+off)*s, w*s, h*s); };
+    const accent = '#' + this.mats.accent.color.getHexString();
+    // 足（体の後ろ）
+    const fw = Math.max(2, dots(o.footW)), fh = Math.max(2, dots(o.footH));
+    // 足：立っているとき体の下端のすぐ下から fh ドット分見えるように置く（屈伸で体が 1 ドット沈むと、その分だけ隠れる）
+    feet.forEach(f => {
+      const p = proj(f.getWorldPosition(new THREE.Vector3())), fx = Math.round(p.x - fw/2), mid = Math.floor(p.x);
+      let bottom = ch - 1; while (bottom > 0 && !filled(mid, bottom)) bottom--;
+      put(fx, bottom + 1, fw, fh, accent, offCells);
+    });
+    // 耳のボルト
+    //  正面向き：左右とも体の端から外へ出す（体の後ろに描く）
+    //  横向き：見えている側面の中央に乗せ（体の上に描く）、反対側は体の陰で見えないので描かない
+    const bw = dots(o.bolt[0]), bh = Math.max(2, dots(o.bolt[1]));
+    const turned = Math.abs(this.c.g.rotation.y) > 0.01;
+    const boltDraw = [];
+    [-1, 1].forEach(side => {
+      const normal = new THREE.Vector3(side, 0, 0).transformDirection(b.matrixWorld);
+      if (turned && normal.z <= 0) return;
+      const p = at(side * (turned ? 0.6 : 0.68), 0, 0);
+      // 左右で同じ丸め方になるよう、左側は鏡に映した位置で計算する
+      const x = side > 0 ? Math.floor(p.x) - (turned ? Math.floor(bw/2) : 0) : cw - Math.floor(cw - p.x) - (turned ? Math.ceil(bw/2) : bw);
+      boltDraw.push({x, y: Math.round(p.y) - Math.floor(bh/2), front: turned, side});
+    });
+    // くっつける案：正面向きのときは、その高さの体の左右の端にすき間なく付ける
+    if (o.boltAttach && !turned) {
+      const row = Math.round(at(0,0,0).y);
+      let minX = cw, maxX = -1; for (let x = 0; x < cw; x++) if (filled(x,row)) { minX = Math.min(minX,x); maxX = Math.max(maxX,x); }
+      boltDraw.forEach(d => { d.x = d.side > 0 ? maxX + 1 : minX - bw; });
+    }
+    boltDraw.filter(d => !d.front).forEach(d => put(d.x, d.y, bw, bh, accent));
+    // 体
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(LR.domElement, 0, 128-ch, cw, ch, ox, oy0 + bodyOff*s, cw*s, ch*s);
+    boltDraw.filter(d => d.front).forEach(d => put(d.x, d.y, bw, bh, accent));
+    // アンテナ：体のてっぺんから、決まった長さの棒と光を立てる
+    const col = Math.floor(at(o.ax,0.52,0).x);
+    let top = 0; while (top < ch && !filled(col, top)) top++;
+    const sl = dots(0.2); let ls = dots(0.17); if (ls % 2 === 0) ls += 1;
+    const capH = o.cap ? 1 : 0;
+    if (o.cap) put(col - 1, top - 1, 3, 1, accent);
+    put(col, top - capH - sl, 1, sl, accent);
+    put(col - (ls-1)/2, top - capH - sl - ls, ls, ls, '#' + led.material.color.getHexString());
+    // 目
+    const glow = '#' + this.mats.glow.color.getHexString();
+    parts.forEach(p => { const u = p.userData, w = dots(u.w), h = (sleeping || p.scale.y < 0.5) ? 1 : Math.max(2, dots(Math.max(u.h, 0.12)));
+      const q = proj(p.getWorldPosition(new THREE.Vector3())); put(Math.round(q.x - w/2), Math.round(q.y - h/2), w, h, glow); });
+  }
+  tick(t){
+    if (!this.w) return;
+    const {g, b, parts, leds, feet, arms} = this.c, pixel = this.mode !== 'smooth', clean = this.mode === 'clean' || this.mode === 'outline';
+    const r = this.canvas.getBoundingClientRect();
+    const nx = sleeping ? 0 : THREE.MathUtils.clamp((pointer.x-(r.left+r.width/2))/(innerWidth*0.5),-1,1);
+    const ny = sleeping ? 0.3 : THREE.MathUtils.clamp((pointer.y-(r.top+r.height/2))/(innerHeight*0.5),-1,1);
+    const tt = t + this.phase, speed = sleeping ? 1.2 : 2.4;
+    // 体の動き：S1 は向き・呼吸・伸び縮み、D1 は正面固定
+    const jt = (t - this.jumpAt)/0.55, js = jt >= 0 && jt <= 1 ? Math.sin(jt*Math.PI) : 0;
+    let y = Math.sin(tt*speed)*0.02 + js*0.55;
+    if (pixel) {
+      // ドット：向きは段階的に切り替える（左右 5 段階・上下 3 段階）。同じ段階のあいだは形が変わらない
+      const stepY = clean ? Math.round(THREE.MathUtils.clamp(nx, -1, 1) * 2) : 0;
+      const stepX = clean ? Math.round(THREE.MathUtils.clamp(ny, -1, 1)) : 0;
+      // 上下の傾きは体の角が背中側から出っ張って見えるのでやめ、上下は目の位置だけで追う
+      g.rotation.y = stepY * 0.17; b.rotation.x = (this.c.opt && this.c.opt.blocks) ? 0 : stepX * 0.12;
+      b.scale.set(1,1,1); g.scale.set(1,1,1); g.position.y = 0;
+    }
+    else {
+      g.rotation.y += (nx*0.55 - g.rotation.y)*0.08; b.rotation.x += (ny*0.3 - b.rotation.x)*0.08;
+      const br = Math.sin(tt*speed); b.scale.set(1-br*0.015, 1+br*0.03, 1); g.scale.set(1-js*0.08, 1+js*0.12, 1); g.position.y = y;
+    }
+    // 顔：視線・まばたき・眠り
+    const blink = (tt % 3.6) < 0.12;
+    parts.forEach(p => {
+      const u = p.userData; p.position.x = u.base.x + nx*0.045; p.position.y = u.base.y - ny*0.035 - (sleeping ? 0.04 : 0);
+      if (u.kind === 'eye') { const target = sleeping || blink ? 0.15 : 1; p.scale.y += (target - p.scale.y)*0.35; }
+    });
+    if (!pixel) feet.forEach((f,i) => { f.rotation.x = sleeping ? 0 : Math.sin(tt*3 + i*Math.PI)*0.08; });
+    else feet.forEach(f => { f.rotation.x = 0; });
+    if (arms) arms.forEach(a => { a.rotation.z = pixel || sleeping ? 0 : a.userData.sx * (0.15 + Math.sin(tt*2.4)*0.12); });
+    // アンテナの光：しっかり点く ⇔ ほぼ消える
+    const off = this.mats.screen.color.clone().lerp(this.mats.glow.color, 0.06);
+    leds.forEach(l => { const pulse = (Math.sin(tt*(sleeping?1.0:2.2) + l.phase) + 1)/2; const on = THREE.MathUtils.smoothstep(pulse,0.4,0.6);
+      l.core.material.color.copy(off).lerp(this.mats.glow.color, sleeping ? on*0.6 : on); });
+
+    const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height;
+    ctx.clearRect(0,0,W,H);
+    if (!pixel) {
+      this.camera.aspect = this.w/this.h; this.camera.updateProjectionMatrix();
+      R.setViewport(0,0,this.w,this.h); R.setScissor(0,0,this.w,this.h); R.setScissorTest(true); R.clear(); R.render(this.scene, this.camera);
+      ctx.drawImage(R.domElement, 0, (MAX-this.h)*DPR, this.w*DPR, this.h*DPR, 0, 0, W, H);
+      return;
+    }
+    // D1：体は粗い解像度で描き、目・口・アンテナの光はマス目にそろえたブロックで後から描く
+    const ch = this.cells(), s = Math.max(1, Math.floor(H/ch));
+    let cw = Math.min(126, Math.floor(W/s)); if (clean && cw % 2) cw -= 1; // 横のマス数を偶数にし、中心をマスの境目にそろえる（左右対称になる）
+    const ox = Math.floor((W - cw*s)/2), oy0 = Math.floor((H - ch*s)/2);
+    const unit = 2*this.dist*Math.tan(THREE.MathUtils.degToRad(16))/ch;
+    let cam = this.camera;
+    if (clean) { cam = this.ortho; const hh = ch*unit/2, hw = cw*unit/2; Object.assign(cam, {left:-hw, right:hw, top:hh, bottom:-hh}); cam.updateProjectionMatrix(); }
+    else { this.camera.aspect = cw/ch; this.camera.updateProjectionMatrix(); }
+    // 上下の動き：止まっているときは、ドット絵の定番の「1 ドット上がる ⇔ 戻る」を一定のリズムで繰り返す
+    const bob = Math.sin(tt*speed) > 0 ? 1 : 0;
+    const offCells = -(Math.round(js*0.55*this.c.fit/unit) + bob);
+    if (clean && this.c.opt && this.c.opt.blocks) {
+      // 屈伸：足は地面に着けたまま、体だけを 1 ドット沈めて戻す（ジャンプ中はしない）
+      const jumpOff = -Math.round(js*0.55*this.c.fit/unit), crouch = js > 0 ? 0 : bob;
+      this.drawBlocks(ctx, cam, cw, ch, s, ox, oy0, unit, jumpOff, crouch); return;
+    }
+    parts.forEach(p => p.visible = false); leds.forEach(l => { l.core.visible = false; l.core.userData.glass.visible = false; }); if (clean) feet.forEach(f => f.visible = false);
+    LR.setViewport(0,0,cw,ch); LR.setScissor(0,0,cw,ch); LR.setScissorTest(true); LR.clear(); LR.render(this.scene, cam);
+    parts.forEach(p => p.visible = true); leds.forEach(l => { l.core.visible = true; l.core.userData.glass.visible = true; }); feet.forEach(f => f.visible = true);
+    ctx.imageSmoothingEnabled = false;
+    if (this.mode === 'outline') {
+      // 1 ドットの輪郭線：体のマスに上下左右で接する、空いているマスを塗る
+      READ.canvas.width = cw; READ.canvas.height = ch; READ.clearRect(0,0,cw,ch);
+      READ.drawImage(LR.domElement, 0, 128-ch, cw, ch, 0, 0, cw, ch);
+      const a = READ.getImageData(0,0,cw,ch).data, filled = (x,y) => x>=0 && y>=0 && x<cw && y<ch && a[(y*cw+x)*4+3] > 60;
+      ctx.fillStyle = theme === 'light' ? '#2b2d33' : '#5d6069';
+      for (let y = -1; y <= ch; y++) for (let x = -1; x <= cw; x++) {
+        if (filled(x,y)) continue;
+        if (filled(x-1,y) || filled(x+1,y) || filled(x,y-1) || filled(x,y+1)) ctx.fillRect(ox + x*s, oy0 + (y+offCells)*s, s, s);
+      }
+    }
+    if (clean) {
+      // 足：向きに関係なく、いつも同じ大きさ・同じ色のブロックで描く（体より先に描いて、体の後ろに置く）
+      const fw = Math.max(2, Math.round(0.3*this.c.fit/unit)), fh = Math.max(2, Math.round(0.16*this.c.fit/unit));
+      ctx.fillStyle = '#' + this.mats.accent.color.getHexString();
+      feet.forEach(f => {
+        const q = f.getWorldPosition(new THREE.Vector3()).project(cam);
+        const x = Math.round((q.x+1)/2*cw - fw/2), yy = Math.round((1-q.y)/2*ch - fh/2);
+        ctx.fillRect(ox + x*s, oy0 + (yy+offCells)*s, fw*s, fh*s);
+      });
+    }
+    ctx.drawImage(LR.domElement, 0, 128-ch, cw, ch, ox, oy0 + offCells*s, cw*s, ch*s);
+    const block = (mesh, wu, hu, color) => {
+      const q = mesh.getWorldPosition(new THREE.Vector3()).project(cam);
+      const w = Math.max(1, Math.round(wu*this.c.fit/unit)), h = Math.max(1, Math.round(hu*this.c.fit/unit));
+      const x = Math.round((q.x+1)/2*cw - w/2), yy = Math.round((1-q.y)/2*ch - h/2);
+      ctx.fillStyle = color; ctx.fillRect(ox + x*s, oy0 + (yy+offCells)*s, w*s, h*s);
+    };
+    const glow = '#' + this.mats.glow.color.getHexString();
+    parts.forEach(p => { const u = p.userData;
+      let hu = u.h; if (u.kind === 'eye') hu = (sleeping || p.scale.y < 0.5) ? 0.01 : Math.max(u.h, 0.12);
+      block(p, u.w, hu, glow); });
+    leds.forEach(l => {
+      const q = l.core.getWorldPosition(new THREE.Vector3()).project(cam);
+      let w = Math.max(1, Math.round(0.17*this.c.fit/unit)); if (w % 2 === 0) w += 1;
+      const col = Math.floor((q.x+1)/2*cw), row = Math.floor((1-q.y)/2*ch);
+      ctx.fillStyle = '#' + l.core.material.color.getHexString();
+      ctx.fillRect(ox + (col - (w-1)/2)*s, oy0 + (row - (w-1)/2 + offCells)*s, w*s, w*s);
+    });
+  }
+}
+
+const stages = [...document.querySelectorAll('canvas[data-p]')].map(c => new Stage(c, c.dataset.p, c.dataset.m));
+const dock = new Stage(document.getElementById('dockCanvas'), 'vB2', 'clean');
+dock.dockDot = 2;
+function setDock(z){
+  const dockEl = document.querySelector('.dock');
+  const sp = innerWidth < 768, px = sp ? z.sp : z.pc;
+  dockEl.style.width = dockEl.style.height = px + 'px';
+  document.querySelector('.dock-label').style.bottom = (px + 24) + 'px';
+  dock.dockDot = z.dot; dock.resize();
+}
+let currentSize = SIZES[0]; setDock(currentSize);
+addEventListener('resize', () => setDock(currentSize));
+document.querySelectorAll('[data-size]').forEach(btn => btn.addEventListener('click', () => {
+  const card = btn.closest('.card');
+  if (window.toggleSelect) window.toggleSelect(card);
+  document.querySelectorAll('.card').forEach(c => c.classList.toggle('selected', c === card));
+  currentSize = SIZES.find(z => z.id === btn.dataset.size); setDock(currentSize);
+}));
+stages.push(dock);
+
+document.querySelectorAll('[data-pick]').forEach(btn => btn.addEventListener('click', () => {
+  const card = btn.closest('.card');
+  if (window.toggleSelect) window.toggleSelect(card);
+  document.querySelectorAll('.card').forEach(c => c.classList.toggle('selected', c === card));
+  dock.setPattern(btn.dataset.pick, btn.dataset.mode);
+}));
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.addEventListener('click', () => {
+  theme = theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = theme;
+  themeBtn.textContent = `テーマ切替（今: ${theme === 'light' ? 'ライト' : 'ダーク'}）`;
+  stages.forEach(s => s.applyPalette());
+});
+document.getElementById('sleepBtn').addEventListener('click', e => { sleeping = !sleeping; e.target.textContent = sleeping ? '起こす' : '眠らせる'; });
+
+function loop(ms){ const t = ms/1000; stages.forEach(s => s.tick(t)); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+</script>
+
+</body>
+</html>

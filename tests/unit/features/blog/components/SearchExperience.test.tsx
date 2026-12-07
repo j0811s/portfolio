@@ -1,6 +1,8 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { StrictMode } from 'react';
+import { act, StrictMode } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import SearchExperience from '@/src/features/blog/components/SearchExperience';
 
 vi.mock('@fortawesome/react-fontawesome', () => ({
@@ -645,5 +647,36 @@ describe('SearchExperience', () => {
       expect(mockFetch).toHaveBeenCalled();
       expect(document.activeElement).toBe(input);
     });
+  });
+
+  // 検索欄はサーバーで描画されるため、ハイドレーションが終わる前に入力できる（遅い端末や、
+  // 重いスクリプトの読み込みでハイドレーションが遅れたとき）。React はハイドレーション時に
+  // DOM の値をそのまま残すが onChange は呼ばないため、以前は入力が表示されたまま検索されなかった
+  it('ハイドレーション前に入力された文字でも、ハイドレーション後に検索する', async () => {
+    const element = (
+      <SearchExperience
+        initialKeyword=""
+        initialPage={1}
+        initialContents={[createBlogPost({ title: '初期記事' })]}
+        initialTotalCount={1}
+      />
+    );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(element);
+    document.body.appendChild(container);
+    const input = container.querySelector<HTMLInputElement>('input[type="search"]');
+    if (!input) throw new Error('検索欄が無い');
+    input.value = 'Next.js';
+
+    const root = await act(async () => hydrateRoot(container, element));
+    await flush();
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const url = new URL(mockFetch.mock.calls[0][0], 'http://localhost');
+    expect(url.searchParams.get('q')).toBe('Next.js');
+    expect(within(container).getByRole('heading', { name: /「Next\.js」の検索結果/ })).toBeTruthy();
+
+    act(() => root.unmount());
+    container.remove();
   });
 });
