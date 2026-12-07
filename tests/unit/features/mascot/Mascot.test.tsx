@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { Mascot } from '@/src/features/mascot/components/Mascot';
 import { FaceController } from '@/src/features/mascot/libs/faceController';
@@ -111,6 +112,24 @@ describe('Mascot', () => {
     act(() => store.set(themeAtom, 'light'));
     expect(eventsRequested(request)).toContain('theme');
     expect(renderer.setTheme).toHaveBeenLastCalledWith('light');
+  });
+
+  it('data-theme が dark で atom がまだ light のままマウントしても、light の色にせず、びっくりしない（StrictMode でも）', () => {
+    document.documentElement.dataset.theme = 'dark';
+    const store = createStore();
+    store.set(themeAtom, 'light');
+    render(
+      <StrictMode>
+        <Provider store={store}>
+          <Mascot />
+        </Provider>
+      </StrictMode>
+    );
+
+    act(() => store.set(themeAtom, 'dark'));
+
+    expect(eventsRequested(request)).not.toContain('theme');
+    expect(renderer.setTheme).not.toHaveBeenCalledWith('light');
   });
 
   it('サイト内のリンクで navStart を 1 回だけ、パスが変わると navEnd', () => {

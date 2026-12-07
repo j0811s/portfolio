@@ -141,14 +141,20 @@ export function Mascot() {
     };
   }, [faces, idle]);
 
-  // テーマ: 最初の同期（ThemeProvider が data-theme を atom に移す）ではびっくりしない
+  // テーマ: 最初の同期（ThemeProvider が data-theme を atom に移す）ではびっくりしない。
+  // 同期前の atom は古い値のことがあるため、data-theme と一致するまでは色も変えない
+  // （「最初の 1 回」で判定すると、StrictMode の再実行で古い atom がびっくりを起こす）
   useEffect(() => {
-    rendererRef.current?.setTheme(theme);
     if (!themeSyncedRef.current) {
+      const domTheme = document.documentElement.dataset.theme;
+      // data-theme が無い（themeInitScript が止まった）ときは待たない
+      if ((domTheme === 'light' || domTheme === 'dark') && theme !== domTheme) return;
       themeSyncedRef.current = true;
-      lastThemeRef.current = document.documentElement.dataset.theme;
+      lastThemeRef.current = theme;
+      rendererRef.current?.setTheme(theme);
       return;
     }
+    rendererRef.current?.setTheme(theme);
     if (theme === lastThemeRef.current) return;
     lastThemeRef.current = theme;
     faces.request('theme', performance.now());
