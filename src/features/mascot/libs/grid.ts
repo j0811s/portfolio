@@ -31,7 +31,20 @@ export function turnStep(nx: number): -2 | -1 | 0 | 1 | 2 {
   return (clamp(Math.round(nx * 2), -2, 2) + 0) as -2 | -1 | 0 | 1 | 2;
 }
 
-/** ポインター位置をマスコット中心からの相対値（-1〜1）に正規化する */
+/** 中心からの距離を、その側の画面の端までの距離で割って −1〜1 にする（端までの距離が 0 なら 0） */
+const normalizeAxis = (delta: number, before: number, after: number): number => {
+  const span = delta < 0 ? before : after;
+  if (span <= 0) return 0;
+  // + 0 で -0 を 0 にする
+  return clamp(delta / span, -1, 1) + 0;
+};
+
+/**
+ * ポインター位置をマスコット中心からの相対値（-1〜1）に正規化する
+ *
+ * 左右（上下）で、それぞれの側の画面の端までの距離で割る。左下の隅に置くと左側は数十 px しか無く、
+ * 画面の幅の半分で割ると左を向けないため
+ */
 export function normalizePointer(
   px: number,
   py: number,
@@ -39,8 +52,8 @@ export function normalizePointer(
   viewport: { w: number; h: number }
 ): { nx: number; ny: number } {
   return {
-    nx: clamp((px - rect.cx) / (viewport.w / 2), -1, 1) + 0,
-    ny: clamp((py - rect.cy) / (viewport.h / 2), -1, 1) + 0,
+    nx: normalizeAxis(px - rect.cx, rect.cx, viewport.w - rect.cx),
+    ny: normalizeAxis(py - rect.cy, rect.cy, viewport.h - rect.cy),
   };
 }
 
