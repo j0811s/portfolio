@@ -129,9 +129,11 @@ M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/goo
 
 ## マスコット
 
-ログイン後のページの左下に、ドット絵のロボット（`src/features/mascot/`）を出す。`src/app/(login)/layout.tsx` が `MascotClient` を置き、`MascotClient` は `dynamic(..., { ssr: false })` で `Mascot` をブラウザだけで読み込む（`three` と WebGL はサーバーで使えないため。`/auth` などの `(logout)` 側には出さない）。ルート要素は `aria-hidden="true"` で、キャンバスはフォーカスを受けない（飾りのため）。
+ログイン後のページの左下に、ドット絵のロボット（`src/features/mascot/`）を出す。`src/app/(login)/layout.tsx` が `MascotClient` を置き、`MascotClient` は `dynamic(..., { ssr: false })` で `Mascot` をブラウザだけで読み込む（`three` と WebGL はサーバーで使えないため。`/auth` などの `(logout)` 側には出さない）。`three` を含むチャンクは gzip で約 137KB あるため、`MascotClient` は `requestIdleCallback`（最大 2 秒待つ。無いブラウザでは `setTimeout`）でブラウザが空くまで `Mascot` を描かない（ページの表示と操作の反応を遅らせないため。アンマウントしたら待つのを取り消す）。ルート要素は `aria-hidden="true"` で、キャンバスはフォーカスを受けない（飾りのため）。
 
-描画は React Three Fiber を使わず、`RobotRenderer`（`renderer/RobotRenderer.ts`）が `three` を直接使う。ロボットを 1 ドット = 2 CSS px の粗い解像度で描いて読み戻し、顔の画面・目・アンテナなどのドットを描き足してからキャンバスに出すため、R3F の描画の流れ（シーンを毎フレーム描いてそのまま出す）に合わない。1 ドットを整数のデバイスピクセルにするため、キャンバスの CSS の大きさは「ドット数 × デバイスピクセル ÷ `devicePixelRatio`」で、dpr 1・1.5・2・3 ではちょうど 80px（768px 未満は 60px）になり、それ以外（Pixel 7 の 2.625 など）では少しずれる。描画は 15fps（動きを減らす設定では 2fps）。WebGL2 が使えないとレンダラーを作らず、ルート要素を `data-state="unsupported"` にして隠す。
+描画は React Three Fiber を使わず、`RobotRenderer`（`renderer/RobotRenderer.ts`）が `three` を直接使う。ロボットを 1 ドット = 2 CSS px の粗い解像度で描いて読み戻し、顔の画面・目・アンテナなどのドットを描き足してからキャンバスに出すため、R3F の描画の流れ（シーンを毎フレーム描いてそのまま出す）に合わない。1 ドットを整数のデバイスピクセルにするため、キャンバスの CSS の大きさは「ドット数 × デバイスピクセル ÷ `devicePixelRatio`」で、dpr 1・1.5・2・3 ではちょうど 80px（768px 未満は 60px）になる。小数の dpr では、ドットの大きさをそろえるほうを優先して表示の大きさが変わる。Windows の 125% 表示（dpr 1.25）では 96px（60px は 72px）、1.75 では約 91px と大きくなり、Pixel 7 の 2.625 では少し小さくなる。描画は 15fps（動きを減らす設定では 2fps）。
+
+ロボットはポインターの方を向く（体を左右 5 段階で回し、目を動かす）。向きの計算（`libs/grid.ts` の `normalizePointer`）は、キャンバスの中心からポインターまでの距離を、ポインターがある側の画面の端までの距離で割る（左なら中心の x、右なら画面の幅 − 中心の x。上下も同じ）。左下の隅に置くと左側は数十 px しか無く、画面の幅の半分で割ると左を向けなかったため。ジャンプはキャンバスの中では跳ばず、キャンバス要素を `transform: translateY(...)` で上へ動かす（整数のデバイスピクセル分）。大きさの決まったキャンバスの中で跳ぶと、頂点でアンテナや頭が切れていたため。`transform` はレイアウトを変えないので、ルート要素の大きさ・位置は変わらない。WebGL2 が使えないとレンダラーを作らず、ルート要素を `data-state="unsupported"` にして隠す。
 
 顔の画面の表情は `FaceController`（`libs/faceController.ts`）が優先度と表示時間で切り替える。きっかけと優先度は、サイト内のリンクのクリック → 読み込み中（`loading`、4）、ページの移動が終わる → チェック（`check`、4。読み込み中のときだけ）、テーマの切り替え → びっくり（`surprise`、3）、キャンバスのクリック → にっこり＋ジャンプ（`smile`、2）、長いページの一番下まで読む → ハート（`heart`、1。ページごとに 1 回）。表示中より優先度が低いものは捨てる。60 秒操作が無いと眠る。表情は React の state にせず、`onFaceChange` でルート要素の `data-face` を直接書き換える（毎フレームの再レンダーを避けるため）。
 
