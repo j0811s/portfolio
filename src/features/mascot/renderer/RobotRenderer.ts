@@ -96,6 +96,7 @@ export class RobotRenderer {
   private colors = { dark: '', glow: '', dim: '' };
 
   private cells = 0;
+  private dpr = 1;
   private pxPerDot = 1;
   private unit = 1;
   private raw = new Uint8Array(0);
@@ -104,6 +105,8 @@ export class RobotRenderer {
   private pointer: { x: number; y: number } | null = null;
   /** キャンバスの中心（クライアント座標）。毎フレーム測らないよう、大きさとウィンドウが変わったときに測り直す */
   private center = { cx: 0, cy: 0 };
+  /** ジャンプでキャンバス要素を上へ動かしている量（CSS px） */
+  private liftCss = 0;
   private jumpAt: number | null = null;
   private lastFace: FaceName | 'sleep' | null = null;
   private lastDrawAt = Number.NEGATIVE_INFINITY;
@@ -268,8 +271,21 @@ export class RobotRenderer {
   };
 
   private measureCenter(): void {
+    // getBoundingClientRect は transform を含むので、ジャンプ中に測ってもジャンプしていない位置にする
     const rect = this.canvas.getBoundingClientRect();
-    this.center = { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2 };
+    this.center = { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2 + this.liftCss };
+  }
+
+  /**
+   * ジャンプの高さ（ドット数）だけキャンバス要素を上へ動かす。
+   * 描画バッファの中で跳ぶと、大きさの決まったキャンバスからアンテナや頭が切れるため。
+   * 移動量は整数のデバイスピクセルにして、ドットを画面のピクセルにそろえたままにする
+   */
+  private applyLift(dotsUp: number): void {
+    const liftCss = (dotsUp * this.pxPerDot) / this.dpr;
+    if (liftCss === this.liftCss) return;
+    this.liftCss = liftCss;
+    this.canvas.style.transform = liftCss === 0 ? '' : `translateY(${-liftCss}px)`;
   }
 
   /** ループを回すべきかに合わせて rAF を始める・止める（二重には登録しない） */
@@ -318,6 +334,7 @@ export class RobotRenderer {
     const cells = cellsFor(size);
     this.cells = cells;
     const dpr = window.devicePixelRatio || 1;
+    this.dpr = dpr;
     this.pxPerDot = devicePxPerDot(dpr);
     this.unit = VIEW_HEIGHT / cells;
 
@@ -394,8 +411,9 @@ export class RobotRenderer {
     const jt = this.jumpAt === null ? -1 : (now - this.jumpAt) / JUMP_MS;
     const jumpSin = !reduced && jt >= 0 && jt <= 1 ? Math.sin(jt * Math.PI) : 0;
     const bob = !reduced && Math.sin(t * (sleeping ? 1.2 : 2.4)) > 0 ? 1 : 0;
-    const jumpOff = -Math.round((jumpSin * JUMP_HEIGHT) / this.unit);
-    const bodyOff = jumpOff + (jumpSin > 0 ? 0 : bob);
+    // ジャンプはキャンバス要素ごと動かす（applyLift）。キャンバスの中では、屈伸で体だけを 1 ドット沈める（足は動かさない）
+    this.applyLift(Math.round((jumpSin * JUMP_HEIGHT) / this.unit));
+    const bodyOff = jumpSin > 0 ? 0 : bob;
 
     const step = sleeping || reduced ? 0 : turnStep(nx);
     const rotY = step * TURN_RAD_PER_STEP;
@@ -419,7 +437,7 @@ export class RobotRenderer {
       const mid = Math.floor(p.x);
       let bottom = cells - 1;
       while (bottom > 0 && !silhouette.filled(mid, bottom)) bottom--;
-      put(Math.round(p.x - footW / 2), bottom + 1, footW, footH, this.colors.dark, jumpOff);
+      put(Math.round(p.x - footW / 2), bottom + 1, footW, footH, this.colors.dark, 0);
     }
 
     // 耳のボルト: 正面は体の端の外側（体の後ろ）、横向きは見えている側面の中央（体の上）
