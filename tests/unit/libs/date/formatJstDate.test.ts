@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatJstDate, isSameJstDate, isValidDateString } from '@/src/libs/date/formatJstDate';
+import { formatJstDate, isSameJstDate, isValidDateString, jstYearOf } from '@/src/libs/date/formatJstDate';
 
 describe('formatJstDate', () => {
   it('日本時間の日付を指定した区切り文字で返す', () => {
@@ -41,5 +41,16 @@ describe('isValidDateString', () => {
   it('ISO 8601 の日時は true、解釈できない値は false', () => {
     expect(isValidDateString('2026-01-01T00:00:00.000Z')).toBe(true);
     expect(isValidDateString('invalid')).toBe(false);
+  });
+});
+
+describe('jstYearOf', () => {
+  it('日本時間の年を返す（UTC では前年の 12 月 31 日でも。#115）', () => {
+    expect(jstYearOf('2025-12-31T15:00:00.000Z')).toBe('2026');
+    expect(jstYearOf('2025-12-31T14:59:59.999Z')).toBe('2025');
+  });
+
+  it('解釈できない日時は RangeError を投げる', () => {
+    expect(() => jstYearOf('invalid')).toThrow(RangeError);
   });
 });

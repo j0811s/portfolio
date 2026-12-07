@@ -12,14 +12,10 @@ const jstDateFormatter = new Intl.DateTimeFormat('en-US', {
 /** `new Date()` で解釈できる日時の文字列か（不正な値を `formatJstDate` に渡す前の確認に使う） */
 export const isValidDateString = (value: string): boolean => !Number.isNaN(Date.parse(value));
 
-/**
- * ISO 8601 の日時を日本時間の日付 `YYYY{separator}MM{separator}DD` にする。
- * 解釈できない日時は `RangeError` を投げる（黙って壊れた文字列を返さない）。表示側で握りたいときは
- * 先に `isValidDateString` で確かめる。
- *
- * @example formatJstDate('2026-01-01T00:30:00+09:00', '/') // '2026/01/01'
- */
-export const formatJstDate = (iso: string, separator: string): string => {
+type JstDateParts = { year: string; month: string; day: string };
+
+/** 日本時間の年・月・日（いずれも 0 埋め）。解釈できない日時は `RangeError` を投げる */
+const toJstDateParts = (iso: string): JstDateParts => {
   const parts = jstDateFormatter.formatToParts(new Date(iso));
   const get = (type: Intl.DateTimeFormatPartTypes): string => {
     const value = parts.find((part) => part.type === type)?.value;
@@ -28,8 +24,28 @@ export const formatJstDate = (iso: string, separator: string): string => {
     }
     return value;
   };
-  return [get('year'), get('month'), get('day')].join(separator);
+  return { year: get('year'), month: get('month'), day: get('day') };
 };
+
+/**
+ * ISO 8601 の日時を日本時間の日付 `YYYY{separator}MM{separator}DD` にする。
+ * 解釈できない日時は `RangeError` を投げる（黙って壊れた文字列を返さない）。表示側で握りたいときは
+ * 先に `isValidDateString` で確かめる。
+ *
+ * @example formatJstDate('2026-01-01T00:30:00+09:00', '/') // '2026/01/01'
+ */
+export const formatJstDate = (iso: string, separator: string): string => {
+  const { year, month, day } = toJstDateParts(iso);
+  return [year, month, day].join(separator);
+};
+
+/**
+ * ISO 8601 の日時の、日本時間の年（0 埋めしない。1000 年より前は 4 桁にならない）。年別アーカイブの年はこれで決める（#115）。
+ * 解釈できない日時は `RangeError` を投げる。
+ *
+ * @example jstYearOf('2025-12-31T15:00:00.000Z') // '2026'
+ */
+export const jstYearOf = (iso: string): string => toJstDateParts(iso).year;
 
 /** 2 つの日時が日本時間で同じ日か */
 export const isSameJstDate = (a: string, b: string): boolean =>

@@ -4,7 +4,7 @@ import { SITE_URL } from '@/src/constants/site';
 import { BlogListLayout } from '@/src/features/blog';
 import { fetchBlogSummaryAll, fetchBlogList } from '@/src/libs/microcms/blog';
 import { LIMIT } from '@/src/constants/blog';
-import { countPostsByYear, isValidYear } from '@/src/libs/blog/countPostsByYear';
+import { buildYearFilter, countPostsByYear, isValidYear } from '@/src/libs/blog/countPostsByYear';
 import { notFound } from 'next/navigation';
 
 type Props = {
@@ -38,7 +38,7 @@ export default async function Page({ params }: Props) {
 
   const { contents, totalCount } = await fetchBlogList('blog', {
     limit: LIMIT,
-    filters: `publishedAt[contains]${year}`,
+    filters: buildYearFilter(year),
   });
   // 年は記事の公開日から作るので、記事の無い年は存在しない年として扱う
   if (totalCount === 0) notFound();

@@ -4,7 +4,7 @@ import { SITE_URL } from '@/src/constants/site';
 import { fetchBlogList, fetchBlogSummaryAll } from '@/src/libs/microcms/blog';
 import { isPageInRange, pageNumbers, parsePageNumber } from '@/src/libs/blog/pagination';
 import { notFound } from 'next/navigation';
-import { countPostsByYear, isValidYear } from '@/src/libs/blog/countPostsByYear';
+import { buildYearFilter, countPostsByYear, isValidYear } from '@/src/libs/blog/countPostsByYear';
 import type { Metadata } from 'next';
 import { BlogListLayout } from '@/src/features/blog';
 
@@ -49,7 +49,7 @@ export default async function Page({ params }: Props) {
 
   const { contents, totalCount } = await fetchBlogList('blog', {
     limit: LIMIT,
-    filters: `publishedAt[contains]${year}`,
+    filters: buildYearFilter(year),
     offset: LIMIT * (page - 1),
   });
   // 年は記事の公開日から作るので、記事の無い年は存在しない年として扱う
