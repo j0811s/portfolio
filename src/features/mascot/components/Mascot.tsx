@@ -9,8 +9,7 @@ import { IdleTracker } from '@/src/features/mascot/libs/idle';
 import { isInternalNavigationClick, shouldShowHeart } from '@/src/features/mascot/libs/triggers';
 import { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
 import styles from '@/src/features/mascot/styles/Mascot.module.css';
-import type { Theme } from '@/src/features/theme';
-import { themeAtom } from '@/src/features/theme/stores/atoms';
+import { type Theme, themeAtom } from '@/src/features/theme';
 
 const WIDE_QUERY = '(min-width: 768px)';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
