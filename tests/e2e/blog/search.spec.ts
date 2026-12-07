@@ -65,7 +65,8 @@ test('キーボードでフォーカスすると、検索欄はフォーム全�
   browserName,
 }) => {
   await page.goto('/blog/');
-  const form = page.getByRole('search');
+  // リングは <search> 要素ではなく、その中の form（.form）に出す
+  const form = page.getByRole('search').locator('form');
   const searchbox = page.getByRole('searchbox', { name: 'ブログ記事を検索' });
   const submit = form.getByRole('button', { name: '検索' });
 

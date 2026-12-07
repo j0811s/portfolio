@@ -56,13 +56,15 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 
 目次（ToC）は `src/libs/blog/extractToc.ts` で生の HTML から正規表現により `id` 属性を持つ `<h2>`〜`<h3>` タグを抽出して生成する。
 
+公開日・更新日は `src/libs/date/formatJstDate.ts`（`Intl.DateTimeFormat` の `timeZone: 'Asia/Tokyo'`）で日本時間の日付にする。人間向けページ（`DateTime`・`PublishDate` の「更新日を出すか」の判定）と Markdown（`blogPostToMarkdown`）の両方がこれを使う。Vercel のサーバーは UTC で動くため、タイムゾーンを指定しない整形（以前の dayjs）では日本時間の 0:00〜8:59 の記事が前日になり、Client Component の `SearchExperience` 配下ではブラウザ（JST）と食い違っていた（#113）。日付を表示するときはこの関数を使い、`new Date().toLocale…` や環境のタイムゾーンに依存する整形を使わない。なお、年別アーカイブの年（`countPostsByYear` の `publishedAt.slice(0, 4)` と `publishedAt[contains]`）は UTC の年のままで、1 月 1 日の 0:00〜8:59（JST）の記事だけ前の年に入る。
+
 ## CSS のカスケードレイヤー
 
 スタイルは `src/styles/index.css` 先頭の `@layer reset, variables, base, components, feature, page, utilities, overwrite;` の順番で重ねる（後ろのレイヤーほど強い）。レイヤーの順番は最初に現れた `@layer` で決まるが、本番ビルドでは Next.js（Turbopack）が CSS をチャンクにまとめ、CSS Modules を `index.css` より前に置くことがある。職務経歴書と agent view を追加したとき、`@layer page { … }` で始まるファイルが共有チャンクの先頭に来て、reset（kiso.css の `img { max-width: 100% }` など）が page・feature より強くなり、本番だけ TOP の経験アイコンなどが崩れた（開発サーバーでは再現しない）。そのため `@layer` を使う CSS ファイルはすべて先頭で同じ順番を宣言する。新しい CSS ファイルにも同じ 1 行を入れる（`tests/unit/styles/layerOrder.test.ts` が検証する）。`<head>` のインライン `<style>` では Next.js の `<link>` より後ろに出るため効かなかった。
 
 ## テーマシステム
 
-ダーク/ライトテーマは Cookie（`theme=light|dark`）に保存する。FOUC を防ぐため、`src/app/layout.tsx` のインラインスクリプト（中身は `src/libs/theme/themeInitScript.ts` の `themeInitScript`。テストのため切り出している。#96）が React ハイドレーション前に Cookie を読み取り `<html>` の `data-theme` をセットする（`light` / `dark` 以外なら `prefers-color-scheme` に従い、例外は握って表示を止めない）。ハイドレーション後は `ThemeProvider`（`src/features/theme/`）が Jotai の `themeAtom` と Cookie・DOM を同期する。
+ダーク/ライトテーマは Cookie（`theme=light|dark`）に保存する。FOUC を防ぐため、`src/app/layout.tsx` のインラインスクリプト（中身は `src/libs/theme/themeInitScript.ts` の `themeInitScript`。テストのため切り出している。#96）が React ハイドレーション前に Cookie を読み取り `<html>` の `data-theme` をセットする（`light` / `dark` 以外なら `prefers-color-scheme` に従い、例外は握って表示を止めない）。ハイドレーション後は `ThemeProvider`（`src/features/theme/`）が Jotai の `themeAtom` と Cookie・DOM を同期する。初期テーマはインラインスクリプトが決めた `data-theme` を読むだけで、Cookie と `prefers-color-scheme` の判定は二重に持たない（`data-theme` が無いときだけ OS の設定に従う。#113）。
 
 色は `src/styles/index.css` の CSS 変数で、ライト・ダーク（`data-theme` と `prefers-color-scheme` の両方）ごとに定義する。文字色は WCAG AA（4.5:1）を満たすよう、控えめな文字は `opacity` で薄くせず `--text-secondary` を、ブランドカラー（`--theme-primary`）の背景に載せる文字は `--text-on-theme-primary` を使う。
 
@@ -145,11 +147,10 @@ Node.js のバージョンは 2 か所で決まる。ローカル（nvm など�
 
 ## 依存パッケージの install script（allowScripts）
 
-npm 11.20 は、`package.json` の `allowScripts` に無い依存パッケージの install script を**実行したうえで**警告を出す（`--strict-allow-scripts` ならエラー。npm の docs には「既定でブロック」とあるが、11.20.0 の実装は警告だけ）。`false` にしたパッケージの install script だけが実行されない。次の 4 つは install script が要らないので、`false` で明示的に拒否している（#67）。拒否する前はこれらの install script が実行されていた（ネイティブビルドやビルド済みバイナリのダウンロード）。
+npm 11.20 は、`package.json` の `allowScripts` に無い依存パッケージの install script を**実行したうえで**警告を出す（`--strict-allow-scripts` ならエラー。npm の docs には「既定でブロック」とあるが、11.20.0 の実装は警告だけ）。`false` にしたパッケージの install script だけが実行されない。次の 3 つは install script が要らないので、`false` で明示的に拒否している（#67。`sass` の依存だった `@parcel/watcher` は、`sass` を削除したので外した。#113）。拒否する前はこれらの install script が実行されていた（ネイティブビルドやビルド済みバイナリのダウンロード）。
 
 - `@mongodb-js/zstd` — `just-bash` の optionalDependencies（zstd 圧縮のネイティブ実装）。`just-bash` は 404 ページのターミナル演出でブラウザ内だけで使い、ブラウザ用バンドルはこれを読み込まない（Node 用バンドルも遅延 import で、無くても落ちない）
 - `node-liblzma` — 同じく `just-bash` の optionalDependencies（xz 圧縮）。理由は `@mongodb-js/zstd` と同じ。macOS ではネイティブビルドに失敗して optional として外れるため、ローカルには入っておらず、`npm install-scripts deny` では指定できない（`package.json` を直接編集した）
-- `@parcel/watcher` — `sass` の optionalDependencies（`sass --watch` のファイル監視）。install script は `npm_config_build_from_source=true` のときしか動かず、ネイティブ本体はプラットフォーム別のビルド済みパッケージ（`@parcel/watcher-*`）にある。Next.js の Sass コンパイルは監視機能も使わない
 - `fsevents` — `vite`（Vitest）の optionalDependencies で macOS だけに入る。実際のパッケージには install script も `binding.gyp` も無く、ビルド済みの `fsevents.node` を同梱している。lockfile の `hasInstallScript: true` に由来する警告を消すための記録
 
 依存の更新で install script を持つパッケージが増えると、`npm install` で同じ警告が出るので、そのつど要否を確かめて `deny` か `approve` で記録する。ネイティブビルドを走らせないよう、`npm install-scripts approve --all` は使わない。`npm install-scripts prune`（インストールされていないパッケージの行を消す）は、Linux では `fsevents` が、macOS では `node-liblzma` が入らないため、実行するとその行が消える。prune の後は消えた行を戻す。
@@ -160,7 +161,7 @@ Biome（`biome.json`）で lint とフォーマットを一元管理する。ESL
 
 ## テスト構成
 
-- **ユニットテスト**: Vitest + jsdom。`tests/unit/` 以下に配置。セットアップファイルは `tests/unit/setup.ts`。
+- **ユニットテスト**: Vitest + jsdom。`tests/unit/` 以下に配置。セットアップファイルは `tests/unit/setup.ts`。`vitest.config.mts` でタイムゾーンを本番（Vercel）と同じ UTC に固定している（日本時間のマシンでも、環境のタイムゾーンに依存する日付の整形を検出できるように。#113）。
 - **e2e テスト**: Playwright。`tests/e2e/` 以下に配置。`.env.local` から `AUTH_USERNAME` / `AUTH_PASSWORD` を読み込む。
   - `auth.setup.ts` でログインし、ストレージ状態を `playwright/.auth/storageState.json` に保存する。
   - ほとんどのテストプロジェクトは `setup` に依存し、そのストレージ状態を使用する。

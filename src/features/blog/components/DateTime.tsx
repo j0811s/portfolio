@@ -1,18 +1,15 @@
-import dayjs from 'dayjs';
+import { formatJstDate, isValidDateString } from '@/src/libs/date/formatJstDate';
 
-type ConvertDateOptions = {
-  date: string;
-  format?: string;
-};
-
-function DateTime({ date, format = 'YYYY/MM/DD' }: ConvertDateOptions) {
-  if (!date) {
+/**
+ * 日時を日本時間の `YYYY/MM/DD` で表示する。`dateTime` 属性には元の日時をそのまま入れる。
+ * 空・解釈できない日時は何も出さない（1 件の不正な値で一覧のページ全体をエラーにしない）。
+ */
+function DateTime({ date }: { date: string }) {
+  if (!date || !isValidDateString(date)) {
     return null;
   }
 
-  const formatedDate = dayjs(date).format(format);
-
-  return <time dateTime={date}>{formatedDate}</time>;
+  return <time dateTime={date}>{formatJstDate(date, '/')}</time>;
 }
 
 export default DateTime;

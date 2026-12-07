@@ -189,32 +189,33 @@ export default function SearchExperience({
       <div aria-live="polite" className="sr-only">
         {page > 1 ? `${page}ページ目・${totalCount}件の記事` : `${totalCount}件の記事`}
       </div>
-      {/* biome-ignore lint/a11y/useSemanticElements: <search>要素はReactのJSX型定義が未対応 */}
-      <form className={searchFormStyles.form} onSubmit={handleSubmit} role="search">
-        <input
-          className={searchFormStyles.input}
-          type="search"
-          name="q"
-          value={keyword}
-          placeholder="キーワードで検索"
-          aria-label="ブログ記事を検索"
-          onChange={(e) => setKeyword(e.target.value)}
-        />
-        <span className={styles.indicator} data-fetching={isFetching} aria-hidden="true" />
-        {keyword !== '' && (
-          <button
-            className={searchFormStyles.button}
-            type="button"
-            aria-label="リセット"
-            onClick={handleReset}
-          >
-            <FontAwesomeIcon icon={faXmark} size="sm" />
+      <search>
+        <form className={searchFormStyles.form} onSubmit={handleSubmit}>
+          <input
+            className={searchFormStyles.input}
+            type="search"
+            name="q"
+            value={keyword}
+            placeholder="キーワードで検索"
+            aria-label="ブログ記事を検索"
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+          <span className={styles.indicator} data-fetching={isFetching} aria-hidden="true" />
+          {keyword !== '' && (
+            <button
+              className={searchFormStyles.button}
+              type="button"
+              aria-label="リセット"
+              onClick={handleReset}
+            >
+              <FontAwesomeIcon icon={faXmark} size="sm" />
+            </button>
+          )}
+          <button className={searchFormStyles.button} type="submit" aria-label="検索">
+            <FontAwesomeIcon icon={faSearch} size="sm" />
           </button>
-        )}
-        <button className={searchFormStyles.button} type="submit" aria-label="検索">
-          <FontAwesomeIcon icon={faSearch} size="sm" />
-        </button>
-      </form>
+        </form>
+      </search>
       {/* ライブリージョンは中身ごと後から追加すると読み上げられないことがあるため、器は常に置いて中身だけ差し替える */}
       <div role="status">
         {searchError?.kind === 'failed' && <p className={styles.error}>検索に失敗しました。</p>}

@@ -2,13 +2,11 @@ import styles from '@/src/features/blog/styles/PublishDate.module.css';
 import { faCalendarDay, faClock } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import DateTime from '@/src/features/blog/components/DateTime';
+import { isSameJstDate, isValidDateString } from '@/src/libs/date/formatJstDate';
 import clsx from 'clsx';
-import dayjs from 'dayjs';
 
 const DateDisplay = ({ publishedAt, updatedAt }: { publishedAt: string; updatedAt: string }) => {
-  const published = dayjs(publishedAt);
-  const updated = dayjs(updatedAt);
-  const isSameDate = published.isSame(updated, 'day');
+  const isSameDate = isSameJstDate(publishedAt, updatedAt);
 
   return (
     <div className={styles.postDate}>
@@ -34,7 +32,13 @@ function PublishDate({
   updatedAt?: string;
   className?: string;
 }) {
-  if (!publishedAt || !updatedAt) {
+  // 解釈できない日時は DateTime と同じく出さない（isSameJstDate が例外を投げないように先に確かめる）
+  if (
+    !publishedAt ||
+    !updatedAt ||
+    !isValidDateString(publishedAt) ||
+    !isValidDateString(updatedAt)
+  ) {
     return null;
   }
 

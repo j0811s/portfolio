@@ -1,18 +1,12 @@
 import hljs from 'highlight.js';
 import TurndownService from 'turndown';
 import { SITE_URL } from '@/src/constants/site';
-
-const dateFormatter = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Tokyo',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
+import { formatJstDate } from '@/src/libs/date/formatJstDate';
 
 /**
- * ISO 8601 の日時を Asia/Tokyo の `YYYY-MM-DD` に変換する。
+ * ISO 8601 の日時を Asia/Tokyo の `YYYY-MM-DD` に変換する（人間向けページと同じ関数を使う）。
  */
-const formatDate = (iso: string): string => dateFormatter.format(new Date(iso));
+const formatDate = (iso: string): string => formatJstDate(iso, '-');
 
 /**
  * コードを囲むフェンスを作る。コード中の最長のバッククォートの連続より 1 つ長くする（最小 3 つ）。
