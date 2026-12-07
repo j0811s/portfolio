@@ -1,6 +1,9 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MascotClient } from '@/src/features/mascot/components/MascotClient';
+import {
+  IDLE_FALLBACK_DELAY_MS,
+  MascotClient,
+} from '@/src/features/mascot/components/MascotClient';
 
 // three を読み込まないよう、dynamic で読み込む部品を目印の要素に置き換える
 vi.mock('next/dynamic', () => ({
@@ -45,15 +48,39 @@ describe('MascotClient', () => {
     expect(cancelIdleCallback).toHaveBeenCalledWith(7);
   });
 
-  it('requestIdleCallback が無いブラウザでは setTimeout で読み込む', () => {
+  // WebKit には requestIdleCallback が無い。以前は setTimeout(1) ですぐに読み込み、
+  // ページ本体のハイドレーションが three の読み込みを待たされて、その間の検索欄への入力が失われていた
+  it('requestIdleCallback が無いブラウザでは、すぐには読み込まず、load の後に少し待ってから読み込む', () => {
     vi.useFakeTimers();
     vi.stubGlobal('requestIdleCallback', undefined);
 
     const { unmount } = render(<MascotClient />);
+    act(() => vi.advanceTimersByTime(IDLE_FALLBACK_DELAY_MS - 1));
     expect(screen.queryByTestId('mascot')).toBeNull();
     act(() => vi.advanceTimersByTime(1));
     expect(screen.getByTestId('mascot')).toBeTruthy();
     unmount();
+  });
+
+  it('requestIdleCallback が無いブラウザで、まだ load の前なら load を待ってから数え始める', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestIdleCallback', undefined);
+    const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+
+    const { unmount } = render(<MascotClient />);
+    act(() => vi.advanceTimersByTime(IDLE_FALLBACK_DELAY_MS * 5));
+    expect(screen.queryByTestId('mascot')).toBeNull();
+
+    readyState.mockReturnValue('complete');
+    act(() => {
+      window.dispatchEvent(new Event('load'));
+    });
+    act(() => vi.advanceTimersByTime(IDLE_FALLBACK_DELAY_MS - 1));
+    expect(screen.queryByTestId('mascot')).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByTestId('mascot')).toBeTruthy();
+    unmount();
+    readyState.mockRestore();
   });
 
   it('requestIdleCallback が無いブラウザでも、アンマウントしたら読み込まない', () => {
@@ -65,5 +92,18 @@ describe('MascotClient', () => {
     unmount();
     expect(clearTimeout).toHaveBeenCalled();
     clearTimeout.mockRestore();
+  });
+
+  it('requestIdleCallback が無いブラウザで、load の前にアンマウントしたら、load の後も読み込まない', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestIdleCallback', undefined);
+    const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    const removeEventListener = vi.spyOn(window, 'removeEventListener');
+
+    const { unmount } = render(<MascotClient />);
+    unmount();
+    expect(removeEventListener).toHaveBeenCalledWith('load', expect.any(Function));
+    removeEventListener.mockRestore();
+    readyState.mockRestore();
   });
 });
