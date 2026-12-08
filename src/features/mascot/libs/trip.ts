@@ -7,6 +7,8 @@ export const OUT_MS = 10_000;
 export const SLEEP_MS = 25_000;
 /** キャンバスの中心からポインターまでの距離がこれ未満なら、覗いているところを見つかったとみなす（CSS px） */
 export const CAUGHT_PX = 180;
+/** 404 ページで、家で ? を出して見回す長さ（ms） */
+export const LOST_MS = 4000;
 
 /** 歩く・出入りの速さ（CSS px／秒） */
 const SPEED = 60;
@@ -38,6 +40,7 @@ const WAKE_MS = 1700;
 const MAX_DT_MS = 250;
 
 export type TripState =
+  | 'lost'
   | 'home'
   | 'walkOut'
   | 'exit'
@@ -79,6 +82,7 @@ export type TripPose = {
 type Look = Pick<TripPose, 'facing' | 'walking' | 'face' | 'mark'>;
 
 const LOOKS: Record<Exclude<TripState, 'wake'>, Look> = {
+  lost: { facing: null, walking: false, face: null, mark: 'question' },
   home: { facing: null, walking: false, face: null, mark: null },
   walkOut: { facing: 2, walking: true, face: 'smile', mark: 'note' },
   exit: { facing: 2, walking: true, face: 'smile', mark: 'note' },
@@ -120,7 +124,9 @@ export class TripController {
   /** 直近の update の環境。activity が右の外の位置を知るために持つ */
   private env: TripEnv | null = null;
 
-  constructor(now: number) {
+  /** lost: 404 ページ用。家で ? を出して LOST_MS 見回してから、いつもどおり家で待つ */
+  constructor(now: number, options: { lost?: boolean } = {}) {
+    if (options.lost) this.state = 'lost';
     this.enteredAt = now;
     this.lastActive = now;
     this.lastUpdate = now;
@@ -161,7 +167,7 @@ export class TripController {
         this.enter('walkHome', now);
         break;
       default:
-        // caught・wink・wake・walkHome は今の反応を続ける
+        // lost・caught・wink・wake・walkHome は今の反応を続ける
         break;
     }
   }
@@ -172,7 +178,10 @@ export class TripController {
     const dt = Math.min(Math.max(now - this.lastUpdate, 0), MAX_DT_MS) / 1000;
     this.lastUpdate = now;
 
-    const resting = this.state === 'home' || (this.state === 'wake' && this.wakeFrom === 'home');
+    const resting =
+      this.state === 'home' ||
+      this.state === 'lost' ||
+      (this.state === 'wake' && this.wakeFrom === 'home');
     if (env.reduced && !resting) {
       this.x = 0;
       this.y = 0;
@@ -212,6 +221,12 @@ export class TripController {
     const elapsed = now - this.enteredAt;
 
     switch (this.state) {
+      case 'lost':
+        this.x = 0;
+        this.y = 0;
+        // 家に戻った時刻（enteredAt）から OUT_MS を数えるため、迷子のあいだは出かけるまでの時間に入れない
+        if (elapsed >= LOST_MS) this.enter('home', now);
+        break;
       case 'home':
         this.x = 0;
         this.y = 0;
@@ -322,7 +337,7 @@ export class TripController {
       ...look,
       asleep,
       lying: asleep && !env.reduced,
-      lookAround: this.state === 'peeking',
+      lookAround: this.state === 'peeking' || (this.state === 'lost' && !env.reduced),
     };
   }
 }

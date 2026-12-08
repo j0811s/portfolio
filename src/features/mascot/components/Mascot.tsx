@@ -26,12 +26,17 @@ const toDevicePx = (css: number, dpr: number): number => Math.round(css * dpr) /
 const poseName = (pose: TripPose): 'lie' | 'walk' | 'stand' =>
   pose.lying ? 'lie' : pose.walking ? 'walk' : 'stand';
 
+type MascotProps = {
+  /** 404 ページ用。最初に ? を出して見回す（迷子）。マウント時の値だけを使う */
+  lost?: boolean;
+};
+
 /**
  * 左下に出すドット絵のロボット。
  * ブラウザのイベントを RobotRenderer・FaceController・TripController に伝える。
  * 表情・出かける流れの状態・位置は data-* と transform を直接書き換え、再レンダーしない。
  */
-export function Mascot() {
+export function Mascot({ lost = false }: MascotProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hitRef = useRef<HTMLDivElement>(null);
@@ -41,7 +46,7 @@ export function Mascot() {
   const lastThemeRef = useRef<string | undefined>(undefined);
   const lastLocationRef = useRef<string | null>(null);
   const [faces] = useState(() => new FaceController());
-  const [trip] = useState(() => new TripController(performance.now()));
+  const [trip] = useState(() => new TripController(performance.now(), { lost }));
   const theme = useAtomValue(themeAtom);
   const pathname = usePathname();
   const search = useSearchParams().toString();

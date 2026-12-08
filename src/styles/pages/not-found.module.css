@@ -2,68 +2,139 @@
 @layer reset, variables, base, components, feature, page, utilities, overwrite;
 
 @layer page {
-  .container {
-    display: grid;
-    place-content: center;
-    place-items: center;
-    grid-template-columns: 1fr;
-    height: 100%;
-    color: var(--text-primary);
-    text-align: center;
-    gap: 0;
-  }
-
-  .errorCode {
-    font-family: var(--font-mono);
-    font-size: clamp(6rem, 4rem + 8.5vw, 12rem);
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: -0.04em;
-    color: var(--theme-primary);
-    text-shadow: 0 4px 24px color-mix(in srgb, var(--theme-primary) 30%, transparent);
-    margin-bottom: 0.25em;
-  }
-
-  .titleWrapper {
-    margin-bottom: 1.5rem;
-  }
-
-  .pageSubTitle {
-    color: inherit;
-    font-size: var(--font-size-m);
-    opacity: 0.7;
-    margin-top: 1.5rem;
-  }
-
-  .divider {
-    width: 3rem;
-    height: 2px;
-    background-color: var(--bg-secondary);
-    border-radius: 9999px;
-    margin: 1.5rem auto 0;
-    box-shadow: var(--neumorphism-shadow-sm);
-  }
-
-  .btn {
-    display: grid;
-    place-items: center;
-    place-content: center;
-    gap: 1.5rem;
-    margin-top: 2.5rem;
-  }
-
-  .terminalWrapper {
+  /* main はヘッダーとフッターの間の行いっぱいに伸びる（body の grid）。その中をターミナルで埋める */
+  .main {
     display: flex;
-    justify-content: center;
-    width: 100%;
-    /* grid アイテムとして端末の固定幅に押し広げられないようにする（WebKit は min-width: auto だと縮まない） */
-    min-width: 0;
-    margin-top: 3rem;
+    flex-direction: column;
   }
 
-  @media screen and (width >= 768px) {
-    .btn {
-      grid-template-columns: repeat(2, max-content);
-    }
+  .terminal {
+    flex: 1 1 auto;
+  }
+
+  /*
+   * サーバーで描画する、bash の出力の体裁の見出しと戻るリンク（コマンドとその出力の並び）。
+   * 下の端末（wterm）の最初の行に続いて見えるよう、文字の大きさ・左右の余白を wterm の行にそろえる
+   * （wterm の既定: 14px・余白 12px。字体は TerminalShell で --font-mono にそろえている）。読みやすさのため行間は wterm より広くとる
+   */
+  .output {
+    padding: 12px 12px 12px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--terminal-fg);
+  }
+
+  .line {
+    color: var(--terminal-fg);
+    overflow-wrap: anywhere;
+  }
+
+  .prompt {
+    color: var(--terminal-link);
+    font-weight: 700;
+  }
+
+  .result {
+    color: var(--terminal-muted);
+    overflow-wrap: anywhere;
+  }
+
+  /* 行の高さを変えないよう、枠線は内側に引いて上下の余白を持たせない */
+  .result kbd {
+    padding: 0 0.25em;
+    font-family: var(--font-mono);
+    font-size: inherit;
+    line-height: inherit;
+    color: var(--terminal-fg);
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  }
+
+  /*
+   * エラーの囲み。端末の罫線（╭─╮）で囲んだ警告の体裁を、文字の幅に左右されない枠線で描く。
+   * 色は ANSI の赤（GitHub の端末の配色 #f85149。背景 #0d1117 に対して約 5.6:1）
+   */
+  .alert {
+    margin: 0.6rem 0 0.2rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #f85149;
+    border-left-width: 4px;
+    border-radius: 4px;
+  }
+
+  /* 見出しの大きさは端末の行のまま、太字・色・反転で目立たせる */
+  .heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.6rem;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: inherit;
+    font-weight: 700;
+    line-height: inherit;
+  }
+
+  /* 反転表示（ANSI の 41;1 = 赤い背景・太字）。暗い文字は赤い背景に対して約 5.6:1 */
+  .badge {
+    padding: 0 0.5em;
+    color: #0d1117;
+    background: #f85149;
+    border-radius: 2px;
+  }
+
+  /* 明るい白・太字（ANSI の 97;1）・下線（ANSI の 4） */
+  .title {
+    color: #ffffff;
+    text-decoration: underline;
+    text-decoration-color: #f85149;
+    text-underline-offset: 0.25em;
+  }
+
+  /* ANSI の黄（33）。背景 #0d1117 に対して 10:1 */
+  .detail {
+    margin-top: 0.2rem;
+    color: #d7ba7d;
+    overflow-wrap: anywhere;
+  }
+
+  .arrow {
+    color: #f85149;
+  }
+
+  /* コマンドごとに少し間を空けて、どの出力がどのコマンドのものか分かるようにする */
+  .line + .result,
+  .result + .result {
+    margin-top: 0.15rem;
+  }
+
+  .result + .line,
+  .alert + .line,
+  .alert + .result {
+    margin-top: 0.9rem;
+  }
+
+  .link {
+    color: var(--terminal-fg);
+    text-decoration: none;
+  }
+
+  .comment {
+    color: var(--terminal-link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /*
+   * wterm をブラウザで読み込む場所。サーバー描画の時点で高さを確保し、読み込み後にレイアウトが動かないようにする。
+   * 端末は親いっぱいに絶対配置されるため（TerminalShell）、ここで大きさを決める。
+   * min-height は autoResize が 0 行にならないための下限（おおよそ 12 行分）。
+   * 端末のまわりにフォーカスリングは出さない。wterm はフォーカス中だけカーソルを塗りつぶして点滅させ、それがフォーカスの目印になる
+   */
+  .shell {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 15rem;
   }
 }
