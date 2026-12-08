@@ -13,7 +13,13 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { FaceController } from '@/src/features/mascot/libs/faceController';
-import { FACE_BITMAPS, type FaceName, loadingBitmap } from '@/src/features/mascot/libs/faces';
+import {
+  FACE_BITMAPS,
+  type FaceName,
+  loadingBitmap,
+  MARK_BITMAPS,
+  type MarkName,
+} from '@/src/features/mascot/libs/faces';
 import {
   cellsFor,
   devicePxPerDot,
@@ -23,9 +29,9 @@ import {
   TURN_RAD_PER_STEP,
   turnStep,
 } from '@/src/features/mascot/libs/grid';
-import type { IdleTracker } from '@/src/features/mascot/libs/idle';
 import { paletteFor } from '@/src/features/mascot/libs/palette';
 import { readSilhouette, type Silhouette, boltX } from '@/src/features/mascot/libs/silhouette';
+import type { TripController, TripPose } from '@/src/features/mascot/libs/trip';
 import type { Theme } from '@/src/features/theme';
 
 /** RobotRenderer に渡す設定 */
@@ -34,9 +40,14 @@ export type RobotRendererOptions = {
   theme: Theme;
   reducedMotion: boolean;
   faces: FaceController;
-  idle: IdleTracker;
+  trip: TripController;
   onFaceChange: (face: FaceName | 'sleep') => void;
+  /** 毎回の描画で、出かける流れの今の姿を渡す */
+  onTrip: (pose: TripPose) => void;
 };
+
+/** 画面に出す顔。'sleep' は目を閉じた線 */
+type ShownFace = FaceName | 'sleep';
 
 /** 見本の遠近カメラ（fov 32・距離 3.2）と同じ、カメラに写る高さ */
 const VIEW_HEIGHT = 2 * 3.2 * Math.tan(MathUtils.degToRad(16));
@@ -58,6 +69,31 @@ const ANTENNA_X = 0.35;
 /** 眠っているときの視線（見本の値） */
 const SLEEP_NY = 0.3;
 const SLEEP_EYE_DROP = 0.04;
+/** 歩くとき、左右の足を交互に上げる間隔 */
+const WALK_STEP_S = 0.2;
+/** 覗いているとき、目の位置を変える間隔 */
+const LOOK_STEP_S = 1;
+/** 覗いているときの視線（見本の値。ny は正が下） */
+const LOOK_AROUND = [
+  { nx: -1, ny: 0 },
+  { nx: -0.2, ny: 0.6 },
+  { nx: -1, ny: -0.4 },
+] as const;
+/** 記号の 1 マスのドット数 */
+const MARK_SCALE = 2;
+/** 汗の色（ライト・ダーク共通） */
+const SWEAT_COLOR = '#7cc4ff';
+/** 音符が出る周期と、そのうち出ている時間 */
+const NOTE_PERIOD_S = 1.4;
+const NOTE_SHOW_S = 0.9;
+/** 音符が出ているあいだに上がるドット数 */
+const NOTE_RISE = 2;
+/** Z が浮かんで消える周期と、消え始める位置（周期に対する割合） */
+const ZZZ_PERIOD_S = 2.4;
+const ZZZ_HIDE_PHASE = 0.85;
+/** Z が 1 周期で右・上へ動くドット数（見本の値） */
+const ZZZ_DRIFT_X = 3;
+const ZZZ_RISE = 6;
 
 let warned = false;
 function warnOnce(message: string): void {
@@ -73,6 +109,9 @@ function warnOnce(message: string): void {
  */
 export class RobotRenderer {
   private readonly ctx: CanvasRenderingContext2D;
+  /** 寝転んだ姿を、回す前に描いておくキャンバス（表示用と同じ大きさ） */
+  private readonly lieCanvas: HTMLCanvasElement;
+  private readonly lieCtx: CanvasRenderingContext2D;
   private readonly glCanvas: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext;
   private readonly renderer: WebGLRenderer;
@@ -90,11 +129,13 @@ export class RobotRenderer {
   private readonly antennaColor = new Color();
 
   private faces: FaceController;
-  private idle: IdleTracker;
-  private onFaceChange: (face: FaceName | 'sleep') => void;
+  private trip: TripController;
+  private onFaceChange: (face: ShownFace) => void;
+  private onTrip: (pose: TripPose) => void;
   private reducedMotion: boolean;
   private colors = { dark: '', glow: '', dim: '' };
 
+  private size: MascotSize = 80;
   private cells = 0;
   private dpr = 1;
   private pxPerDot = 1;
@@ -103,12 +144,17 @@ export class RobotRenderer {
   private rgba = new Uint8ClampedArray(0);
 
   private pointer: { x: number; y: number } | null = null;
-  /** キャンバスの中心（クライアント座標）。毎フレーム測らないよう、大きさとウィンドウが変わったときに測り直す */
+  /**
+   * 家にいるときのキャンバスの中心（クライアント座標。フッターの持ち上げを含み、出かけている分とジャンプは含まない）。
+   * 毎フレーム測らないよう、大きさとウィンドウが変わったときに測り直す
+   */
   private center = { cx: 0, cy: 0 };
+  /** 直近の描画で onTrip に渡した姿の、家からのずれ（CSS px、右・上が正） */
+  private tripOffset = { x: 0, y: 0 };
   /** ジャンプでキャンバス要素を上へ動かしている量（CSS px） */
   private liftCss = 0;
   private jumpAt: number | null = null;
-  private lastFace: FaceName | 'sleep' | null = null;
+  private lastFace: ShownFace | null = null;
   private lastDrawAt = Number.NEGATIVE_INFINITY;
   private raf: number | null = null;
   private started = false;
@@ -118,18 +164,23 @@ export class RobotRenderer {
   private constructor(
     private readonly canvas: HTMLCanvasElement,
     ctx: CanvasRenderingContext2D,
+    lieCanvas: HTMLCanvasElement,
+    lieCtx: CanvasRenderingContext2D,
     glCanvas: HTMLCanvasElement,
     gl: WebGL2RenderingContext,
     renderer: WebGLRenderer,
     options: RobotRendererOptions
   ) {
     this.ctx = ctx;
+    this.lieCanvas = lieCanvas;
+    this.lieCtx = lieCtx;
     this.glCanvas = glCanvas;
     this.gl = gl;
     this.renderer = renderer;
     this.faces = options.faces;
-    this.idle = options.idle;
+    this.trip = options.trip;
     this.onFaceChange = options.onFaceChange;
+    this.onTrip = options.onTrip;
     this.reducedMotion = options.reducedMotion;
 
     renderer.setPixelRatio(1);
@@ -157,7 +208,9 @@ export class RobotRenderer {
   /** レンダラーを作る。WebGL が使えなければ null を返す（console.warn は 1 回だけ） */
   static create(canvas: HTMLCanvasElement, options: RobotRendererOptions): RobotRenderer | null {
     const ctx = canvas.getContext('2d');
-    if (!ctx) {
+    const lieCanvas = document.createElement('canvas');
+    const lieCtx = lieCanvas.getContext('2d');
+    if (!ctx || !lieCtx) {
       warnOnce('2D キャンバスが使えないため表示しません');
       return null;
     }
@@ -180,7 +233,7 @@ export class RobotRenderer {
         antialias: false,
         preserveDrawingBuffer: false,
       });
-      return new RobotRenderer(canvas, ctx, glCanvas, gl, renderer, options);
+      return new RobotRenderer(canvas, ctx, lieCanvas, lieCtx, glCanvas, gl, renderer, options);
     } catch (error) {
       warnOnce(`WebGL の初期化に失敗したため表示しません: ${String(error)}`);
       return null;
@@ -249,6 +302,9 @@ export class RobotRenderer {
     this.light.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
+    // 寝転んだ姿の描画バッファを手放す
+    this.lieCanvas.width = 0;
+    this.lieCanvas.height = 0;
   }
 
   private handleContextLost = (event: Event): void => {
@@ -270,6 +326,11 @@ export class RobotRenderer {
     this.measureCenter();
   };
 
+  /** 今のキャンバスの中心（クライアント座標）。出かけている分のずれを含み、ジャンプは含まない */
+  centerOnScreen(): { cx: number; cy: number } {
+    return { cx: this.center.cx + this.tripOffset.x, cy: this.center.cy - this.tripOffset.y };
+  }
+
   /** キャンバスの位置を測り直す（マスコットの置き場所を外から動かしたときに呼ぶ） */
   remeasure(): void {
     if (this.disposed) return;
@@ -277,9 +338,13 @@ export class RobotRenderer {
   }
 
   private measureCenter(): void {
-    // getBoundingClientRect は transform を含むので、ジャンプ中に測ってもジャンプしていない位置にする
+    // getBoundingClientRect は transform を含むので、ジャンプ中に測ってもジャンプしていない位置にする。
+    // 入れ物は onTrip で受け取った姿の分だけ動かされている（Mascot が translate を書く）ので、その分も引いて家の位置にする
     const rect = this.canvas.getBoundingClientRect();
-    this.center = { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2 + this.liftCss };
+    this.center = {
+      cx: rect.left + rect.width / 2 - this.tripOffset.x,
+      cy: rect.top + rect.height / 2 + this.liftCss + this.tripOffset.y,
+    };
   }
 
   /**
@@ -338,6 +403,7 @@ export class RobotRenderer {
 
   private applySize(size: MascotSize): void {
     const cells = cellsFor(size);
+    this.size = size;
     this.cells = cells;
     const dpr = window.devicePixelRatio || 1;
     this.dpr = dpr;
@@ -351,6 +417,8 @@ export class RobotRenderer {
     this.canvas.height = cells * this.pxPerDot;
     this.canvas.style.width = cssPx;
     this.canvas.style.height = cssPx;
+    this.lieCanvas.width = cells * this.pxPerDot;
+    this.lieCanvas.height = cells * this.pxPerDot;
     this.measureCenter();
 
     this.renderer.setSize(cells, cells, false);
@@ -390,38 +458,61 @@ export class RobotRenderer {
     return readSilhouette(this.rgba, cells, cells);
   }
 
+  /** 視線（−1〜1）。眠り・覗く・決まった向き・ポインターの順に決める */
+  private gaze(t: number, pose: TripPose, sleeping: boolean): { nx: number; ny: number } {
+    if (sleeping) return { nx: 0, ny: SLEEP_NY };
+    if (this.reducedMotion) return { nx: 0, ny: 0 };
+    if (pose.lookAround) return LOOK_AROUND[Math.floor(t / LOOK_STEP_S) % LOOK_AROUND.length];
+    if (pose.facing !== null) return { nx: pose.facing / 2, ny: 0 };
+    if (!this.pointer) return { nx: 0, ny: 0 };
+    return normalizePointer(this.pointer.x, this.pointer.y, this.centerOnScreen(), {
+      w: window.innerWidth,
+      h: window.innerHeight,
+    });
+  }
+
   private draw(now: number): void {
     const { ctx, cells, pxPerDot: s, reducedMotion: reduced } = this;
     const t = now / 1000;
 
-    // 表情があるときはそちらを出す（表情のきっかけで操作が記録され、起きるため）
-    const face = this.faces.current(now);
-    const sleeping = face === 'eyes' && this.idle.isAsleep(now);
-    const shown = sleeping ? 'sleep' : face;
+    const pose = this.trip.update(now, {
+      viewportW: window.innerWidth,
+      size: this.size,
+      reduced,
+    });
+    this.tripOffset = { x: pose.x, y: pose.y };
+    this.onTrip(pose);
+
+    // FaceController の表情があるときはそちらを優先する（表情のきっかけで操作が記録され、起きるため）
+    const controlled = this.faces.current(now);
+    const shown: ShownFace =
+      controlled !== 'eyes' ? controlled : pose.asleep ? 'sleep' : (pose.face ?? 'eyes');
     if (shown !== this.lastFace) {
       this.lastFace = shown;
       this.onFaceChange(shown);
     }
+    const sleeping = shown === 'sleep';
+    const lying = pose.lying;
+    const walking = pose.walking && !reduced;
 
-    let nx = 0;
-    let ny = 0;
-    if (sleeping) {
-      ny = SLEEP_NY;
-    } else if (!reduced && this.pointer) {
-      ({ nx, ny } = normalizePointer(this.pointer.x, this.pointer.y, this.center, {
-        w: window.innerWidth,
-        h: window.innerHeight,
-      }));
-    }
+    const { nx, ny } = this.gaze(t, pose, sleeping);
 
     const jt = this.jumpAt === null ? -1 : (now - this.jumpAt) / JUMP_MS;
     const jumpSin = !reduced && jt >= 0 && jt <= 1 ? Math.sin(jt * Math.PI) : 0;
     const bob = !reduced && Math.sin(t * (sleeping ? 1.2 : 2.4)) > 0 ? 1 : 0;
     // ジャンプはキャンバス要素ごと動かす（applyLift）。キャンバスの中では、屈伸で体だけを 1 ドット沈める（足は動かさない）
     this.applyLift(Math.round((jumpSin * JUMP_HEIGHT) / this.unit));
-    const bodyOff = jumpSin > 0 ? 0 : bob;
+    // 歩くときは屈伸の代わりに、足を交互に 1 ドット上げ、体と足を 1 ドット上げる（見本と同じ）。
+    // 寝転ぶときは、倒した絵で体と足がずれないよう屈伸しない
+    let bodyOff = jumpSin > 0 || lying ? 0 : bob;
+    let feetOff: readonly [number, number] = [0, 0];
+    if (walking) {
+      const leftUp = Math.floor(t / WALK_STEP_S) % 2 === 1;
+      bodyOff = -1;
+      feetOff = leftUp ? [-2, -1] : [-1, -2];
+    }
 
-    const step = sleeping || reduced ? 0 : turnStep(nx);
+    const step = sleeping || lying || reduced ? 0 : (pose.facing ?? turnStep(nx));
     const rotY = step * TURN_RAD_PER_STEP;
     this.robot.rotation.y = rotY;
     this.robot.updateMatrixWorld(true);
@@ -430,21 +521,33 @@ export class RobotRenderer {
 
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.imageSmoothingEnabled = false;
+    // 寝転ぶときは、立った姿を別のキャンバスに描いてから回して写す
+    const target = lying ? this.lieCtx : ctx;
+    if (lying) {
+      target.clearRect(0, 0, this.lieCanvas.width, this.lieCanvas.height);
+      target.imageSmoothingEnabled = false;
+    }
     const put = (x: number, y: number, w: number, h: number, color: string, off = bodyOff) => {
-      ctx.fillStyle = color;
-      ctx.fillRect(x * s, (y + off) * s, w * s, h * s);
+      target.fillStyle = color;
+      target.fillRect(x * s, (y + off) * s, w * s, h * s);
     };
 
     // 足（体の後ろ）: 体の下端のすぐ下から。屈伸では沈んだ体に隠れる
     const footW = Math.max(2, this.dots(0.3));
     const footH = Math.max(2, this.dots(0.16));
-    for (const fx of FOOT_XS) {
+    /** 立ち姿の足の下端の行と、絵の左端の列（寝転ぶときに地面へそろえるため） */
+    let footBottom = 0;
+    let leftCol = cells;
+    FOOT_XS.forEach((fx, i) => {
       const p = this.toCell(fx, -0.62, 0.05);
       const mid = Math.floor(p.x);
       let bottom = cells - 1;
       while (bottom > 0 && !silhouette.filled(mid, bottom)) bottom--;
-      put(Math.round(p.x - footW / 2), bottom + 1, footW, footH, this.colors.dark, 0);
-    }
+      const x = Math.round(p.x - footW / 2);
+      put(x, bottom + 1, footW, footH, this.colors.dark, feetOff[i]);
+      footBottom = Math.max(footBottom, bottom + footH);
+      leftCol = Math.min(leftCol, x);
+    });
 
     // 耳のボルト: 正面は体の端の外側（体の後ろ）、横向きは見えている側面の中央（体の上）
     const boltW = this.dots(0.08);
@@ -470,9 +573,10 @@ export class RobotRenderer {
       });
     }
     if (!turned) for (const b of bolts) put(b.x, b.y, boltW, boltH, this.colors.dark);
+    for (const b of bolts) leftCol = Math.min(leftCol, b.x);
 
     // 体
-    ctx.drawImage(this.glCanvas, 0, 0, cells, cells, 0, bodyOff * s, cells * s, cells * s);
+    target.drawImage(this.glCanvas, 0, 0, cells, cells, 0, bodyOff * s, cells * s, cells * s);
     if (turned) for (const b of bolts) put(b.x, b.y, boltW, boltH, this.colors.dark);
 
     // アンテナ: 体のてっぺんから棒と光を立てる
@@ -494,7 +598,7 @@ export class RobotRenderer {
     );
 
     // 顔の画面の中身
-    if (face === 'eyes') {
+    if (shown === 'eyes' || shown === 'sleep') {
       const blink = !reduced && !sleeping && t % BLINK_PERIOD_S < BLINK_S;
       const w = this.dots(0.12);
       const h = sleeping || blink ? 1 : Math.max(2, this.dots(0.18));
@@ -504,21 +608,80 @@ export class RobotRenderer {
         const q = this.toCell(ex + offset.x, EYE_Y + dy, FACE_Z);
         put(Math.round(q.x - w / 2), Math.round(q.y - h / 2), w, h, this.colors.glow);
       }
-      return;
+    } else {
+      const bitmap =
+        shown === 'loading'
+          ? loadingBitmap(reduced ? 'all' : ((Math.floor(now / LOADING_STEP_MS) % 3) as 0 | 1 | 2))
+          : FACE_BITMAPS[shown];
+      const center = this.toCell(0, SCREEN_Y, FACE_Z);
+      const x0 = Math.round(center.x - bitmap[0].length / 2);
+      const y0 = Math.round(center.y - bitmap.length / 2);
+      bitmap.forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) {
+          const c = row[x];
+          if (c === '#') put(x0 + x, y0 + y, 1, 1, this.colors.glow);
+          else if (c === 'o') put(x0 + x, y0 + y, 1, 1, this.colors.dim);
+        }
+      });
     }
-    const bitmap =
-      face === 'loading'
-        ? loadingBitmap(reduced ? 'all' : ((Math.floor(now / LOADING_STEP_MS) % 3) as 0 | 1 | 2))
-        : FACE_BITMAPS[face];
-    const center = this.toCell(0, SCREEN_Y, FACE_Z);
-    const x0 = Math.round(center.x - bitmap[0].length / 2);
-    const y0 = Math.round(center.y - bitmap.length / 2);
-    bitmap.forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        const c = row[x];
-        if (c === '#') put(x0 + x, y0 + y, 1, 1, this.colors.glow);
-        else if (c === 'o') put(x0 + x, y0 + y, 1, 1, this.colors.dim);
+
+    if (lying) {
+      // 中心で −90 度回して写す（頭が左）。バッファの列 c は表示の行 cells − 1 − c、行 r は列 r になる。
+      // 回した絵の下端（立ち姿の左端の列）が、立ち姿の足の下端の行にそろうよう shift ドット下げる。
+      // 行列の成分を整数にして、1 ドット = 整数デバイスピクセルのまま写す
+      const shift = footBottom + 1 + leftCol - cells;
+      ctx.setTransform(0, -1, 1, 0, 0, (cells + shift) * s);
+      ctx.drawImage(this.lieCanvas, 0, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.drawZzz(t);
+    } else if (pose.mark) {
+      this.drawMark(pose.mark, t, bodyOff);
+    }
+  }
+
+  /** 記号のビットマップを 1 マス MARK_SCALE ドットで、表示用キャンバスの (x, y) ドットから描く */
+  private putMark(bitmap: readonly string[], x: number, y: number, color: string): void {
+    const { ctx, pxPerDot: s } = this;
+    const k = MARK_SCALE * s;
+    ctx.fillStyle = color;
+    bitmap.forEach((row, r) => {
+      for (let q = 0; q < row.length; q++) {
+        if (row[q] === '#') ctx.fillRect(x * s + q * k, y * s + r * k, k, k);
       }
     });
+  }
+
+  /** 頭の右上（キャンバスの右上）の記号の位置（ドット） */
+  private markOrigin(bitmap: readonly string[]): { x: number; y: number } {
+    return {
+      x: this.cells - bitmap[0].length * MARK_SCALE - 2,
+      y: Math.max(1, Math.round(this.cells * 0.08)),
+    };
+  }
+
+  /** 記号を頭の右上に描く。体と一緒に屈伸・歩きで上下し、音符はときどき出て、出ているあいだ上がる */
+  private drawMark(name: MarkName, t: number, bodyOff: number): void {
+    let rise = 0;
+    if (name === 'note' && !this.reducedMotion) {
+      const phase = t % NOTE_PERIOD_S;
+      if (phase > NOTE_SHOW_S) return;
+      rise = Math.round((phase / NOTE_SHOW_S) * NOTE_RISE);
+    }
+    const bitmap = MARK_BITMAPS[name];
+    const origin = this.markOrigin(bitmap);
+    const color = name === 'sweat' ? SWEAT_COLOR : this.colors.glow;
+    this.putMark(bitmap, origin.x, origin.y + bodyOff - rise, color);
+  }
+
+  /** 寝転んで眠っているあいだ、Z を右上へ浮かべて消す（見本の zzz と同じ動き） */
+  private drawZzz(t: number): void {
+    const phase = (t % ZZZ_PERIOD_S) / ZZZ_PERIOD_S;
+    if (phase > ZZZ_HIDE_PHASE) return;
+    const bitmap = MARK_BITMAPS.z;
+    const origin = this.markOrigin(bitmap);
+    // 右へ動く分だけ左から始め、キャンバスの右端からはみ出さないようにする
+    const x = origin.x - ZZZ_DRIFT_X + Math.round(phase * ZZZ_DRIFT_X);
+    const y = origin.y - Math.round(phase * ZZZ_RISE);
+    this.putMark(bitmap, x, y, this.colors.glow);
   }
 }
