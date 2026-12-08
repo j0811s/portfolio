@@ -8,6 +8,8 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useRef } from 'react';
 
 const NAV_MARKER = 'WTERM_NAV:';
+/** スクリプトが `echo WTERM_NAV:back` を出すと、ブラウザの「戻る」と同じにする */
+const NAV_BACK = 'back';
 
 /*
  * wterm の CSS（@wterm/react/css）はレイヤーの外にあり、どのレイヤーの指定より強いため、上書きはインラインで行う。
@@ -41,7 +43,7 @@ export default function TerminalShell({
   ...shellOptions
 }: TerminalShellProps) {
   const { ref, write } = useTerminal();
-  const { push } = useRouter();
+  const { push, back } = useRouter();
   const shellRef = useRef<BashShell | null>(null);
   const shellOptionsRef = useRef(shellOptions);
 
@@ -53,12 +55,24 @@ export default function TerminalShell({
         if (visible) {
           write(visible);
         }
-        setTimeout(() => push(match[1]), 1000);
+        const target = match[1].trim();
+        setTimeout(() => {
+          if (target === NAV_BACK) {
+            // 戻る先が無い（このタブで最初に開いたページ）ときはトップページへ
+            if (window.history.length > 1) back();
+            else push('/');
+            return;
+          }
+          // 検索語の空白や日本語を URL に使える形にする（同じサイトの中のパスだけに移動する）
+          const url = new URL(target, window.location.origin);
+          if (url.origin !== window.location.origin) return;
+          push(`${url.pathname}${url.search}${url.hash}`);
+        }, 1000);
         return;
       }
       write(data);
     },
-    [write, push]
+    [write, push, back]
   );
 
   const handleReady = useCallback(() => {

@@ -142,7 +142,7 @@ test('ls でファイル一覧が表示される', async ({ page }) => {
   await waitForNextPrompt(terminal);
 
   // README.md はグリーティング（Try: ls, cat README.md）にも含まれるため、ls でしか出ないファイル名で判定する
-  for (const file of ['top.sh', 'blog.sh', 'contact.sh']) {
+  for (const file of ['top.sh', 'blog.sh', 'search.sh', 'resume.sh', 'contact.sh', 'back.sh']) {
     await expect(terminal).toContainText(file);
   }
 });
@@ -167,4 +167,44 @@ test('bash blog.sh で「/blog/」に遷移する', async ({ page }) => {
   await expect(terminal).not.toContainText('WTERM_NAV:');
   await page.waitForURL('/blog/');
   await expect(page.getByRole('heading', { name: '投稿' })).toBeVisible();
+});
+
+test('bash search.sh <word> でブログの検索結果（/blog/?q=）に遷移する', async ({ page }) => {
+  const { terminal, input } = await openTerminal(page);
+
+  await runCommand(input, 'bash search.sh next js');
+
+  await expect(terminal).toContainText('[OK] Searching Blog For: next js');
+  await page.waitForURL(
+    (url) => url.pathname === '/blog/' && url.searchParams.get('q') === 'next js'
+  );
+});
+
+test('bash search.sh を語なしで実行すると使い方を出し、遷移しない', async ({ page }) => {
+  const { terminal, input } = await openTerminal(page);
+
+  await runCommand(input, 'bash search.sh');
+
+  await expect(terminal).toContainText('usage: bash search.sh <word>');
+  await waitForNextPrompt(terminal);
+  expect(new URL(page.url()).pathname).toBe(NOT_FOUND_PATH);
+});
+
+test('bash resume.sh で「/resume/」に遷移する', async ({ page }) => {
+  const { terminal, input } = await openTerminal(page);
+
+  await runCommand(input, 'bash resume.sh');
+
+  await expect(terminal).toContainText('[OK] Redirecting To /resume/');
+  await page.waitForURL('/resume/');
+});
+
+test('bash back.sh で前のページに戻る', async ({ page }) => {
+  await page.goto('/');
+  const { terminal, input } = await openTerminal(page);
+
+  await runCommand(input, 'bash back.sh');
+
+  await expect(terminal).toContainText('[OK] Going Back');
+  await page.waitForURL('/');
 });
