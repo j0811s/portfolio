@@ -91,9 +91,11 @@ const NOTE_RISE = 2;
 /** Z が浮かんで消える周期と、消え始める位置（周期に対する割合） */
 const ZZZ_PERIOD_S = 2.4;
 const ZZZ_HIDE_PHASE = 0.85;
-/** Z が 1 周期で右・上へ動くドット数（見本の値） */
+/** Z が 1 周期で右・上へ動くドット数（見本の値）。上へは、寝転んだ体の上の空いている行の中だけ動く */
 const ZZZ_DRIFT_X = 3;
 const ZZZ_RISE = 6;
+/** 寝転んだときの Z の左端（キャンバスの幅に対する割合。見本の値） */
+const ZZZ_X_RATE = 0.66;
 
 let warned = false;
 function warnOnce(message: string): void {
@@ -149,6 +151,11 @@ export class RobotRenderer {
    * 毎フレーム測らないよう、大きさとウィンドウが変わったときに測り直す
    */
   private center = { cx: 0, cy: 0 };
+  /**
+   * position: fixed の入れ物が置かれる幅（CSS px）。:root の scrollbar-gutter: stable でスクロールバーの溝があると、
+   * innerWidth や html の clientWidth は溝を含むが、fixed の要素（入れ物・PageTop）は溝を除いた幅に置かれるため、html の offsetWidth を使う
+   */
+  private viewportW = 0;
   /** 直近の描画で onTrip に渡した姿の、家からのずれ（CSS px、右・上が正） */
   private tripOffset = { x: 0, y: 0 };
   /** ジャンプでキャンバス要素を上へ動かしている量（CSS px） */
@@ -340,6 +347,7 @@ export class RobotRenderer {
   private measureCenter(): void {
     // getBoundingClientRect は transform を含むので、ジャンプ中に測ってもジャンプしていない位置にする。
     // 入れ物は onTrip で受け取った姿の分だけ動かされている（Mascot が translate を書く）ので、その分も引いて家の位置にする
+    this.viewportW = document.documentElement.offsetWidth;
     const rect = this.canvas.getBoundingClientRect();
     this.center = {
       cx: rect.left + rect.width / 2 - this.tripOffset.x,
@@ -476,7 +484,7 @@ export class RobotRenderer {
     const t = now / 1000;
 
     const pose = this.trip.update(now, {
-      viewportW: window.innerWidth,
+      viewportW: this.viewportW,
       size: this.size,
       reduced,
     });
@@ -535,9 +543,10 @@ export class RobotRenderer {
     // 足（体の後ろ）: 体の下端のすぐ下から。屈伸では沈んだ体に隠れる
     const footW = Math.max(2, this.dots(0.3));
     const footH = Math.max(2, this.dots(0.16));
-    /** 立ち姿の足の下端の行と、絵の左端の列（寝転ぶときに地面へそろえるため） */
+    /** 立ち姿の足の下端の行と、絵の左端・右端（含まない）の列（寝転ぶときに地面へそろえ、Z の置き場所を決めるため） */
     let footBottom = 0;
     let leftCol = cells;
+    let rightCol = 0;
     FOOT_XS.forEach((fx, i) => {
       const p = this.toCell(fx, -0.62, 0.05);
       const mid = Math.floor(p.x);
@@ -547,6 +556,7 @@ export class RobotRenderer {
       put(x, bottom + 1, footW, footH, this.colors.dark, feetOff[i]);
       footBottom = Math.max(footBottom, bottom + footH);
       leftCol = Math.min(leftCol, x);
+      rightCol = Math.max(rightCol, x + footW);
     });
 
     // 耳のボルト: 正面は体の端の外側（体の後ろ）、横向きは見えている側面の中央（体の上）
@@ -573,7 +583,10 @@ export class RobotRenderer {
       });
     }
     if (!turned) for (const b of bolts) put(b.x, b.y, boltW, boltH, this.colors.dark);
-    for (const b of bolts) leftCol = Math.min(leftCol, b.x);
+    for (const b of bolts) {
+      leftCol = Math.min(leftCol, b.x);
+      rightCol = Math.max(rightCol, b.x + boltW);
+    }
 
     // 体
     target.drawImage(this.glCanvas, 0, 0, cells, cells, 0, bodyOff * s, cells * s, cells * s);
@@ -596,6 +609,7 @@ export class RobotRenderer {
       lamp,
       `#${this.antennaColor.getHexString()}`
     );
+    rightCol = Math.max(rightCol, col - (lamp - 1) / 2 + lamp);
 
     // 顔の画面の中身
     if (shown === 'eyes' || shown === 'sleep') {
@@ -634,20 +648,34 @@ export class RobotRenderer {
       ctx.drawImage(this.lieCanvas, 0, 0);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       // 寝転んでいても、ほかの表情（テーマ切替のびっくりなど）を見せているあいだは Z を出さない
-      if (sleeping) this.drawZzz(t);
+      if (sleeping) {
+        // 立ち姿の右端の列が、回した絵の一番上の行になる
+        for (let y = 0; y < cells; y++) {
+          const rowSpan = silhouette.rowSpan(y);
+          if (rowSpan) rightCol = Math.max(rightCol, rowSpan.max + 1);
+        }
+        this.drawZzz(t, cells + shift - rightCol);
+      }
     } else if (pose.mark) {
-      this.drawMark(pose.mark, t, bodyOff);
+      // 記号は向いている側の上に出す（右の端から内側を向いて覗くとき、右上だと画面の外になるため）
+      this.drawMark(pose.mark, t, bodyOff, step < 0);
     }
   }
 
   /**
-   * 記号のビットマップを 1 マス MARK_SCALE ドットで、表示用キャンバスの (x, y) ドットから描く。
+   * 記号のビットマップを 1 マス scale ドットで、表示用キャンバスの (x, y) ドットから描く。
    * 上へ動いてもキャンバスの上端で切れないよう、y は 0 より上へ出さない
    */
-  private putMark(bitmap: readonly string[], x: number, y: number, color: string): void {
+  private putMark(
+    bitmap: readonly string[],
+    x: number,
+    y: number,
+    color: string,
+    scale = MARK_SCALE
+  ): void {
     const { ctx, pxPerDot: s } = this;
     const top = Math.max(0, y);
-    const k = MARK_SCALE * s;
+    const k = scale * s;
     ctx.fillStyle = color;
     bitmap.forEach((row, r) => {
       for (let q = 0; q < row.length; q++) {
@@ -656,16 +684,19 @@ export class RobotRenderer {
     });
   }
 
-  /** 頭の右上（キャンバスの右上）の記号の位置（ドット） */
-  private markOrigin(bitmap: readonly string[]): { x: number; y: number } {
+  /** 記号の位置（ドット）。頭の右上（キャンバスの右上）、left なら左上 */
+  private markOrigin(bitmap: readonly string[], left: boolean): { x: number; y: number } {
     return {
-      x: this.cells - bitmap[0].length * MARK_SCALE - 2,
+      x: left ? 2 : this.cells - bitmap[0].length * MARK_SCALE - 2,
       y: Math.max(1, Math.round(this.cells * 0.08)),
     };
   }
 
-  /** 記号を頭の右上に描く。体と一緒に屈伸・歩きで上下し、音符はときどき出て、出ているあいだ上がる */
-  private drawMark(name: MarkName, t: number, bodyOff: number): void {
+  /**
+   * 記号を頭の右上（left なら左上）に描く。
+   * 体と一緒に屈伸・歩きで上下し、音符はときどき出て、出ているあいだ上がる
+   */
+  private drawMark(name: MarkName, t: number, bodyOff: number, left: boolean): void {
     let rise = 0;
     if (name === 'note' && !this.reducedMotion) {
       const phase = t % NOTE_PERIOD_S;
@@ -673,20 +704,28 @@ export class RobotRenderer {
       rise = Math.round((phase / NOTE_SHOW_S) * NOTE_RISE);
     }
     const bitmap = MARK_BITMAPS[name];
-    const origin = this.markOrigin(bitmap);
+    const origin = this.markOrigin(bitmap, left);
     const color = name === 'sweat' ? SWEAT_COLOR : this.colors.glow;
     this.putMark(bitmap, origin.x, origin.y + bodyOff - rise, color);
   }
 
-  /** 寝転んで眠っているあいだ、Z を右上へ浮かべて消す（見本の zzz と同じ動き） */
-  private drawZzz(t: number): void {
+  /**
+   * 寝転んで眠っているあいだ、Z を右上へ浮かべて消す（見本の zzz と同じ動き）。
+   * 寝転んだ体の上の空いている行（0〜bodyTop − 1）は 30 ドットで 5 行ほどしか無く、2 倍の Z（10 行）は体に重なるため、
+   * 見本と同じく 1 マス = 1 ドットで描き、体に重ならず上端で切れない範囲でだけ上へ動かす
+   *
+   * @param bodyTop 寝転んだ絵の一番上の行（ドット）
+   */
+  private drawZzz(t: number, bodyTop: number): void {
     const phase = (t % ZZZ_PERIOD_S) / ZZZ_PERIOD_S;
     if (phase > ZZZ_HIDE_PHASE) return;
     const bitmap = MARK_BITMAPS.z;
-    const origin = this.markOrigin(bitmap);
-    // 右へ動く分だけ左から始め、キャンバスの右端からはみ出さないようにする
-    const x = origin.x - ZZZ_DRIFT_X + Math.round(phase * ZZZ_DRIFT_X);
-    const y = origin.y - Math.round(phase * ZZZ_RISE);
-    this.putMark(bitmap, x, y, this.colors.glow);
+    const start = Math.max(0, bodyTop - bitmap.length);
+    const rise = Math.min(ZZZ_RISE, start);
+    const x = Math.min(
+      Math.round(this.cells * ZZZ_X_RATE) + Math.round(phase * ZZZ_DRIFT_X),
+      this.cells - bitmap[0].length
+    );
+    this.putMark(bitmap, x, start - Math.round(phase * rise), this.colors.glow, 1);
   }
 }

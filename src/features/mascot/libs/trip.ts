@@ -14,6 +14,12 @@ const SPEED = 60;
 const CAUGHT_SPEED_RATE = 3;
 /** 覗く高さ（家から上へのずれ。CSS px） */
 const PEEK_Y = 80;
+/**
+ * 覗くとき、キャンバスの幅のうち画面の内側に出す割合（1 ドットに丸める。80px なら 50px、60px なら 38px）。
+ * 内側を向いたときのびっくり・ウインクの絵の右端は、ブラウザでの実測でキャンバスの左から 80px で 40px、60px で 32px。
+ * 半分（60px で 30px）ではその絵が切れるため、両目と絵がすべて見える量にしている
+ */
+const PEEK_REVEAL_RATE = 5 / 8;
 /** 画面の端とキャンバスのあいだの余白（家の left / bottom と同じ） */
 const EDGE = 20;
 /** 休憩の場所で、キャンバスの右端が画面の右から離れる距離（20 + PageTop 48 + 24） */
@@ -196,7 +202,8 @@ export class TripController {
 
   private advance(now: number, dt: number, env: TripEnv): void {
     const out = this.outsideX();
-    const peekX = Math.max(env.viewportW - env.size / 2 - EDGE, 0);
+    const reveal = Math.round((env.size * PEEK_REVEAL_RATE) / DOT_CSS_PX) * DOT_CSS_PX;
+    const peekX = Math.max(env.viewportW - reveal - EDGE, 0);
     const restX = Math.max(env.viewportW - REST_GAP - env.size - EDGE, 0);
     const step = SPEED * dt;
     const elapsed = now - this.enteredAt;
@@ -223,6 +230,8 @@ export class TripController {
       case 'peekIn':
         this.x -= step;
         if (this.x <= peekX) {
+          // 行き過ぎた分を戻し、最初の peeking のフレームから覗く位置ちょうどにする
+          this.x = peekX;
           this.enter('peeking', now);
         }
         break;
