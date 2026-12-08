@@ -23,31 +23,13 @@ export default function NotFound() {
               curl -I $REQUEST_URL
             </p>
             <p className={styles.result}>HTTP/2 404 Not Found</p>
-            <p className={styles.line}>
-              <span className={styles.prompt} aria-hidden="true">
-                ${' '}
-              </span>
-              mascot say
+            <h1 className={styles.heading}>
+              <span className={styles.code}>404</span>{' '}
+              <span className={styles.message}>ページが見つかりませんでした</span>
+            </h1>
+            <p className={styles.result}>
+              お探しのページは移動・削除されたか、URL が間違っている可能性があります。
             </p>
-            {/* アスキーアートのマスコット（左下のロボットと同じ形）が、吹き出しで見出しを話す */}
-            <div className={styles.say}>
-              <pre className={styles.robot} aria-hidden="true">
-                {'      '}
-                <span className={styles.antenna}>●</span>
-                {'\n ╭────┴────╮\n▐│ ┌─────┐ │▌\n▐│ │ '}
-                <span className={styles.eyes}>● ●</span>
-                {' │ │▌\n │ └─────┘ │\n ╰─┬─────┬─╯'}
-              </pre>
-              <div className={styles.bubble}>
-                <h1 className={styles.heading}>
-                  <span className={styles.code}>404</span>{' '}
-                  <span className={styles.message}>ページが見つかりませんでした</span>
-                </h1>
-                <p className={styles.description}>
-                  お探しのページは移動・削除されたか、URL が間違っている可能性があります。
-                </p>
-              </div>
-            </div>
             <p className={styles.line}>
               <span className={styles.prompt} aria-hidden="true">
                 ${' '}

@@ -52,59 +52,12 @@
     border-radius: 4px;
   }
 
-  /* マスコットと吹き出し。狭い画面では縦に並べる */
-  .say {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1.25rem;
-    margin: 0.5rem 0;
-  }
-
-  .robot {
-    margin: 0;
-    font-family: var(--font-mono);
-    font-size: var(--font-size-s);
-    /* 罫線の文字が上下でつながるよう行の高さを詰める */
-    line-height: 1.15;
-    color: var(--terminal-fg);
-    white-space: pre;
-  }
-
-  .antenna,
-  .eyes {
-    color: var(--theme-primary);
-  }
-
-  /* 吹き出し。左側の三角はマスコットへ向ける（枠と同じ色の線で描く） */
-  .bubble {
-    position: relative;
-    flex: 1 1 18rem;
-    max-width: 40rem;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--terminal-muted);
-    border-radius: 6px;
-  }
-
-  .bubble::before {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: -7px;
-    width: 12px;
-    height: 12px;
-    background: var(--terminal-bg);
-    border-bottom: 1px solid var(--terminal-muted);
-    border-left: 1px solid var(--terminal-muted);
-    transform: translateY(-50%) rotate(45deg);
-  }
-
   .heading {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.25em 0.75em;
-    margin: 0;
+    margin: 0.25rem 0;
     font-family: var(--font-mono);
     font-weight: 500;
     line-height: 1.2;
@@ -124,11 +77,6 @@
 
   .message {
     font-size: var(--font-size-l);
-  }
-
-  .description {
-    margin-top: 0.5rem;
-    color: var(--terminal-muted);
   }
 
   .link {
