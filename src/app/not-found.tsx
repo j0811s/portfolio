@@ -9,7 +9,6 @@ export default function NotFound() {
   return (
     <>
       <GlobalHeader />
-      {/* main 全体を 1 枚のターミナルにする */}
       <main className={styles.main}>
         <TerminalFrame title="bash — 404" className={styles.terminal}>
           {/*
