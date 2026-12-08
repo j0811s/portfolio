@@ -129,26 +129,12 @@
   /*
    * wterm をブラウザで読み込む場所。サーバー描画の時点で高さを確保し、読み込み後にレイアウトが動かないようにする。
    * 端末は親いっぱいに絶対配置されるため（TerminalShell）、ここで大きさを決める。
-   * min-height は autoResize が 0 行にならないための下限（おおよそ 12 行分）
+   * min-height は autoResize が 0 行にならないための下限（おおよそ 12 行分）。
+   * 端末のまわりにフォーカスリングは出さない。wterm はフォーカス中だけカーソルを塗りつぶして点滅させ、それがフォーカスの目印になる
    */
   .shell {
     position: relative;
     flex: 1 1 auto;
     min-height: 15rem;
-  }
-
-  /*
-   * wterm は入力中の枠線を消しているため、端末に入ったことが分かるよう代わりのリングを出す。
-   * .shell 自身の outline は絶対配置の端末の下に隠れるため、端末より後ろに重なる疑似要素で描く。
-   * wterm は読み込み時に自動で入力欄へフォーカスし、リングが出たままになることが多いため、
-   * 目立ちすぎないよう控えめな色にする（--terminal-muted も背景に対して 6.1:1 で 3:1 を満たす）
-   */
-  .shell:has(:focus-visible)::after {
-    content: "";
-    position: absolute;
-    inset: 4px;
-    border: 2px solid var(--terminal-muted);
-    border-radius: 4px;
-    pointer-events: none;
   }
 }
