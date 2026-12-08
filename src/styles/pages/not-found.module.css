@@ -65,7 +65,8 @@
     margin: 0;
     font-family: var(--font-mono);
     font-size: var(--font-size-s);
-    line-height: 1.25;
+    /* 罫線の文字が上下でつながるよう行の高さを詰める */
+    line-height: 1.15;
     color: var(--terminal-fg);
     white-space: pre;
   }

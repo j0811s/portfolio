@@ -32,10 +32,11 @@ export default function NotFound() {
             {/* アスキーアートのマスコット（左下のロボットと同じ形）が、吹き出しで見出しを話す */}
             <div className={styles.say}>
               <pre className={styles.robot} aria-hidden="true">
-                <span className={styles.antenna}>{'      ●'}</span>
-                {'\n      |\n  .-------.\n [|'}
-                <span className={styles.eyes}>{' o   o '}</span>
-                {"|]\n  |       |\n  '-------'\n    ▀   ▀"}
+                {'      '}
+                <span className={styles.antenna}>●</span>
+                {'\n ╭────┴────╮\n▐│ ┌─────┐ │▌\n▐│ │ '}
+                <span className={styles.eyes}>● ●</span>
+                {' │ │▌\n │ └─────┘ │\n ╰─┬─────┬─╯'}
               </pre>
               <div className={styles.bubble}>
                 <h1 className={styles.heading}>
