@@ -210,6 +210,10 @@ export function Mascot() {
       if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
       renderer.dispose();
       rendererRef.current = null;
+      // 再マウント（StrictMode・Fast Refresh）で新しいレンダラーが、ずれたままの位置を測らないように戻す
+      wrapper.style.transform = '';
+      delete wrapper.dataset.trip;
+      delete wrapper.dataset.pose;
     };
   }, [faces, trip]);
 

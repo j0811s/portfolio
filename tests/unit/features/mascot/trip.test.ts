@@ -106,6 +106,32 @@ describe('TripController', () => {
     });
   });
 
+  it('長く歩いて帰っても、着いた瞬間には寝転ばず、着いてから OUT_MS 後に起きたまま出かける', () => {
+    const wide = { ...env, viewportW: 1920 };
+    const c = new TripController(t0);
+    const restAt = t0 + 120_000;
+    expect(run(c, t0, restAt, wide)).toMatchObject({ state: 'rest', asleep: true });
+    // 寝ているところへ操作（寝ぼけてから家へ歩いて帰る。歩きは 25 秒を超える）
+    c.activity(restAt, null);
+    let now = restAt;
+    let pose = c.update(now, wide);
+    let wasLying = false;
+    while (pose.state !== 'home') {
+      now += FRAME;
+      pose = c.update(now, wide);
+      wasLying ||= pose.lying;
+    }
+    expect(now - restAt).toBeGreaterThan(SLEEP_MS);
+    expect(wasLying).toBe(false);
+    const arrived = now;
+    expect(pose).toMatchObject({ asleep: false, lying: false });
+    // 着いてから OUT_MS までは家で起きている
+    run(c, arrived, arrived + OUT_MS - 1, wide, (p) => {
+      expect(p).toMatchObject({ state: 'home', asleep: false, lying: false });
+    });
+    expect(run(c, arrived + OUT_MS - 1, arrived + OUT_MS + FRAME, wide).state).toBe('walkOut');
+  });
+
   it('覗いているときにポインターが 180px 未満なら、びっくりして引っ込み、照れて帰る', () => {
     const { c, now } = peekingAt();
     c.activity(now, 179);

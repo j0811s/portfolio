@@ -197,7 +197,10 @@ export class TripController {
   }
 
   private isAsleep(now: number): boolean {
-    return (this.state === 'home' || this.state === 'rest') && now - this.lastActive >= SLEEP_MS;
+    if (this.state === 'rest') return now - this.lastActive >= SLEEP_MS;
+    // 家では、歩いて帰ってきたなら着いた時刻から数える（着いた瞬間に寝転ばない）
+    if (this.state === 'home') return now - Math.max(this.lastActive, this.enteredAt) >= SLEEP_MS;
+    return false;
   }
 
   private advance(now: number, dt: number, env: TripEnv): void {
@@ -213,7 +216,11 @@ export class TripController {
         this.x = 0;
         this.y = 0;
         // 歩いて帰ってきたときは、最後の操作が何十秒も前でも、着いてから OUT_MS は出かけない（enteredAt が着いた時刻）
-        if (!env.reduced && now - Math.max(this.lastActive, this.enteredAt) >= OUT_MS) {
+        if (
+          !env.reduced &&
+          !this.isAsleep(now) &&
+          now - Math.max(this.lastActive, this.enteredAt) >= OUT_MS
+        ) {
           this.enter('walkOut', now);
         }
         break;

@@ -427,4 +427,18 @@ describe('Mascot', () => {
     unmount();
     expect(renderer.dispose).toHaveBeenCalled();
   });
+
+  it('外れるときに、出かけている分のずれと data-trip・data-pose を消す', () => {
+    const { container, unmount } = renderMascot();
+    const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
+    wrapper.style.transform = 'translate(100px, -20px)';
+    wrapper.dataset.trip = 'walkOut';
+    wrapper.dataset.pose = 'walk';
+
+    unmount();
+
+    expect(wrapper.style.transform).toBe('');
+    expect(wrapper.dataset.trip).toBeUndefined();
+    expect(wrapper.dataset.pose).toBeUndefined();
+  });
 });
