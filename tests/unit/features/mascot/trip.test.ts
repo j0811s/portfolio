@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LOST_MS,
   OUT_MS,
   SLEEP_MS,
   TripController,
@@ -364,4 +365,51 @@ describe('TripController', () => {
       expect(c.update(now + FRAME, e)).toMatchObject({ state: 'caught', x: peekX });
     }
   );
+});
+
+describe('TripController（404 の迷子）', () => {
+  it('lost で始めると、家で ? を出してきょろきょろし、LOST_MS で家に戻る', () => {
+    const c = new TripController(t0, { lost: true });
+    expect(c.update(t0, env)).toMatchObject({
+      state: 'lost',
+      x: 0,
+      y: 0,
+      facing: null,
+      walking: false,
+      face: null,
+      mark: 'question',
+      lookAround: true,
+    });
+    expect(run(c, t0, t0 + LOST_MS - 1, env).state).toBe('lost');
+    expect(c.update(t0 + LOST_MS + FRAME, env)).toMatchObject({
+      state: 'home',
+      mark: null,
+      lookAround: false,
+    });
+  });
+
+  it('迷子のあいだに操作されても、見回し終わるまで続ける', () => {
+    const c = new TripController(t0, { lost: true });
+    c.update(t0, env);
+    c.activity(t0 + 1000, 50);
+    expect(c.update(t0 + 1000 + FRAME, env).state).toBe('lost');
+  });
+
+  it('家に戻ってから OUT_MS で出かける（迷子のあいだは数えない）', () => {
+    const c = new TripController(t0, { lost: true });
+    run(c, t0, t0 + LOST_MS + FRAME, env);
+    expect(run(c, t0 + LOST_MS + FRAME, t0 + LOST_MS + OUT_MS - FRAME, env).state).toBe('home');
+    expect(run(c, t0 + LOST_MS + OUT_MS - FRAME, t0 + LOST_MS + OUT_MS + 2 * FRAME, env).state).toBe(
+      'walkOut'
+    );
+  });
+
+  it('動きを減らす設定では、? は出すが見回さない', () => {
+    const c = new TripController(t0, { lost: true });
+    expect(c.update(t0, { ...env, reduced: true })).toMatchObject({
+      state: 'lost',
+      mark: 'question',
+      lookAround: false,
+    });
+  });
 });

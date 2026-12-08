@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { TerminalFrame } from '@/src/components';
 import { GlobalHeader } from '@/src/features/header';
 import { GlobalFooter } from '@/src/features/footer';
+import { MascotClient } from '@/src/features/mascot';
 import { NotFoundTerminal } from '@/src/features/not-found';
 
 export default function NotFound() {
@@ -60,6 +61,8 @@ export default function NotFound() {
         </TerminalFrame>
       </main>
       <GlobalFooter />
+      {/* 404 では迷子として、最初に ? を出してきょろきょろ見回す */}
+      <MascotClient lost />
     </>
   );
 }
