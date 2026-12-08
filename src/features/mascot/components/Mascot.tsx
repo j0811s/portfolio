@@ -5,9 +5,9 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { FaceController } from '@/src/features/mascot/libs/faceController';
 import { type MascotSize, sizeForViewport } from '@/src/features/mascot/libs/grid';
-import { IdleTracker } from '@/src/features/mascot/libs/idle';
 import { footerLift } from '@/src/features/mascot/libs/footerLift';
 import { isInternalNavigationClick, shouldShowHeart } from '@/src/features/mascot/libs/triggers';
+import { TripController, type TripPose } from '@/src/features/mascot/libs/trip';
 import { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
 import styles from '@/src/features/mascot/styles/Mascot.module.css';
 import { type Theme, themeAtom } from '@/src/features/theme';
@@ -19,9 +19,17 @@ const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const initialTheme = (): Theme =>
   document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 
+/** CSS px を整数のデバイスピクセルに丸める（ドットが画面のピクセルからずれてにじまないように） */
+const toDevicePx = (css: number, dpr: number): number => Math.round(css * dpr) / dpr;
+
+/** data-pose の値。CSS が寝転んだときの体の範囲（.hit）を切り替えるのに使う */
+const poseName = (pose: TripPose): 'lie' | 'walk' | 'stand' =>
+  pose.lying ? 'lie' : pose.walking ? 'walk' : 'stand';
+
 /**
  * 左下に出すドット絵のロボット。
- * ブラウザのイベントを RobotRenderer と FaceController に伝える。表情は data-face を直接書き換え、再レンダーしない。
+ * ブラウザのイベントを RobotRenderer・FaceController・TripController に伝える。
+ * 表情・出かける流れの状態・位置は data-* と transform を直接書き換え、再レンダーしない。
  */
 export function Mascot() {
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -33,7 +41,7 @@ export function Mascot() {
   const lastThemeRef = useRef<string | undefined>(undefined);
   const lastLocationRef = useRef<string | null>(null);
   const [faces] = useState(() => new FaceController());
-  const [idle] = useState(() => new IdleTracker(performance.now()));
+  const [trip] = useState(() => new TripController(performance.now()));
   const theme = useAtomValue(themeAtom);
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -49,14 +57,36 @@ export function Mascot() {
     const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
     let size: MascotSize = sizeForViewport(wide.matches);
 
+    // 入れ物の位置 = 出かけている分のずれ（onTrip）+ フッターの持ち上げ（updateLift）。1 つの translate にまとめて書く
+    let tripX = 0;
+    let tripY = 0;
+    let lift = 0;
+    const applyTransform = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const x = toDevicePx(tripX, dpr);
+      const y = toDevicePx(tripY + lift, dpr);
+      wrapper.style.transform = x === 0 && y === 0 ? '' : `translate(${x}px, ${-y}px)`;
+    };
+
     const renderer = RobotRenderer.create(canvas, {
       size,
       theme: initialTheme(),
       reducedMotion: reducedMotion.matches,
       faces,
-      idle,
+      trip,
       onFaceChange: (face) => {
         wrapper.dataset.face = face;
+      },
+      // RobotRenderer は次に位置を測るとき、入れ物がこの姿の分だけ動いている前提で差し引くため、同じ呼び出しの中で書く
+      onTrip: (pose) => {
+        if (pose.x !== tripX || pose.y !== tripY) {
+          tripX = pose.x;
+          tripY = pose.y;
+          applyTransform();
+        }
+        if (wrapper.dataset.trip !== pose.state) wrapper.dataset.trip = pose.state;
+        const name = poseName(pose);
+        if (wrapper.dataset.pose !== name) wrapper.dataset.pose = name;
       },
     });
     if (!renderer) {
@@ -81,14 +111,27 @@ export function Mascot() {
       dprQuery.addEventListener('change', handleDpr);
     };
 
-    const handlePointer = (event: PointerEvent) => {
-      renderer.setPointer(event.clientX, event.clientY);
-      idle.markActive(performance.now());
+    // 操作を伝える。距離は今のキャンバスの中心から最後のポインターまで（覗いているところを見つかったかの判定に使う）
+    let pointer: { x: number; y: number } | null = null;
+    const markActive = () => {
+      let distance: number | null = null;
+      if (pointer) {
+        const { cx, cy } = renderer.centerOnScreen();
+        distance = Math.hypot(pointer.x - cx, pointer.y - cy);
+      }
+      trip.activity(performance.now(), distance);
     };
-    const handleActive = () => idle.markActive(performance.now());
+    const handlePointer = (event: PointerEvent) => {
+      pointer = { x: event.clientX, y: event.clientY };
+      renderer.setPointer(event.clientX, event.clientY);
+      markActive();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') markActive();
+    };
 
-    // ページの一番下でフッターが見えたら、その高さだけ持ち上げてフッターのリンクに重ならないようにする
-    let lift = 0;
+    // ページの一番下でフッターが見えたら、その高さだけ持ち上げてフッターのリンクに重ならないようにする。
+    // 測り直すのは持ち上げが変わったときだけ（出かけている分のずれは RobotRenderer が差し引く）
     const updateLift = () => {
       const footer = document.querySelector('[data-global-footer]');
       const next = footerLift(
@@ -98,14 +141,14 @@ export function Mascot() {
       );
       if (next === lift) return;
       lift = next;
-      wrapper.style.transform = lift === 0 ? '' : `translateY(${-lift}px)`;
+      applyTransform();
       renderer.remeasure();
     };
     updateLift();
 
     let scrollRaf: number | null = null;
     const handleScroll = () => {
-      idle.markActive(performance.now());
+      markActive();
       // 持ち上げはスクロールと同じフレームで行う（次のフレームまで待つと、一瞬フッターに重なって見える）
       updateLift();
       if (scrollRaf !== null) return;
@@ -141,7 +184,8 @@ export function Mascot() {
     window.addEventListener('pointermove', handlePointer, { passive: true });
     window.addEventListener('pointerdown', handlePointer, { passive: true });
     window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('keydown', handleActive);
+    window.addEventListener('keydown', markActive);
+    document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('resize', updateLift);
     // ページの移動などで中身の高さが変わると、スクロールしなくてもフッターの位置が変わる
     const bodyObserver =
@@ -157,7 +201,8 @@ export function Mascot() {
       window.removeEventListener('pointermove', handlePointer);
       window.removeEventListener('pointerdown', handlePointer);
       window.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('keydown', handleActive);
+      window.removeEventListener('keydown', markActive);
+      document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('resize', updateLift);
       bodyObserver?.disconnect();
       hit.removeEventListener('pointerdown', handleHitPointerDown);
@@ -165,8 +210,12 @@ export function Mascot() {
       if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
       renderer.dispose();
       rendererRef.current = null;
+      // 再マウント（StrictMode・Fast Refresh）で新しいレンダラーが、ずれたままの位置を測らないように戻す
+      wrapper.style.transform = '';
+      delete wrapper.dataset.trip;
+      delete wrapper.dataset.pose;
     };
-  }, [faces, idle]);
+  }, [faces, trip]);
 
   // テーマ: 最初の同期（ThemeProvider が data-theme を atom に移す）ではびっくりしない。
   // 同期前の atom は古い値のことがあるため、data-theme と一致するまでは色も変えない

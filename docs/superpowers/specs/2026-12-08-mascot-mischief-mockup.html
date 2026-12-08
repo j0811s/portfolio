@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>マスコットの新しい動き（歩く・覗く・寝る）</title>
+<style>
+  :root{--bg:#e8eaf0;--bg2:#dfe1e9;--text:#3d3f47;--text2:#5f6169;--primary:#ff7e0f;}
+  [data-theme="dark"]{--bg:#1a1c1e;--bg2:#222527;--text:#e6e6e6;--text2:#a9a9aa;--primary:#3a7fa8;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;background:var(--bg);color:var(--text);transition:background .4s,color .4s}
+  main{max-width:1100px;margin:0 auto;padding:28px 24px 60px}
+  h1{font-size:1.45rem;margin:0 0 8px}
+  h2{font-size:1.1rem;margin:28px 0 10px}
+  .sub{color:var(--text2);margin:0 0 16px;line-height:1.7;font-size:.92rem}
+  .bar{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
+  .bar span{font-size:.85rem;color:var(--text2)}
+  button{font:inherit;cursor:pointer;border-radius:999px;border:2px solid var(--text);background:transparent;color:var(--text);padding:5px 13px;font-size:.85rem}
+  button.on{background:var(--primary);border-color:var(--primary);color:#1a1c1e}
+  [data-theme="dark"] button.on{color:#000}
+  .poses{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+  .card{background:var(--bg2);border-radius:18px;padding:12px;border:3px solid transparent}
+  .card.selected{border-color:var(--primary)}
+  .card h3{font-size:1rem;margin:10px 0 4px}
+  .card p{margin:0;color:var(--text2);line-height:1.6;font-size:.84rem}
+  .stage{position:relative;height:240px;background:var(--bg);border-radius:12px;overflow:hidden;transition:background .4s}
+  .stage canvas{position:absolute;display:block;image-rendering:pixelated}
+  .real{position:absolute;right:8px;bottom:8px;font-size:.66rem;color:var(--text2)}
+  .edge{position:absolute;top:0;bottom:0;right:0;width:3px;background:var(--text2);opacity:.35}
+  .screen{position:relative;height:380px;background:var(--bg);border-radius:14px;overflow:hidden;border:2px solid var(--bg2);transition:background .4s}
+  .lines{padding:22px 26px;display:grid;gap:12px}
+  .lines span{display:block;height:9px;border-radius:5px;background:var(--text2);opacity:.22}
+  .screen .pagetop{position:absolute;right:20px;bottom:20px;width:48px;height:48px;border-radius:50%;background:var(--bg2);box-shadow:0 2px 6px rgba(0,0,0,.15)}
+  .screen canvas{position:absolute;left:0;top:0;width:80px;height:80px;cursor:pointer}
+  .status{font-size:.85rem;color:var(--text2);margin:8px 0 0;min-height:1.4em}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<main>
+  <h1>新しい動き：歩く・覗く・寝る</h1>
+  <p class="sub">マージ済みのロボット（D1・80px）の描き方のまま、新しい姿と表情を作りました。上の 4 つは姿ごとの拡大（1 ドットを 6px で表示）、下は画面の中での一連の流れです。</p>
+  <div class="bar"><button id="themeBtn">テーマ切替（今: ライト）</button></div>
+
+  <h2>姿ごと（拡大）</h2>
+  <div class="poses">
+    <div class="card"><div class="stage"><canvas id="pWalk" style="width:240px;height:240px;left:calc(50% - 120px);top:0"></canvas></div>
+      <h3>歩く</h3><p>進む方を向き、足を 1 ドットずつ交互に上げる。足を上げるたびに体が 1 ドットはずむ。</p></div>
+    <div class="card"><div class="stage"><div class="edge"></div><canvas id="pPeek" style="width:240px;height:240px;top:0"></canvas></div>
+      <h3>覗く（右の端から）</h3><p>画面の右の端から、内側を向いて顔を半分だけ出す。きょろきょろしてまばたきし、引っ込む。縦線が画面の端。</p></div>
+    <div class="card" data-sleep="lie"><div class="stage"><canvas id="pLie" style="width:240px;height:240px;left:calc(50% - 120px);top:0"></canvas></div>
+      <h3>寝る A：横に寝転ぶ</h3><p>体ごと横に倒れて、目を閉じる。アンテナはゆっくり点滅し、頭の上に「Z」が浮かぶ。</p>
+      <div class="bar" style="margin:8px 0 0"><button data-pick="lie">この寝方にする</button></div></div>
+    <div class="card" data-sleep="sit"><div class="stage"><canvas id="pSit" style="width:240px;height:240px;left:calc(50% - 120px);top:0"></canvas></div>
+      <h3>寝る B：座り込んで眠る</h3><p>立ったまま体を 3 ドット沈めて座り込み（足が隠れる）、目を閉じてゆっくり上下する。「Z」も浮かぶ。</p>
+      <div class="bar" style="margin:8px 0 0"><button data-pick="sit">この寝方にする</button></div></div>
+  </div>
+
+  <h2>新しい表情（拡大）</h2>
+  <div class="bar"><span>記号（♪・!・?・汗）の出し方：</span><button id="ms0">前回（小さい）</button><button id="ms1" class="on">A. 2 倍にする</button><button id="ms2">B. 2 倍＋吹き出しに入れる</button></div>
+  <div class="poses" id="faces"></div>
+
+  <h2>画面の中での流れ（実寸 80px）</h2>
+  <p class="sub">枠を画面に見立てています。<b>操作（マウス・スクロール・キー）が 10 秒止まると</b>下の端を歩いて出かけ、右の端の外へ出て、右の端（PageTop より上）から覗きます。覗き終わると右下に戻って座り、<b>25 秒止まると</b>眠ります。操作するとその場で起きて、左下へ歩いて帰ります。<br>マウスを動かすとすぐ帰ってしまうので、見るときは「早送り」にしてマウスを止めてください（ボタンでも直接動かせます）。</p>
+  <div class="bar">
+    <span>時間：</span><button id="speedReal" class="on">本番（10 秒・25 秒）</button><button id="speedFast">早送り（2 秒・5 秒）</button>
+    <span style="margin-left:12px">すぐに：</span><button id="goOut">出かける</button><button id="goSleep">眠らせる</button><button id="goHome">帰らせる</button>
+  </div>
+  <div class="screen" id="screen">
+    <div class="lines"><span></span><span style="width:86%"></span><span></span><span style="width:64%"></span><span></span><span style="width:78%"></span><span></span><span style="width:52%"></span></div>
+    <div class="pagetop"></div>
+    <canvas id="walker"></canvas>
+  </div>
+  <p class="status" id="status"></p>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const PALETTE = {
+  light:{body:0xc9ccd3, accent:0x3d3f47, screen:0x23252b, glow:0xff8a1f},
+  dark: {body:0xb4b8c0, accent:0x5a5d66, screen:0x111214, glow:0x5fb8ec},
+};
+let theme = 'light';
+const pointer = {x:innerWidth/2, y:innerHeight/2};
+addEventListener('pointermove', e => { pointer.x = e.clientX; pointer.y = e.clientY; });
+const DPR = Math.min(devicePixelRatio, 2);
+// 顔の画面の表情（'#' が点く）。既存：smile・surprise。新規：wink・sleepy・shy と、画面の外に出す記号
+let FACE_SCALE = 1, MARK_STYLE = 'big';
+const FACES = {
+  smile:    ['.#.....#.', '#.#...#.#'],
+  surprise: ['###.###', '#.#.#.#', '###.###'],
+  wink:     ['##.......', '##...###.', '##.......'],
+  sleepy:   ['###...###', '.#.....#.'],
+  shy:      ['#.......#', '.#.....#.', '#.......#'],
+};
+// 画面の外（頭の右上）に出す記号
+const MARKS = {
+  bang:  ['#', '#', '#', '.', '#'],
+  note:  ['.##', '.#.', '.#.', '##.', '##.'],
+  sweat: ['.#.', '.#.', '###', '###', '.#.'],
+  z:     ['###', '..#', '.#.', '#..', '###'],
+  question: ['.##.', '#..#', '..#.', '.#..', '....', '.#..'],
+};
+const rbox = (w,h,d,r,mat) => new THREE.Mesh(new RoundedBoxGeometry(w,h,d,4,r), mat);
+function antenna(parent, mats, x, baseY, tilt){
+  const len = 0.26;
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,len), mats.accent);
+  stick.position.set(x - Math.sin(tilt)*len/2, baseY + Math.cos(tilt)*len/2, 0); stick.rotation.z = tilt; parent.add(stick);
+  const tip = new THREE.Vector3(x - Math.sin(tilt)*(len+0.1), baseY + Math.cos(tilt)*(len+0.1), 0);
+  const core = bulb(parent, tip); core.userData.stick = stick; return core;
+}
+function bulb(parent, pos, r=0.12){
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(r,24,16), new THREE.MeshStandardMaterial({color:0xffffff, transparent:true, opacity:0.18, roughness:0.08, depthWrite:false}));
+  glass.position.copy(pos); glass.renderOrder = 1; parent.add(glass);
+  const mat = new THREE.MeshBasicMaterial({color:0xffffff});
+  const core = new THREE.Mesh(new THREE.SphereGeometry(r*0.7,16,12), mat); core.position.copy(pos); core.userData.glass = glass; parent.add(core);
+  return core;
+}
+function face(parent, mat, x, y, z, w, h, kind, round){
+  const m = round ? new THREE.Mesh(new THREE.CircleGeometry(w/2, 24), mat) : rbox(w, h, 0.02, Math.min(w,h)*0.3, mat);
+  m.position.set(x,y,z); m.userData = {base:m.position.clone(), w, h, kind}; parent.add(m); return m;
+}
+function feetPair(g, mats, dx, y){ return [-dx,dx].map(x => { const f = rbox(0.3,0.16,0.4,0.07,mats.accent); f.position.set(x,y,0.05); g.add(f); return f; }); }
+
+
+function buildRobot(m){
+  const o = {ax:0.35, bolt:[0.08,0.2], footW:0.3, footH:0.16, fdx:0.28};
+  const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
+  b.add(rbox(1.2,1.05,1.0,0.14,m.body));
+  const s = rbox(0.96,0.74,0.04,0.03,m.screen); s.position.set(0,0.04,0.495); b.add(s);
+  const parts = [face(b,m.glow,-0.2,0.08,0.53,0.12,0.18,'eye'), face(b,m.glow,0.2,0.08,0.53,0.12,0.18,'eye')];
+  const bolts = [-0.64,0.64].map(x => { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,0.08,20), m.accent); k.rotation.z = Math.PI/2; k.position.set(x,0,0); b.add(k); return k; });
+  const led = antenna(b,m,o.ax,0.52,0);
+  return {g, b, parts, led, bolts, stick: led.userData.stick, feet: feetPair(g,m,o.fdx,-0.62), o};
+}
+
+const LR = new THREE.WebGLRenderer({antialias:false, alpha:true}); LR.setPixelRatio(1); LR.setSize(128,128,false); LR.setClearColor(0,0);
+const READ = document.createElement('canvas').getContext('2d', {willReadFrequently:true});
+const DIST = 3.2;
+
+// 1 体ぶんの描画。姿勢（pose）は外から決める
+class Robot {
+  constructor(canvas, dot){
+    this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.dot = dot;
+    this.buf = document.createElement('canvas'); this.bctx = this.buf.getContext('2d');
+    this.scene = new THREE.Scene();
+    this.scene.add(new THREE.HemisphereLight(0xffffff,0x888899,1.6));
+    const light = new THREE.DirectionalLight(0xffffff,1.4); light.position.set(0,0.6,4); this.scene.add(light);
+    this.cam = new THREE.OrthographicCamera(-1,1,1,-1,0.1,50); this.cam.position.set(0,0.05,10); this.cam.lookAt(0,0.05,0);
+    this.mats = {}; this.applyPalette();
+    this.c = buildRobot(this.mats); this.scene.add(this.c.g);
+    this.pose = {dir:0, walk:false, sleep:null, eyeX:0, eyeY:0, blinkOff:Math.random()*3, sink:0, jump:0, face:null, mark:null};
+    new ResizeObserver(() => this.resize()).observe(canvas); this.resize();
+  }
+  applyPalette(){ const p = PALETTE[theme]; for (const k in p) { if (!this.mats[k]) this.mats[k] = k === 'glow' ? new THREE.MeshBasicMaterial({color:p[k]}) : new THREE.MeshToonMaterial({color:p[k]}); else this.mats[k].color.setHex(p[k]); } }
+  resize(){ const r = this.canvas.getBoundingClientRect(); this.w = Math.round(r.width); this.h = Math.round(r.height); this.canvas.width = this.buf.width = Math.round(this.w*DPR); this.canvas.height = this.buf.height = Math.round(this.h*DPR); }
+  draw(t){
+    if (!this.w) return;
+    const P = this.pose, {g, b, parts, led, feet, bolts, stick, o} = this.c;
+    const sleeping = !!P.sleep;
+    g.rotation.y = P.dir * 0.17;
+    const blink = ((t + P.blinkOff) % 3.6) < 0.12;
+    parts.forEach(p => { const u = p.userData; p.position.x = u.base.x + P.eyeX*0.045; p.position.y = u.base.y - P.eyeY*0.035 - (sleeping ? 0.04 : 0); p.scale.y = sleeping || blink ? 0.15 : 1; });
+    const off = this.mats.screen.color.clone().lerp(this.mats.glow.color, 0.06);
+    const pulse = (Math.sin(t*(sleeping?1.0:2.2)) + 1)/2, on = THREE.MathUtils.smoothstep(pulse,0.4,0.6);
+    led.material.color.copy(off).lerp(this.mats.glow.color, sleeping ? on*0.6 : on);
+
+    const H = this.canvas.height, W = this.canvas.width;
+    const ch = Math.round(this.h / this.dot), s = Math.max(1, Math.floor(H/ch));
+    let cw = Math.floor(W/s); if (cw % 2) cw -= 1;
+    const ox = Math.floor((W - cw*s)/2), oy0 = Math.floor((H - ch*s)/2);
+    const unit = 2*DIST*Math.tan(THREE.MathUtils.degToRad(16))/ch;
+    const hh = ch*unit/2, hw = cw*unit/2; Object.assign(this.cam, {left:-hw, right:hw, top:hh, bottom:-hh}); this.cam.updateProjectionMatrix();
+
+    // 動き：止まっているときは屈伸、歩くときは足を交互に上げて 1 ドットはずむ、座り込むときは 3 ドット沈む
+    const step = Math.floor(t / 0.2) % 2;
+    let crouch = 0, footLift = [0,0], offCells = -Math.round(P.jump);
+    if (P.walk) { footLift = step ? [1,0] : [0,1]; offCells -= 1; }
+    else if (P.sleep === 'sit') crouch = 3 + (Math.sin(t*1.2) > 0 ? 1 : 0);
+    else if (!P.jump) crouch = Math.sin(t*(sleeping?1.2:2.4)) > 0 ? 1 : 0;
+
+    const lie = P.sleep === 'lie';
+    const ctx = lie ? this.bctx : this.ctx;
+    ctx.clearRect(0,0,W,H); this.ctx.clearRect(0,0,W,H);
+    this.blocks(ctx, cw, ch, s, ox, oy0, unit, offCells, crouch, footLift, sleeping, P.face);
+    if (lie) {
+      // 横に寝転ぶ：描いた絵をそのまま 90 度倒す（ドットのまま回る）。地面に着くよう下へずらす
+      const c = this.ctx; c.save(); c.imageSmoothingEnabled = false;
+      c.translate(W/2, H/2 + 8*s); c.rotate(-Math.PI/2); c.drawImage(this.buf, -W/2, -H/2); c.restore();
+    }
+    if (sleeping) this.zzz(t, s, ox, oy0, cw, ch, lie);
+    else if (P.mark) this.mark(P.mark, t, s, ox, oy0, cw, ch, offCells);
+  }
+  mark(name, t, s, ox, oy0, cw, ch, offCells){
+    const rows = MARKS[name], c = this.ctx;
+    if (name === 'note' && (t % 1.4) > 0.9) return; // 音符はときどき出る
+    const glow = name === 'sweat' ? '#7cc4ff' : '#' + this.mats.glow.color.getHexString();
+    const bob = name === 'note' ? Math.round(((t % 1.4) / 0.9) * 2) : 0;
+    const k = MARK_STYLE === 'small' ? 1 : 2, w = rows[0].length*k, h = rows.length*k;
+    // 頭の右上（キャンバスの右上の角）に置く
+    const x = cw - w - 2, y = Math.max(1, Math.round(ch*0.08)) + offCells - bob;
+    if (MARK_STYLE === 'bubble') {
+      // 吹き出し：画面と同じ暗い色の四角に、体の色の縁を付ける
+      const bx = x - 2, by = y - 2, bw = w + 4, bh = h + 4;
+      c.fillStyle = '#' + this.mats.body.color.getHexString(); c.fillRect(ox + (bx-1)*s, oy0 + (by-1)*s, (bw+2)*s, (bh+2)*s);
+      c.fillStyle = '#' + this.mats.screen.color.getHexString(); c.fillRect(ox + bx*s, oy0 + by*s, bw*s, bh*s);
+      c.fillStyle = '#' + this.mats.body.color.getHexString(); c.fillRect(ox + (bx+1)*s, oy0 + (by+bh+1)*s, 2*s, 2*s);
+    }
+    c.fillStyle = glow;
+    rows.forEach((row, r) => [...row].forEach((v, q) => { if (v === '#') c.fillRect(ox + (x+q*k)*s, oy0 + (y+r*k)*s, k*s, k*s); }));
+  }
+  zzz(t, s, ox, oy0, cw, ch, lie){
+    const Z = ['###','..#','.#.','#..','###'];
+    const c = this.ctx; c.fillStyle = '#' + this.mats.glow.color.getHexString();
+    const phase = (t % 2.4) / 2.4;
+    const bx = lie ? Math.round(cw*0.66) : Math.round(cw*0.8), by = lie ? Math.round(ch*0.2) : Math.round(ch*0.14);
+    const x = bx + Math.round(phase*3), y = by - Math.round(phase*6);
+    if (phase > 0.85) return;
+    Z.forEach((row, r) => [...row].forEach((ch2, q) => { if (ch2 === '#') c.fillRect(ox + (x+q)*s, oy0 + (y+r)*s, s, s); }));
+  }
+  // 体だけを粗い解像度で描き、足・耳のボルト・アンテナ・目は、マス目にそろえたブロックで描く（マージ済みの描き方と同じ）
+  blocks(ctx, cw, ch, s, ox, oy0, unit, offCells, crouch, footLift, sleeping, faceName){
+    const bodyOff = offCells + crouch, cam = this.cam;
+    const {parts, led, feet, bolts, stick, b, o} = this.c;
+    const hidden = [...parts, ...feet, ...bolts, stick, led, led.userData.glass];
+    hidden.forEach(m => m.visible = false);
+    LR.setViewport(0,0,cw,ch); LR.setScissor(0,0,cw,ch); LR.setScissorTest(true); LR.clear(); LR.render(this.scene, cam);
+    hidden.forEach(m => m.visible = true);
+    READ.canvas.width = cw; READ.canvas.height = ch; READ.clearRect(0,0,cw,ch);
+    READ.drawImage(LR.domElement, 0, 128-ch, cw, ch, 0, 0, cw, ch);
+    const a = READ.getImageData(0,0,cw,ch).data, filled = (x,y) => x>=0 && y>=0 && x<cw && y<ch && a[(y*cw+x)*4+3] > 60;
+    const proj = v => { const q = v.project(cam); return {x:(q.x+1)/2*cw, y:(1-q.y)/2*ch}; };
+    const at = (x,y,z) => proj(new THREE.Vector3(x,y,z).applyMatrix4(b.matrixWorld));
+    const dots = wu => Math.max(1, Math.round(wu/unit));
+    const put = (x,y,w,h,color,off = bodyOff) => { ctx.fillStyle = color; ctx.fillRect(ox + x*s, oy0 + (y+off)*s, w*s, h*s); };
+    const accent = '#' + this.mats.accent.color.getHexString();
+    const fw = Math.max(2, dots(o.footW)), fh = Math.max(2, dots(o.footH));
+    feet.forEach((f, i) => {
+      const p = proj(f.getWorldPosition(new THREE.Vector3())), fx = Math.round(p.x - fw/2), mid = Math.floor(p.x);
+      let bottom = ch - 1; while (bottom > 0 && !filled(mid, bottom)) bottom--;
+      put(fx, bottom + 1 - footLift[i], fw, fh, accent, offCells);
+    });
+    const bw = dots(o.bolt[0]), bh = Math.max(2, dots(o.bolt[1]));
+    const turned = Math.abs(this.c.g.rotation.y) > 0.01;
+    const boltDraw = [];
+    [-1, 1].forEach(side => {
+      const normal = new THREE.Vector3(side, 0, 0).transformDirection(b.matrixWorld);
+      if (turned && normal.z <= 0) return;
+      const p = at(side * (turned ? 0.6 : 0.68), 0, 0);
+      const x = side > 0 ? Math.floor(p.x) - (turned ? Math.floor(bw/2) : 0) : cw - Math.floor(cw - p.x) - (turned ? Math.ceil(bw/2) : bw);
+      boltDraw.push({x, y: Math.round(p.y) - Math.floor(bh/2), front: turned, side});
+    });
+    if (!turned) {
+      const row = Math.round(at(0,0,0).y);
+      let minX = cw, maxX = -1; for (let x = 0; x < cw; x++) if (filled(x,row)) { minX = Math.min(minX,x); maxX = Math.max(maxX,x); }
+      boltDraw.forEach(d => { d.x = d.side > 0 ? maxX + 1 : minX - bw; });
+    }
+    boltDraw.filter(d => !d.front).forEach(d => put(d.x, d.y, bw, bh, accent));
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(LR.domElement, 0, 128-ch, cw, ch, ox, oy0 + bodyOff*s, cw*s, ch*s);
+    boltDraw.filter(d => d.front).forEach(d => put(d.x, d.y, bw, bh, accent));
+    const col = Math.floor(at(o.ax,0.52,0).x);
+    let top = 0; while (top < ch && !filled(col, top)) top++;
+    const sl = dots(0.2); let ls = dots(0.17); if (ls % 2 === 0) ls += 1;
+    put(col, top - sl, 1, sl, accent);
+    put(col - (ls-1)/2, top - sl - ls, ls, ls, '#' + led.material.color.getHexString());
+    const glow = '#' + this.mats.glow.color.getHexString();
+    if (faceName && !sleeping) {
+      // 表情のビットマップを、画面の中心（視線の分だけずらす）に描く
+      const rows = FACES[faceName], c = proj(new THREE.Vector3(parts[0].position.x/2 + parts[1].position.x/2, parts[0].position.y, 0.53).applyMatrix4(b.matrixWorld));
+      const k = FACE_SCALE, x0 = Math.round(c.x - rows[0].length*k/2), y0 = Math.round(c.y - rows.length*k/2);
+      rows.forEach((row, r) => [...row].forEach((v, q) => { if (v === '#') put(x0+q*k, y0+r*k, k, k, glow); }));
+      return;
+    }
+    parts.forEach(p => { const u = p.userData, w = dots(u.w), h = (sleeping || p.scale.y < 0.5) ? 1 : Math.max(2, dots(Math.max(u.h, 0.12)));
+      const q = proj(p.getWorldPosition(new THREE.Vector3())); put(Math.round(q.x - w/2), Math.round(q.y - h/2), w, h, glow); });
+  }
+}
+
+const robots = [];
+const add = (id, dot) => { const r = new Robot(document.getElementById(id), dot); robots.push(r); return r; };
+
+// --- 姿ごとの拡大 ---
+const FACE_CARDS = [
+  ['歩いて出かける', 'にこにこ目と、ときどき浮かぶ音符', {face:'smile', mark:'note', walk:true, dir:2}],
+  ['見つかって慌てる', 'ポインターが近づくと、びっくり目と「!」。すぐ引っ込む', {face:'surprise', mark:'bang', dir:-2}],
+  ['目が合う', 'ポインターが少し離れて止まると、ウインクで挨拶', {face:'wink', dir:-2}],
+  ['寝ぼける', '起こされると半目になり、頭の横に「?」', {face:'sleepy', mark:'question'}],
+  ['照れて帰る', '「> <」の目と汗のしずくで、左下へ歩いて帰る', {face:'shy', mark:'sweat', walk:true, dir:-2}],
+];
+const faceRobots = [];
+for (const [name, desc, pose] of FACE_CARDS) {
+  const el = document.createElement('div'); el.className = 'card';
+  const id = 'f' + faceRobots.length;
+  el.innerHTML = `<div class="stage" style="height:180px"><canvas id="${id}" style="width:180px;height:180px;left:calc(50% - 90px);top:0"></canvas></div><h3>${name}</h3><p>${desc}</p>`;
+  document.getElementById('faces').appendChild(el);
+  const r = add(id, 4.5); Object.assign(r.pose, pose); faceRobots.push(r);
+}
+const walkR = add('pWalk', 6); walkR.pose.walk = true; walkR.pose.dir = 2; walkR.pose.eyeX = 0.8;
+const peekR = add('pPeek', 6);
+const lieR = add('pLie', 6); lieR.pose.sleep = 'lie';
+const sitR = add('pSit', 6); sitR.pose.sleep = 'sit';
+const peekCanvas = document.getElementById('pPeek');
+function peekLoop(t){
+  // 4.8 秒周期：出る（0.6 秒）→ きょろきょろ（3 秒）→ 引っ込む（0.6 秒）→ 隠れている
+  const T = t % 4.8, stage = peekCanvas.parentElement.clientWidth;
+  let shown;
+  if (T < 0.6) shown = T/0.6; else if (T < 3.6) shown = 1; else if (T < 4.2) shown = 1 - (T-3.6)/0.6; else shown = 0;
+  const visible = Math.round(shown * 120 / 6) * 6; // 1 ドット（6px）単位で出入りする
+  peekCanvas.style.left = (stage - visible) + 'px';
+  peekR.pose.dir = -2;
+  const look = T < 0.6 || T >= 3.6 ? 0 : Math.floor((T - 0.6) / 1.0);
+  peekR.pose.eyeX = [-1, -0.2, -1][look] ?? -1; peekR.pose.eyeY = [0, 0.6, -0.4][look] ?? 0;
+}
+
+// --- 画面の中での流れ ---
+const screenEl = document.getElementById('screen'), walkerC = document.getElementById('walker'), statusEl = document.getElementById('status');
+const walker = add('walker', 2);
+let sleepStyle = 'lie', scale = 1, lastActive = performance.now();
+const OUT_MS = () => 10000*scale, SLEEP_MS = () => 25000*scale;
+const SPEED = 60; // px/秒
+const W = () => screenEl.clientWidth, Hs = () => screenEl.clientHeight;
+const HOME = () => ({x:20, y:Hs() - 20 - 80});
+const REST = () => ({x:W() - 20 - 48 - 24 - 80, y:Hs() - 20 - 80});
+let st = {name:'home', x:20, y:0, since:performance.now()};
+st.y = HOME().y;
+const LABEL = {caught:'見つかった！（びっくりして引っ込む）', wink:'目が合った（ウインク）', home:'左下で待機', walkOut:'出かける（下の端を右へ）', exit:'右の端の外へ', peekIn:'右の端から顔を出す', peeking:'覗いている', peekOut:'引っ込む', toRest:'右下に戻る', rest:'右下で休憩', sleep:'眠っている', wake:'起きた', walkHome:'左下へ帰る'};
+function go(name){ st.name = name; st.since = performance.now(); }
+function active(){ lastActive = performance.now();
+  if (st.name === 'sleep') go('wake');
+  else if (['walkOut','rest','toRest'].includes(st.name)) go('walkHome');
+  else if (['peekIn','peeking'].includes(st.name)) {
+    // 覗いているときに操作が戻った：ポインターが近ければびっくり、離れていればウインクしてから引っ込む
+    const r = walkerC.getBoundingClientRect(), d = Math.hypot(pointer.x - (r.left+40), pointer.y - (r.top+40));
+    go(d < 180 ? 'caught' : 'wink');
+  }
+  else if (['exit','peekOut'].includes(st.name)) { st.x = W(); st.y = Hs() - 20 - 80; go('walkHome'); }
+}
+['pointermove','keydown','wheel'].forEach(e => addEventListener(e, ev => { if (ev.target.closest && ev.target.closest('button')) return; active(); }, {passive:true}));
+walkerC.addEventListener('pointerdown', () => { walker.jumpAt = performance.now(); });
+const moveTo = (tx, dt) => { const d = tx - st.x, stp = Math.sign(d) * Math.min(Math.abs(d), SPEED*dt); st.x += stp; return Math.abs(tx - st.x) < 0.5; };
+function flow(now, dt){
+  const idle = now - lastActive, P = walker.pose, el = now - st.since;
+  P.walk = false; P.sleep = null; P.eyeX = 0; P.eyeY = 0; P.face = null; P.mark = null;
+  const r = walkerC.getBoundingClientRect();
+  const nx = THREE.MathUtils.clamp((pointer.x - (r.left+40)) / 400, -1, 1);
+  switch (st.name) {
+    case 'home': P.dir = Math.round(nx*2); P.eyeX = nx; if (idle >= OUT_MS()) go('walkOut'); break;
+    case 'walkOut': P.walk = true; P.dir = 2; P.face = 'smile'; P.mark = 'note'; if (moveTo(W() - 60, dt)) go('exit'); break;
+    case 'exit': P.walk = true; P.dir = 2; P.face = 'smile'; P.mark = 'note'; if (moveTo(W() + 10, dt)) { st.y = Hs() - 100 - 80; go('peekIn'); } break;
+    case 'peekIn': P.dir = -2; P.eyeX = -1; if (moveTo(W() - 40, dt)) go('peeking'); break;
+    case 'peeking': { P.dir = -2; const k = Math.floor(el/1000); P.eyeX = [-1,-0.2,-1,-1][k] ?? -1; P.eyeY = [0,0.6,-0.4,0][k] ?? 0; if (el > 3500) go('peekOut'); break; }
+    case 'peekOut': P.dir = -2; if (moveTo(W() + 10, dt)) { st.y = Hs() - 20 - 80; go(st.home ? 'walkHome' : 'toRest'); st.home = false; } break;
+    case 'caught': P.dir = -2; P.face = 'surprise'; P.mark = 'bang'; if (el > 500) { P.face = 'surprise'; if (moveTo(W() + 10, dt*3)) { st.y = Hs() - 20 - 80; go('walkHome'); } } break;
+    case 'wink': P.dir = -2; P.face = 'wink'; if (el > 900) { st.home = true; go('peekOut'); } break;
+    case 'toRest': P.walk = true; P.dir = -2; P.face = 'smile'; P.mark = 'note'; if (moveTo(REST().x, dt)) go('rest'); break;
+    case 'rest': P.dir = -1; P.eyeX = -0.5; if (idle >= SLEEP_MS()) go('sleep'); break;
+    case 'sleep': P.dir = 0; P.sleep = sleepStyle; break;
+    case 'wake': P.dir = 0; P.face = 'sleepy'; if (el > 600) P.mark = 'question'; if (el > 1700) go('walkHome'); break;
+    case 'walkHome': P.walk = true; P.dir = -2; P.face = 'shy'; P.mark = 'sweat'; if (moveTo(HOME().x, dt)) { st.y = HOME().y; go('home'); } break;
+  }
+  if (st.name === 'home' && idle < OUT_MS()) {} // 待機
+  const jt = (now - (walker.jumpAt ?? -1e9)) / 550; P.jump = jt >= 0 && jt <= 1 ? Math.sin(jt*Math.PI) * 12 : 0;
+  // 1 ドット（2px）単位で動かす
+  walkerC.style.transform = `translate(${Math.round(st.x/2)*2}px, ${Math.round(st.y/2)*2}px)`;
+  const left = Math.max(0, Math.ceil(((st.name === 'home' ? OUT_MS() : st.name === 'rest' ? SLEEP_MS() : 0) - idle)/1000));
+  statusEl.textContent = `今：${LABEL[st.name]}` + (left && (st.name === 'home' || st.name === 'rest') ? `（あと ${left} 秒${st.name === 'home' ? 'で出かける' : 'で眠る'}）` : '');
+}
+
+// ボタン
+const setSpeed = f => { scale = f; document.getElementById('speedReal').classList.toggle('on', f === 1); document.getElementById('speedFast').classList.toggle('on', f !== 1); };
+document.getElementById('speedReal').onclick = () => setSpeed(1);
+document.getElementById('speedFast').onclick = () => setSpeed(0.2);
+document.getElementById('goOut').onclick = () => { if (st.name === 'home') go('walkOut'); };
+document.getElementById('goSleep').onclick = () => { if (st.name !== 'home') { st.x = REST().x; st.y = REST().y; } go('sleep'); };
+document.getElementById('goHome').onclick = () => active();
+document.querySelectorAll('[data-pick]').forEach(btn => btn.onclick = () => {
+  sleepStyle = btn.dataset.pick;
+  document.querySelectorAll('.card[data-sleep]').forEach(c => c.classList.toggle('selected', c.dataset.sleep === sleepStyle));
+  if (window.toggleSelect) window.toggleSelect(btn.closest('.card'));
+});
+document.querySelector('.card[data-sleep="lie"]').classList.add('selected');
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.onclick = () => { theme = theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = theme;
+  themeBtn.textContent = `テーマ切替（今: ${theme === 'light' ? 'ライト' : 'ダーク'}）`; robots.forEach(r => r.applyPalette()); };
+
+const setMS = m => { MARK_STYLE = m; ['small','big','bubble'].forEach((v,i) => document.getElementById('ms'+i).classList.toggle('on', v === m)); };
+['small','big','bubble'].forEach((v,i) => document.getElementById('ms'+i).onclick = () => setMS(v));
+let prev = performance.now();
+function loop(ms){
+  const t = ms/1000, dt = Math.min(0.1, (ms - prev)/1000); prev = ms;
+  peekLoop(t); flow(ms, dt);
+  robots.forEach(r => r.draw(t));
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,5 +1,14 @@
 /** 顔の画面に出す表情の名前。 */
-export type FaceName = 'eyes' | 'smile' | 'surprise' | 'loading' | 'check' | 'heart';
+export type FaceName =
+  | 'eyes'
+  | 'smile'
+  | 'surprise'
+  | 'loading'
+  | 'check'
+  | 'heart'
+  | 'wink'
+  | 'sleepy'
+  | 'shy';
 
 /** 固定の表情のビットマップ。'#' が点く。 */
 export const FACE_BITMAPS: Record<Exclude<FaceName, 'eyes' | 'loading'>, readonly string[]> = {
@@ -7,6 +16,21 @@ export const FACE_BITMAPS: Record<Exclude<FaceName, 'eyes' | 'loading'>, readonl
   surprise: ['###.###', '#.#.#.#', '###.###'],
   heart: ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'],
   check: ['......#', '.....#.', '#...#..', '.#.#...', '..#....'],
+  wink: ['##.......', '##...###.', '##.......'],
+  sleepy: ['###...###', '.#.....#.'],
+  shy: ['#.......#', '.#.....#.', '#.......#'],
+};
+
+/** 顔の横に出す記号の名前（音符・びっくり・はてな・汗・Z）。 */
+export type MarkName = 'note' | 'bang' | 'question' | 'sweat' | 'z';
+
+/** 記号のビットマップ。'#' が点く。 */
+export const MARK_BITMAPS: Record<MarkName, readonly string[]> = {
+  note: ['.##', '.#.', '.#.', '##.', '##.'],
+  bang: ['#', '#', '#', '.', '#'],
+  question: ['.##.', '#..#', '..#.', '.#..', '....', '.#..'],
+  sweat: ['.#.', '.#.', '###', '###', '.#.'],
+  z: ['###', '..#', '.#.', '#..', '###'],
 };
 
 /**

@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { Mascot } from '@/src/features/mascot/components/Mascot';
 import { FaceController } from '@/src/features/mascot/libs/faceController';
+import { TripController, type TripPose } from '@/src/features/mascot/libs/trip';
 import type { RobotRendererOptions } from '@/src/features/mascot/renderer/RobotRenderer';
 import type { Theme } from '@/src/features/theme';
 import { themeAtom } from '@/src/features/theme';
@@ -29,6 +30,7 @@ const fakeRenderer = () => ({
   setPointer: vi.fn(),
   jump: vi.fn(),
   remeasure: vi.fn(),
+  centerOnScreen: vi.fn(() => ({ cx: 0, cy: 0 })),
   start: vi.fn(),
   stop: vi.fn(),
   dispose: vi.fn(),
@@ -53,12 +55,29 @@ const renderMascot = (theme: Theme = 'light') => {
   return { ...result, store, rerenderMascot: () => result.rerender(ui()) };
 };
 
+/** 家で立っているときの姿 */
+const homePose: TripPose = {
+  state: 'home',
+  x: 0,
+  y: 0,
+  facing: null,
+  walking: false,
+  asleep: false,
+  lying: false,
+  lookAround: false,
+  face: null,
+  mark: null,
+};
+
+const optionsOf = (call = 0) => create.mock.calls[call][1] as RobotRendererOptions;
+
 const eventsRequested = (spy: MockInstance<FaceController['request']>) =>
   spy.mock.calls.map((call) => call[0]);
 
 describe('Mascot', () => {
   let renderer: ReturnType<typeof fakeRenderer>;
   let request: MockInstance<FaceController['request']>;
+  let activity: MockInstance<TripController['activity']>;
 
   beforeEach(() => {
     renderer = fakeRenderer();
@@ -67,6 +86,7 @@ describe('Mascot', () => {
     nav.pathname = '/';
     vi.stubGlobal('matchMedia', vi.fn(mediaQuery));
     request = vi.spyOn(FaceController.prototype, 'request');
+    activity = vi.spyOn(TripController.prototype, 'activity');
   });
 
   afterEach(() => {
@@ -176,6 +196,103 @@ describe('Mascot', () => {
     expect(eventsRequested(request)).toContain('click');
   });
 
+  it('TripController を 1 回だけ作り、StrictMode の再実行でも作り直さない', () => {
+    render(
+      <StrictMode>
+        <Provider store={createStore()}>
+          <Mascot />
+        </Provider>
+      </StrictMode>
+    );
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(optionsOf(0).trip).toBeInstanceOf(TripController);
+    expect(optionsOf(1).trip).toBe(optionsOf(0).trip);
+  });
+
+  it('data-trip と data-pose を書く', () => {
+    const { container } = renderMascot();
+    const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
+
+    act(() => optionsOf().onTrip({ ...homePose, state: 'rest', asleep: true, lying: true }));
+    expect(wrapper.dataset.trip).toBe('rest');
+    expect(wrapper.dataset.pose).toBe('lie');
+
+    act(() => optionsOf().onTrip({ ...homePose, state: 'walkOut', walking: true }));
+    expect(wrapper.dataset.trip).toBe('walkOut');
+    expect(wrapper.dataset.pose).toBe('walk');
+
+    act(() => optionsOf().onTrip({ ...homePose, state: 'peeking' }));
+    expect(wrapper.dataset.pose).toBe('stand');
+  });
+
+  it('ポインターの操作で、キャンバスの中心からの距離を activity に渡す', () => {
+    renderMascot();
+    renderer.centerOnScreen.mockReturnValue({ cx: 100, cy: 100 });
+
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 250 });
+
+    expect(renderer.setPointer).toHaveBeenCalledWith(100, 250);
+    expect(activity).toHaveBeenLastCalledWith(expect.any(Number), 150);
+  });
+
+  it('ポインターが一度も無いときのスクロール・キー操作では、距離を null で渡す', () => {
+    renderMascot();
+
+    fireEvent.scroll(window);
+    expect(activity).toHaveBeenLastCalledWith(expect.any(Number), null);
+
+    activity.mockClear();
+    fireEvent.keyDown(window, { key: 'a' });
+    expect(activity).toHaveBeenLastCalledWith(expect.any(Number), null);
+  });
+
+  it('ポインターのあとのスクロールでは、最後のポインターと今の中心の距離を渡す', () => {
+    renderMascot();
+    renderer.centerOnScreen.mockReturnValue({ cx: 0, cy: 0 });
+    fireEvent.pointerMove(window, { clientX: 30, clientY: 40 });
+
+    // 出かけて中心が動いたあと
+    renderer.centerOnScreen.mockReturnValue({ cx: 30, cy: 0 });
+    fireEvent.scroll(window);
+
+    expect(activity).toHaveBeenLastCalledWith(expect.any(Number), 40);
+  });
+
+  it('タブが見えるようになったら activity を呼び、隠れたときは呼ばない', () => {
+    renderMascot();
+    let visibility: DocumentVisibilityState = 'hidden';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+
+    fireEvent(document, new Event('visibilitychange'));
+    expect(activity).not.toHaveBeenCalled();
+
+    visibility = 'visible';
+    fireEvent(document, new Event('visibilitychange'));
+    expect(activity).toHaveBeenCalledTimes(1);
+  });
+
+  it('出かけている最中に体をクリックすると、ジャンプしてにっこりする', () => {
+    const { container } = renderMascot();
+    const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
+
+    act(() => optionsOf().onTrip({ ...homePose, state: 'walkOut', x: 200, walking: true }));
+    fireEvent.pointerDown(hit, { button: 0, clientX: 230, clientY: 760 });
+
+    expect(renderer.jump).toHaveBeenCalledTimes(1);
+    expect(eventsRequested(request)).toContain('click');
+    expect(activity).toHaveBeenCalled();
+  });
+
+  it('外れたあとは操作を伝えない', () => {
+    const { unmount } = renderMascot();
+    unmount();
+
+    fireEvent.pointerMove(window, { clientX: 1, clientY: 1 });
+    fireEvent(document, new Event('visibilitychange'));
+    expect(activity).not.toHaveBeenCalled();
+  });
+
   describe('フッターとの重なり', () => {
     let footer: HTMLElement;
     let footerTop: number;
@@ -216,11 +333,39 @@ describe('Mascot', () => {
 
       footerTop = 650;
       scrollAndFlush();
-      expect(wrapper.style.transform).toBe('translateY(-150px)');
+      expect(wrapper.style.transform).toBe('translate(0px, -150px)');
       expect(renderer.remeasure).toHaveBeenCalled();
 
       footerTop = 900;
       scrollAndFlush();
+      expect(wrapper.style.transform).toBe('');
+    });
+
+    it('onTrip の位置で入れ物を動かし、フッターの持ち上げを足す', () => {
+      footerTop = 760;
+      const { container } = renderMascot();
+      const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
+      renderer.remeasure.mockClear();
+
+      act(() => optionsOf().onTrip({ ...homePose, state: 'peeking', x: 100, y: 80 }));
+      expect(wrapper.style.transform).toBe('translate(100px, -120px)');
+      // 出かけている分のずれでは測り直さない（RobotRenderer が自分で差し引く）
+      expect(renderer.remeasure).not.toHaveBeenCalled();
+
+      act(() => optionsOf().onTrip(homePose));
+      expect(wrapper.style.transform).toBe('translate(0px, -40px)');
+    });
+
+    it('位置を整数のデバイスピクセルに丸め、家に戻ると transform を消す', () => {
+      vi.stubGlobal('devicePixelRatio', 1.25);
+      const { container } = renderMascot();
+      const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
+
+      act(() => optionsOf().onTrip({ ...homePose, state: 'walkOut', x: 2, walking: true }));
+      // 2px は 2.5 デバイスピクセル → 3 デバイスピクセル（2.4px）。y の 0px は jsdom が省いて読み返す
+      expect(wrapper.style.transform).toBe('translate(2.4px)');
+
+      act(() => optionsOf().onTrip(homePose));
       expect(wrapper.style.transform).toBe('');
     });
 
@@ -242,7 +387,7 @@ describe('Mascot', () => {
 
       footerTop = 760;
       act(() => notify());
-      expect(wrapper.style.transform).toBe('translateY(-40px)');
+      expect(wrapper.style.transform).toBe('translate(0px, -40px)');
 
       unmount();
       expect(disconnect).toHaveBeenCalled();
@@ -254,7 +399,7 @@ describe('Mascot', () => {
 
       footerTop = 700;
       fireEvent(window, new Event('resize'));
-      expect(wrapper.style.transform).toBe('translateY(-100px)');
+      expect(wrapper.style.transform).toBe('translate(0px, -100px)');
     });
   });
 
@@ -281,5 +426,19 @@ describe('Mascot', () => {
 
     unmount();
     expect(renderer.dispose).toHaveBeenCalled();
+  });
+
+  it('外れるときに、出かけている分のずれと data-trip・data-pose を消す', () => {
+    const { container, unmount } = renderMascot();
+    const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
+    wrapper.style.transform = 'translate(100px, -20px)';
+    wrapper.dataset.trip = 'walkOut';
+    wrapper.dataset.pose = 'walk';
+
+    unmount();
+
+    expect(wrapper.style.transform).toBe('');
+    expect(wrapper.dataset.trip).toBeUndefined();
+    expect(wrapper.dataset.pose).toBeUndefined();
   });
 });
