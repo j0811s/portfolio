@@ -86,7 +86,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 | `footer/`    | グローバルフッター（ナビゲーション・PageTop）                                             |
 | `theme/`     | ダーク/ライトテーマ切替（Jotai + Cookie）                                                 |
 | `skeleton/`  | ローディングスケルトン                                                                    |
-| `mascot/`   | ログイン後のページの左下に出すドット絵のロボット（Three.js）。`components/`（`Mascot`・`MascotClient`）・`renderer/`（`RobotRenderer`）・`libs/`（グリッド・顔・色・きっかけ・眠りの純粋な計算）・`styles/` |
+| `mascot/`   | ログイン後のページの左下に出すドット絵のロボット（Three.js）。`components/`（`Mascot`・`MascotClient`）・`renderer/`（`RobotRenderer`）・`libs/`（グリッド・顔・色・きっかけ・眠り・出かける流れ（`trip.ts`）の純粋な計算）・`styles/` |
 | `not-found/` | 404 ページ（`src/app/not-found.tsx`）のターミナル演出。`NotFoundTerminalClient` が `dynamic(..., { ssr: false })` で `TerminalWindow`（`src/components/ui/`。`@wterm/react` + `@wterm/just-bash`）をブラウザだけで読み込む。`styles/` は持たない（ページのレイアウトは `src/styles/pages/not-found.module.css`、ターミナルの見た目は `src/components/styles/ui/TerminalWindow.module.css`） |
 
 ## 職務経歴書と agent view
@@ -143,6 +143,18 @@ M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/goo
 
 e2e（`tests/e2e/feature/mascot/mascot.spec.ts`・`tests/e2e/guest/mascot.spec.ts`）は WebGL の描画結果を読まず、`data-face`・`data-state`・`data-trip`・`data-pose` と位置・大きさで確かめる（出かける流れは「出かける流れ」の節）。WebGL2 が使えないブラウザでは `data-state="unsupported"` を見て skip する。
 
+### 出かける流れ（TripController）
+
+最後の操作（`pointermove`・`pointerdown`・`scroll`・`keydown`、タブが `visible` に戻ったとき）から 10 秒（`OUT_MS`）経つと、マスコットは左下の家から右へ歩いて画面の外へ出て、右の端から 3.5 秒覗き、右下で休む。25 秒（`SLEEP_MS`）経つと、家か右下で体ごと 90 度倒れて寝転ぶ（右下へ着く前に 25 秒になったら、着いてから）。この状態機械は `libs/trip.ts` の `TripController` で、以前の `IdleTracker` を置き換えた。DOM・時計・乱数を持たない純粋な計算で、時刻と環境（画面の幅・大きさ・動きを減らす設定）は `Mascot` が渡す。
+
+- 位置: 歩く道の下端は画面の下から 20px、覗く高さは下から 100px、覗くときはキャンバスの 5/8（80px なら 50px、60px なら 38px）を画面の内側に出し、休む場所はキャンバスの右端が画面の右から 92px（20 + PageTop 48 + 24）。速さは 60 CSS px／秒（びっくりして引っ込むときは 3 倍）。画面の幅は `document.documentElement.offsetWidth`（`scrollbar-gutter: stable` の溝を除く。PageTop と同じ基準）
+- 反応: 覗いているときにポインターがキャンバスの中心から 180px 未満にいればびっくり（`!`）して素早く引っ込み、遠ければウインクして引っ込む。どちらも家へ帰る（照れ目と汗）。寝ているときの操作は寝ぼけ（半目と `?`）てから家へ歩いて帰る。歩いている途中の操作は、その場から家へ帰る。ポインターが一度も動いていなければ「遠い」扱い。歩いて帰ったあとは、着いてから 10 秒は出かけない（出かける時刻は最後の操作と家に着いた時刻の遅いほうから数える）。家で眠るのも着いた時刻から 25 秒数え、眠っているあいだは出かけない（長く歩いて帰ってきても、着いた瞬間に寝転ばず、起きたまま 10 秒後に出かける）
+- 動きを減らす設定（`prefers-reduced-motion: reduce`）では出かけず、歩かず、寝転ばない（左下で目を閉じるだけ）。途中で切り替わったら家に戻す
+- 今の表情（クリック・ページ移動・テーマ切替・最後まで読む）は `FaceController` の優先度のまま、出かけているときの表情より優先する。記号（♪・!・?・汗・Z）は 1 マス = 2×2 ドット（寝転んだときの Z だけ 1 倍）で、向いている側の上に描く
+- `Mascot` は状態をルート要素の `data-trip`（`TripState`: `home`・`walkOut`・`exit`・`peekIn`・`peeking`・`caught`・`wink`・`peekOut`・`toRest`・`rest`・`wake`・`walkHome`）と `data-pose`（`stand`・`walk`・`lie`）に書く。`data-pose="lie"` のとき CSS が `.hit` を寝転んだ姿の範囲に切り替える
+- 入れ物の `transform: translate` は、出かけている分のずれ（`onTrip`）にフッターの持ち上げ（`footerLift`）を足した 1 つの値で、整数のデバイスピクセルに丸めて書く。向きの計算に使う中心の位置は、`RobotRenderer` が出かけている分を差し引いて測る
+- e2e（`tests/e2e/feature/mascot/mascot.spec.ts` の「出かける流れ」）は、`page.clock.install()` で時計を差し替え、`page.clock.runFor(ms)` で時間を進める。時計は install のあとも実時間で進むため、時間を決め打ちせず、`data-trip`・`data-pose`・`data-face` が目的の値になるまで 100ms ずつ進めて確かめる。びっくり（0.5 秒）や寝ぼけ（1.7 秒）のような短い状態は、`MutationObserver` で `data-*` の変わり目を時刻つきで記録して確かめる（値を直接見ると取りこぼす）。最後の操作から 25 秒で寝転ぶことも、この記録の時刻で確かめる。位置は入れ物の `getBoundingClientRect` で確かめ、画素は読まない
+
 ## PWA
 
 `src/app/manifest.ts` — `sitemap.ts` / `robots.ts` と同じファイル規約で `/manifest.webmanifest` を生成し、ホーム画面への追加・スタンドアロン起動を可能にする。`shortcuts` により、ホーム画面アイコン長押しメニューからブログ一覧・検索・スキル一覧・お問い合わせへ直接遷移できる。アイコンは `purpose: 'any'`（`icon-192.png` / `logo.png`）と `purpose: 'maskable'`（`icon-maskable-512.png`）を別ファイルに分けている。maskable用はOSのマスク形状（丸型・角丸など）で端が切り取られてもロゴが欠けないよう、セーフゾーン（中央80%円）内に収めた上で背景色（`background_color`）を全面に敷いた専用画像。マニフェスト本体と、そこが参照する `public/icon-192.png` / `public/icon-maskable-512.png` / `public/logo.png` は認証ミドルウェア（`src/proxy.ts` の `matcher`）から除外しており、未ログイン状態でも取得できる。`layout.tsx` の `viewport.themeColor` は OS のカラースキーム（`prefers-color-scheme`）に連動し、サイト内の Cookie ベースのテーマ切替とは独立している。
@@ -187,15 +199,3 @@ Biome（`biome.json`）で lint とフォーマットを一元管理する。ESL
   - e2e 用サーバーの環境変数で `NODE_ENV=production`（dotenv で読み込んだ `.env.local` の値が引き継がれるとビルドが失敗するため）、`RESEND_API_KEY` を空（モックが外れても本物のメールを送らない）、`GA_ID`・`GTM_ID` を空（本番のアナリティクスにテストのページビューを送らない。外部スクリプトで load が遅れるのも防ぐ）、`NEXTAUTH_URL` を 3100 に上書きする。
   - `serviceWorkers: 'block'` を既定にしている。Service Worker がページを制御すると `page.route` のモックがすり抜け、実 API にリクエストが届くため（オフラインのテストのみ `test.use({ serviceWorkers: 'allow' })`）。
   - retries は使わない（不安定さを隠さない）。失敗時は `trace: 'retain-on-failure'` でトレースを残す。
-
-### 出かける流れ（TripController）
-
-最後の操作（`pointermove`・`pointerdown`・`scroll`・`keydown`、タブが `visible` に戻ったとき）から 10 秒（`OUT_MS`）経つと、マスコットは左下の家から右へ歩いて画面の外へ出て、右の端から 3.5 秒覗き、右下で休む。25 秒（`SLEEP_MS`）経つと、家か右下で体ごと 90 度倒れて寝転ぶ（右下へ着く前に 25 秒になったら、着いてから）。この状態機械は `libs/trip.ts` の `TripController` で、以前の `IdleTracker` を置き換えた。DOM・時計・乱数を持たない純粋な計算で、時刻と環境（画面の幅・大きさ・動きを減らす設定）は `Mascot` が渡す。
-
-- 位置: 歩く道の下端は画面の下から 20px、覗く高さは下から 100px、覗くときはキャンバスの 5/8（80px なら 50px、60px なら 38px）を画面の内側に出し、休む場所はキャンバスの右端が画面の右から 92px（20 + PageTop 48 + 24）。速さは 60 CSS px／秒（びっくりして引っ込むときは 3 倍）。画面の幅は `document.documentElement.offsetWidth`（`scrollbar-gutter: stable` の溝を除く。PageTop と同じ基準）
-- 反応: 覗いているときにポインターがキャンバスの中心から 180px 未満にいればびっくり（`!`）して素早く引っ込み、遠ければウインクして引っ込む。どちらも家へ帰る（照れ目と汗）。寝ているときの操作は寝ぼけ（半目と `?`）てから家へ歩いて帰る。歩いている途中の操作は、その場から家へ帰る。ポインターが一度も動いていなければ「遠い」扱い。歩いて帰ったあとは、着いてから 10 秒は出かけない（出かける時刻は最後の操作と家に着いた時刻の遅いほうから数える）
-- 動きを減らす設定（`prefers-reduced-motion: reduce`）では出かけず、歩かず、寝転ばない（左下で目を閉じるだけ）。途中で切り替わったら家に戻す
-- 今の表情（クリック・ページ移動・テーマ切替・最後まで読む）は `FaceController` の優先度のまま、出かけているときの表情より優先する。記号（♪・!・?・汗・Z）は 1 マス = 2×2 ドット（寝転んだときの Z だけ 1 倍）で、向いている側の上に描く
-- `Mascot` は状態をルート要素の `data-trip`（`TripState`: `home`・`walkOut`・`exit`・`peekIn`・`peeking`・`caught`・`wink`・`peekOut`・`toRest`・`rest`・`wake`・`walkHome`）と `data-pose`（`stand`・`walk`・`lie`）に書く。`data-pose="lie"` のとき CSS が `.hit` を寝転んだ姿の範囲に切り替える
-- 入れ物の `transform: translate` は、出かけている分のずれ（`onTrip`）にフッターの持ち上げ（`footerLift`）を足した 1 つの値で、整数のデバイスピクセルに丸めて書く。向きの計算に使う中心の位置は、`RobotRenderer` が出かけている分を差し引いて測る
-- e2e（`tests/e2e/feature/mascot/mascot.spec.ts` の「出かける流れ」）は、`page.clock.install()` で時計を差し替え、`page.clock.runFor(ms)` で時間を進める。時計は install のあとも実時間で進むため、時間を決め打ちせず、`data-trip`・`data-pose`・`data-face` が目的の値になるまで 100ms ずつ進めて確かめる。びっくり（0.5 秒）や寝ぼけ（1.7 秒）のような短い状態は、`MutationObserver` で `data-*` の変わり目を時刻つきで記録して確かめる（値を直接見ると取りこぼす）。最後の操作から 25 秒で寝転ぶことも、この記録の時刻で確かめる。位置は入れ物の `getBoundingClientRect` で確かめ、画素は読まない
