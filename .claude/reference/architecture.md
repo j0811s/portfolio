@@ -86,7 +86,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 | `footer/`    | グローバルフッター（ナビゲーション・PageTop）                                             |
 | `theme/`     | ダーク/ライトテーマ切替（Jotai + Cookie）                                                 |
 | `skeleton/`  | ローディングスケルトン                                                                    |
-| `mascot/`   | ログイン後のページの左下に出すドット絵のロボット（Three.js）。`components/`（`Mascot`・`MascotClient`）・`renderer/`（`RobotRenderer`）・`libs/`（グリッド・顔・色・きっかけ・眠りの純粋な計算）・`styles/` |
+| `mascot/`   | ログイン後のページの左下に出すドット絵のロボット（Three.js）。`components/`（`Mascot`・`MascotClient`）・`renderer/`（`RobotRenderer`）・`libs/`（グリッド・顔・色・きっかけ・眠り・出かける流れ（`trip.ts`）の純粋な計算）・`styles/` |
 | `not-found/` | 404 ページ（`src/app/not-found.tsx`）のターミナル演出。`NotFoundTerminalClient` が `dynamic(..., { ssr: false })` で `TerminalWindow`（`src/components/ui/`。`@wterm/react` + `@wterm/just-bash`）をブラウザだけで読み込む。`styles/` は持たない（ページのレイアウトは `src/styles/pages/not-found.module.css`、ターミナルの見た目は `src/components/styles/ui/TerminalWindow.module.css`） |
 
 ## 職務経歴書と agent view
@@ -135,13 +135,25 @@ M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/goo
 
 ロボットはポインターの方を向く（体を左右 5 段階で回し、目を動かす）。向きの計算（`libs/grid.ts` の `normalizePointer`）は、キャンバスの中心からポインターまでの距離を、ポインターがある側の画面の端までの距離で割る（左なら中心の x、右なら画面の幅 − 中心の x。上下も同じ）。左下の隅に置くと左側は数十 px しか無く、画面の幅の半分で割ると左を向けなかったため。ジャンプはキャンバスの中では跳ばず、キャンバス要素を `transform: translateY(...)` で上へ動かす（整数のデバイスピクセル分）。大きさの決まったキャンバスの中で跳ぶと、頂点でアンテナや頭が切れていたため。`transform` はレイアウトを変えないので、ルート要素の大きさ・位置は変わらない。WebGL2 が使えないとレンダラーを作らず、ルート要素を `data-state="unsupported"` にして隠す。
 
-左下に固定しているので、下のリンクやフッターを覆わないようにしている。キャンバスとルート要素は `pointer-events: none` で、クリックを受けるのは体のおおよその範囲に重ねた `.hit` 要素だけ（キャンバスの透明な部分のクリックは下へ通る）。ページの一番下でフッターが見えると、見えている高さだけルート要素を `translateY` で持ち上げる（`libs/footerLift.ts`。移動量は整数のデバイスピクセルにそろえる）。計算し直すのはスクロール・画面の大きさの変化・`ResizeObserver` で見た `body` の高さの変化（ページの移動で中身が変わったとき）のとき。持ち上げたら `RobotRenderer.remeasure()` で向きの計算に使う中心の位置を測り直す。本文の途中でロボットの体の真下にあるものは押せない（WCAG 2.4.11 の観点で、フッターだけは必ず避ける）
+左下に固定しているので、下のリンクやフッターを覆わないようにしている。キャンバスとルート要素は `pointer-events: none` で、クリックを受けるのは体のおおよその範囲に重ねた `.hit` 要素だけ（キャンバスの透明な部分のクリックは下へ通る）。ページの一番下でフッターが見えると、見えている高さだけルート要素を持ち上げる（`libs/footerLift.ts`。出かけている分のずれと足した 1 つの `translate` で書く。「出かける流れ」参照。移動量は整数のデバイスピクセルにそろえる）。計算し直すのはスクロール・画面の大きさの変化・`ResizeObserver` で見た `body` の高さの変化（ページの移動で中身が変わったとき）のとき。持ち上げたら `RobotRenderer.remeasure()` で向きの計算に使う中心の位置を測り直す。本文の途中でロボットの体の真下にあるものは押せない（出かけた先の右下の休憩場所・右端の覗く場所でも同じ。タッチ端末では次の操作まで右下に残るため、体の下のリンクへの最初のタップはロボットが受けて帰り始める。WCAG 2.4.11 の観点で、フッターと PageTop だけは必ず避ける）
 
-顔の画面の表情は `FaceController`（`libs/faceController.ts`）が優先度と表示時間で切り替える。きっかけと優先度は、サイト内のリンクのクリック → 読み込み中（`loading`、4）、ページの移動が終わる → チェック（`check`、4。読み込み中のときだけ）、テーマの切り替え → びっくり（`surprise`、3）、キャンバスのクリック → にっこり＋ジャンプ（`smile`、2）、長いページの一番下まで読む → ハート（`heart`、1。ページごとに 1 回）。表示中より優先度が低いものは捨てる。60 秒操作が無いと眠る。表情は React の state にせず、`onFaceChange` でルート要素の `data-face` を直接書き換える（毎フレームの再レンダーを避けるため）。
+顔の画面の表情は `FaceController`（`libs/faceController.ts`）が優先度と表示時間で切り替える。きっかけと優先度は、サイト内のリンクのクリック → 読み込み中（`loading`、4）、ページの移動が終わる → チェック（`check`、4。読み込み中のときだけ）、テーマの切り替え → びっくり（`surprise`、3）、キャンバスのクリック → にっこり＋ジャンプ（`smile`、2）、長いページの一番下まで読む → ハート（`heart`、1。ページごとに 1 回）。表示中より優先度が低いものは捨てる。眠るのは最後の操作から 25 秒後で、次の「出かける流れ」の `TripController` が決める。表情は React の state にせず、`onFaceChange` でルート要素の `data-face` を直接書き換える（毎フレームの再レンダーを避けるため）。
 
 テーマはマウント時に `data-theme`（`themeInitScript` が決めた値）を読み、`themeAtom` の変化で色を変えてびっくりする。ただし、`ThemeProvider` が `data-theme` を atom に移す前の atom は古い値（既定の `light`）のことがあるため、atom が `data-theme` と一致するまでは色も変えず、びっくりもしない（一致したときを最初の同期とする）。「最初の 1 回の実行」で判定すると、StrictMode の effect の再実行で古い atom がびっくりを起こしていた。
 
-e2e（`tests/e2e/feature/mascot/mascot.spec.ts`・`tests/e2e/guest/mascot.spec.ts`）は WebGL の描画結果を読まず、`data-face`・`data-state` と位置・大きさで確かめる。WebGL2 が使えないブラウザでは `data-state="unsupported"` を見て skip する。
+e2e（`tests/e2e/feature/mascot/mascot.spec.ts`・`tests/e2e/guest/mascot.spec.ts`）は WebGL の描画結果を読まず、`data-face`・`data-state`・`data-trip`・`data-pose` と位置・大きさで確かめる（出かける流れは「出かける流れ」の節）。WebGL2 が使えないブラウザでは `data-state="unsupported"` を見て skip する。
+
+### 出かける流れ（TripController）
+
+最後の操作（`pointermove`・`pointerdown`・`scroll`・`keydown`、タブが `visible` に戻ったとき）から 10 秒（`OUT_MS`）経つと、マスコットは左下の家から右へ歩いて画面の外へ出て、右の端から 3.5 秒覗き、右下で休む。25 秒（`SLEEP_MS`）経つと、家か右下で体ごと 90 度倒れて寝転ぶ（右下へ着く前に 25 秒になったら、着いてから）。この状態機械は `libs/trip.ts` の `TripController` で、以前の `IdleTracker` を置き換えた。DOM・時計・乱数を持たない純粋な計算で、時刻と環境（画面の幅・大きさ・動きを減らす設定）は `Mascot` が渡す。
+
+- 位置: 歩く道の下端は画面の下から 20px、覗く高さは下から 100px、覗くときはキャンバスの 5/8（80px なら 50px、60px なら 38px）を画面の内側に出し、休む場所はキャンバスの右端が画面の右から 92px（20 + PageTop 48 + 24）。速さは 60 CSS px／秒（びっくりして引っ込むときは 3 倍）。画面の幅は `document.documentElement.offsetWidth`（`scrollbar-gutter: stable` の溝を除く。PageTop と同じ基準）
+- 反応: 覗いているときにポインターがキャンバスの中心から 180px 未満にいればびっくり（`!`）して素早く引っ込み、遠ければウインクして引っ込む。どちらも家へ帰る（照れ目と汗）。寝ているときの操作は寝ぼけ（半目と `?`）てから家へ歩いて帰る。歩いている途中の操作は、その場から家へ帰る。ポインターが一度も動いていなければ「遠い」扱い。歩いて帰ったあとは、着いてから 10 秒は出かけない（出かける時刻は最後の操作と家に着いた時刻の遅いほうから数える）。家で眠るのも着いた時刻から 25 秒数え、眠っているあいだは出かけない（長く歩いて帰ってきても、着いた瞬間に寝転ばず、起きたまま 10 秒後に出かける）
+- 動きを減らす設定（`prefers-reduced-motion: reduce`）では出かけず、歩かず、寝転ばない（左下で目を閉じるだけ）。途中で切り替わったら家に戻す
+- 今の表情（クリック・ページ移動・テーマ切替・最後まで読む）は `FaceController` の優先度のまま、出かけているときの表情より優先する。記号（♪・!・?・汗・Z）は 1 マス = 2×2 ドット（寝転んだときの Z だけ 1 倍）で、向いている側の上に描く
+- `Mascot` は状態をルート要素の `data-trip`（`TripState`: `home`・`walkOut`・`exit`・`peekIn`・`peeking`・`caught`・`wink`・`peekOut`・`toRest`・`rest`・`wake`・`walkHome`）と `data-pose`（`stand`・`walk`・`lie`）に書く。`data-pose="lie"` のとき CSS が `.hit` を寝転んだ姿の範囲に切り替える
+- 入れ物の `transform: translate` は、出かけている分のずれ（`onTrip`）にフッターの持ち上げ（`footerLift`）を足した 1 つの値で、整数のデバイスピクセルに丸めて書く。向きの計算に使う中心の位置は、`RobotRenderer` が出かけている分を差し引いて測る
+- e2e（`tests/e2e/feature/mascot/mascot.spec.ts` の「出かける流れ」）は、`page.clock.install()` で時計を差し替え、`page.clock.runFor(ms)` で時間を進める。時計は install のあとも実時間で進むため、時間を決め打ちせず、`data-trip`・`data-pose`・`data-face` が目的の値になるまで 100ms ずつ進めて確かめる。びっくり（0.5 秒）や寝ぼけ（1.7 秒）のような短い状態は、`MutationObserver` で `data-*` の変わり目を時刻つきで記録して確かめる（値を直接見ると取りこぼす）。最後の操作から 25 秒で寝転ぶことも、この記録の時刻で確かめる。位置は入れ物の `getBoundingClientRect` で確かめ、画素は読まない
 
 ## PWA
 
