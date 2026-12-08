@@ -24,12 +24,19 @@ export default function NotFound() {
               curl -I $REQUEST_URL
             </p>
             <p className={styles.result}>HTTP/2 404 Not Found</p>
-            <h1 className={styles.heading}>
-              <span className={styles.code}>404</span> <span>ページが見つかりませんでした</span>
-            </h1>
-            <p className={styles.result}>
-              お探しのページは移動・削除されたか、URL が間違っている可能性があります。
-            </p>
+            {/* 端末でエラーを目立たせるときの装飾（ANSI の色・太字・反転・枠線）をまねる */}
+            <div className={styles.alert}>
+              <h1 className={styles.heading}>
+                <span className={styles.badge}>ERROR 404</span>{' '}
+                <span className={styles.title}>ページが見つかりませんでした</span>
+              </h1>
+              <p className={styles.detail}>
+                <span className={styles.arrow} aria-hidden="true">
+                  ↳{' '}
+                </span>
+                お探しのページは移動・削除されたか、URL が間違っている可能性があります。
+              </p>
+            </div>
             <p className={styles.line}>
               <span className={styles.prompt} aria-hidden="true">
                 ${' '}
