@@ -29,10 +29,22 @@
     touch-action: manipulation;
   }
 
+  /* 寝転んだ姿の体の範囲。立ち姿の体を −90 度回し、倒した絵の下端を立ち姿の足の下端にそろえた範囲
+     （RobotRenderer の draw の lying。40×40 ドット中、およそ横 10〜34・縦 6〜36 ドット）。
+     回し方・ずらし方を変えたら合わせて直す */
+  .container[data-pose="lie"] .hit {
+    inset: 15% 10% 10% 25%;
+  }
+
   @media (max-width: 767px) {
     .canvas {
       width: 60px;
       height: 60px;
+    }
+
+    /* 30×30 ドット中、およそ横 7〜27・縦 5〜27 ドット */
+    .container[data-pose="lie"] .hit {
+      inset: 16.7% 10% 10% 23.3%;
     }
   }
 

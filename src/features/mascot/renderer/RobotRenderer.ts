@@ -633,20 +633,25 @@ export class RobotRenderer {
       ctx.setTransform(0, -1, 1, 0, 0, (cells + shift) * s);
       ctx.drawImage(this.lieCanvas, 0, 0);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      this.drawZzz(t);
+      // 寝転んでいても、ほかの表情（テーマ切替のびっくりなど）を見せているあいだは Z を出さない
+      if (sleeping) this.drawZzz(t);
     } else if (pose.mark) {
       this.drawMark(pose.mark, t, bodyOff);
     }
   }
 
-  /** 記号のビットマップを 1 マス MARK_SCALE ドットで、表示用キャンバスの (x, y) ドットから描く */
+  /**
+   * 記号のビットマップを 1 マス MARK_SCALE ドットで、表示用キャンバスの (x, y) ドットから描く。
+   * 上へ動いてもキャンバスの上端で切れないよう、y は 0 より上へ出さない
+   */
   private putMark(bitmap: readonly string[], x: number, y: number, color: string): void {
     const { ctx, pxPerDot: s } = this;
+    const top = Math.max(0, y);
     const k = MARK_SCALE * s;
     ctx.fillStyle = color;
     bitmap.forEach((row, r) => {
       for (let q = 0; q < row.length; q++) {
-        if (row[q] === '#') ctx.fillRect(x * s + q * k, y * s + r * k, k, k);
+        if (row[q] === '#') ctx.fillRect(x * s + q * k, top * s + r * k, k, k);
       }
     });
   }
