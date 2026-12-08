@@ -28,11 +28,93 @@ async function waitForNextPrompt(terminal: Locator) {
   await expect(terminal.locator('.term-row').filter({ hasText: PROMPT_MARK })).toHaveCount(2);
 }
 
+/** main の中のターミナルの枠（TerminalFrame。CSS Modules のクラス名に window を含む） */
+function terminalFrame(page: Page) {
+  return page.getByRole('main').locator('[class*="window"]').first();
+}
+
+const HEADING_NAME = 'ページが見つかりませんでした';
+const TOP_LINK_NAME = 'トップページへ戻る';
+
 test('存在しないページで 404 のターミナルが表示される', async ({ page }) => {
   const { terminal } = await openTerminal(page);
 
-  await expect(page.getByRole('heading', { name: 'ページが見つかりませんでした' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: HEADING_NAME })).toBeVisible();
   await expect(terminal).toContainText('find: "requested-page": No such file or directory');
+});
+
+test('見出しとトップページへのリンクがターミナルの中にある', async ({ page }) => {
+  const { terminal } = await openTerminal(page);
+  const frame = terminalFrame(page);
+
+  const heading = frame.getByRole('heading', { level: 1, name: HEADING_NAME });
+  await expect(heading).toBeVisible();
+  await expect(heading).toContainText('404');
+  await expect(frame.getByRole('link', { name: TOP_LINK_NAME })).toHaveAttribute('href', '/');
+  // 端末（wterm）も同じ枠の中にある
+  await expect(frame.locator('.wterm')).toHaveCount(1);
+  await expect(terminal).toBeVisible();
+});
+
+test('ターミナルが main の幅いっぱいに広がる', async ({ page }) => {
+  await openTerminal(page);
+
+  const { mainWidth, frameWidth } = await page.evaluate(() => {
+    const main = document.querySelector('main');
+    const frame = main?.querySelector('[class*="window"]');
+    if (!main || !frame) return { mainWidth: 0, frameWidth: -1 };
+    const style = getComputedStyle(main);
+    return {
+      mainWidth: main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      frameWidth: frame.getBoundingClientRect().width,
+    };
+  });
+  expect(Math.abs(frameWidth - mainWidth)).toBeLessThanOrEqual(1);
+});
+
+test('端末から Esc → Shift+Tab でトップページへのリンクに戻れる', async ({ page, browserName }) => {
+  // WebKit は既定の Tab / Shift+Tab でリンクに移らず（Alt を付けると wterm がシェルへの入力として扱う）、
+  // この経路を再現できないため Chromium だけで確かめる
+  test.skip(browserName === 'webkit', 'WebKit は既定の Tab 移動にリンクを含めない');
+  const { input } = await openTerminal(page);
+  const link = terminalFrame(page).getByRole('link', { name: TOP_LINK_NAME });
+
+  // wterm は読み込み時に入力欄へフォーカスする。Tab は補完としてシェルに送られるため、Esc の後に Tab で抜ける
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+Tab');
+  await expect(link).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await page.waitForURL('/');
+});
+
+test.describe('JavaScript が無いとき', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('端末が無くても見出しとトップページへのリンクが表示される', async ({ page }) => {
+    const response = await page.goto(NOT_FOUND_PATH);
+    expect(response?.status()).toBe(404);
+
+    const frame = terminalFrame(page);
+    await expect(frame.getByRole('heading', { level: 1, name: HEADING_NAME })).toBeVisible();
+    await expect(frame.getByRole('link', { name: TOP_LINK_NAME })).toBeVisible();
+    await expect(page.locator('.wterm')).toHaveCount(0);
+  });
+
+  test('トップページへのリンクに Tab でたどり着ける', async ({ page, browserName }) => {
+    await page.goto(NOT_FOUND_PATH);
+    const link = terminalFrame(page).getByRole('link', { name: TOP_LINK_NAME });
+
+    // WebKit は既定の Tab でリンクに移らないため Alt+Tab を使う（端末が無いので wterm に横取りされない）
+    const tabKey = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    let reached = false;
+    for (let i = 0; i < 30 && !reached; i++) {
+      await page.keyboard.press(tabKey);
+      reached = await link.evaluate((el) => el === document.activeElement);
+    }
+    expect(reached).toBe(true);
+  });
 });
 
 test('ターミナルが画面幅からはみ出さない', async ({ page }) => {

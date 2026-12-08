@@ -1,0 +1,83 @@
+/* レイヤーの順番。本番ビルドで CSS がまとめられ、このファイルが index.css より先に読み込まれても順番を保つため（index.css と同じ並び） */
+@layer reset, variables, base, components, feature, page, utilities, overwrite;
+
+/*
+ * 以前は宣言に無い `component` レイヤーに書いていたため、最後に追加されたレイヤー扱いで overwrite より強く、
+ * page レイヤーからの上書きが効かなかった。宣言どおりの `components` に置く
+ */
+@layer components {
+  .window {
+    /*
+     * 端末の中はサイトのテーマにかかわらず黒い背景のため、文字色などはこの中だけの値を使う。
+     * ライトテーマの --text-primary（#3d3f47）や --text-link-color（#0000ee）は黒い背景で AA に届かない。
+     * いずれも背景 #0d1117 に対して 4.5:1 以上（fg 16.0:1、muted 6.1:1、link 9.7:1）
+     */
+    --terminal-bg: #0d1117;
+    --terminal-fg: #e6edf3;
+    --terminal-muted: #8b949e;
+    --terminal-link: #79c0ff;
+    /* 共通の :focus-visible のリングも、黒い背景に対して 3:1 以上の明るい色にする */
+    --focus-ring: var(--terminal-fg);
+
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    /* flex / grid アイテムとして端末グリッドの固定幅（cols × セル幅）に押し広げられず、画面幅まで縮めるようにする */
+    min-width: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--terminal-bg);
+    color: var(--terminal-fg);
+  }
+
+  .titleBar {
+    background: #21262d;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .dotRed,
+  .dotYellow,
+  .dotGreen {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .dotRed {
+    background: #ff5f57;
+  }
+
+  .dotYellow {
+    background: #febc2e;
+  }
+
+  .dotGreen {
+    background: #28c840;
+  }
+
+  .title {
+    font-size: 12px;
+    color: var(--terminal-muted);
+    flex: 1;
+    text-align: center;
+    margin-left: -36px;
+    font-family: var(--font-mono);
+    letter-spacing: 0.02em;
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    background: var(--terminal-bg);
+  }
+}

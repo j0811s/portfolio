@@ -87,7 +87,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 | `theme/`     | ダーク/ライトテーマ切替（Jotai + Cookie）                                                 |
 | `skeleton/`  | ローディングスケルトン                                                                    |
 | `mascot/`   | ログイン後のページの左下に出すドット絵のロボット（Three.js）。`components/`（`Mascot`・`MascotClient`）・`renderer/`（`RobotRenderer`）・`libs/`（グリッド・顔・色・きっかけ・眠りの純粋な計算）・`styles/` |
-| `not-found/` | 404 ページ（`src/app/not-found.tsx`）のターミナル演出。`NotFoundTerminalClient` が `dynamic(..., { ssr: false })` で `TerminalWindow`（`src/components/ui/`。`@wterm/react` + `@wterm/just-bash`）をブラウザだけで読み込む。`styles/` は持たない（ページのレイアウトは `src/styles/pages/not-found.module.css`、ターミナルの見た目は `src/components/styles/ui/TerminalWindow.module.css`） |
+| `not-found/` | 404 ページ（`src/app/not-found.tsx`）のターミナル演出。`<main>` 全体を 1 枚のターミナルにする。ウィンドウ枠の `TerminalFrame`（`src/components/ui/`。wterm に依存しない Server Component）と、枠の中で端末の出力の体裁にした `<h1>`（404・ページが見つかりませんでした）とトップページへのリンクはサーバーで描画し、JavaScript の読み込み前・無効時も出る。端末そのものは `NotFoundTerminalClient` が `dynamic(..., { ssr: false })` で `TerminalShell`（`src/components/ui/`。`@wterm/react` + `@wterm/just-bash`）をブラウザだけで読み込み、ページ側が確保した領域（`.shell`）いっぱいに絶対配置する（読み込み後に高さが変わらない）。端末の中はサイトのテーマにかかわらず黒い背景のため、文字色・リンク色・`--focus-ring` は `TerminalFrame.module.css` の `.window` で定義する端末用の変数（`--terminal-*`）を使う。`styles/` は持たない（ページのレイアウトと見出しは `src/styles/pages/not-found.module.css`、枠の見た目は `src/components/styles/ui/TerminalFrame.module.css`）。wterm の CSS はレイヤーの外にあり上書きできないため、`TerminalShell` はインラインの `style` で背景・角丸・影を変える |
 
 ## 職務経歴書と agent view
 

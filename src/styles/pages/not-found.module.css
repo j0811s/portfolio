@@ -2,68 +2,114 @@
 @layer reset, variables, base, components, feature, page, utilities, overwrite;
 
 @layer page {
-  .container {
-    display: grid;
-    place-content: center;
-    place-items: center;
-    grid-template-columns: 1fr;
-    height: 100%;
-    color: var(--text-primary);
-    text-align: center;
-    gap: 0;
+  /* main はヘッダーとフッターの間の行いっぱいに伸びる（body の grid）。その中をターミナルで埋める */
+  .main {
+    display: flex;
+    flex-direction: column;
   }
 
-  .errorCode {
+  .terminal {
+    flex: 1 1 auto;
+  }
+
+  /* サーバーで描画する、端末の出力の体裁の見出しと戻るリンク */
+  .output {
+    display: grid;
+    gap: 0.75rem;
+    padding: clamp(1rem, 0.6rem + 1.7vw, 2rem) clamp(1rem, 0.6rem + 1.7vw, 2rem) 1rem;
     font-family: var(--font-mono);
-    font-size: clamp(6rem, 4rem + 8.5vw, 12rem);
+    font-size: var(--font-size-m);
+    line-height: 1.6;
+    color: var(--terminal-fg);
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
+  }
+
+  .command {
+    color: var(--terminal-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .prompt {
+    color: var(--terminal-muted);
+  }
+
+  .heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25em 0.75em;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--terminal-fg);
+  }
+
+  /*
+   * 大きな文字（WCAG の大きい文字）のため 3:1 で足りる。
+   * --theme-primary は背景 #0d1117 に対してライト（#ff7e0f）7.4:1・ダーク（#3a7fa8）4.3:1
+   */
+  .code {
+    font-size: clamp(3rem, 2.2rem + 3.4vw, 5rem);
     font-weight: 700;
-    line-height: 1;
     letter-spacing: -0.04em;
     color: var(--theme-primary);
-    text-shadow: 0 4px 24px color-mix(in srgb, var(--theme-primary) 30%, transparent);
-    margin-bottom: 0.25em;
   }
 
-  .titleWrapper {
-    margin-bottom: 1.5rem;
+  .message {
+    font-size: var(--font-size-xl);
   }
 
-  .pageSubTitle {
-    color: inherit;
-    font-size: var(--font-size-m);
-    opacity: 0.7;
-    margin-top: 1.5rem;
+  .description {
+    color: var(--terminal-muted);
   }
 
-  .divider {
-    width: 3rem;
-    height: 2px;
-    background-color: var(--bg-secondary);
-    border-radius: 9999px;
-    margin: 1.5rem auto 0;
-    box-shadow: var(--neumorphism-shadow-sm);
+  .hint {
+    font-size: var(--font-size-s);
+    color: var(--terminal-muted);
   }
 
-  .btn {
-    display: grid;
-    place-items: center;
-    place-content: center;
-    gap: 1.5rem;
-    margin-top: 2.5rem;
+  .hint kbd {
+    padding: 0 0.35em;
+    font-family: var(--font-mono);
+    color: var(--terminal-fg);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
   }
 
-  .terminalWrapper {
-    display: flex;
-    justify-content: center;
-    width: 100%;
-    /* grid アイテムとして端末の固定幅に押し広げられないようにする（WebKit は min-width: auto だと縮まない） */
-    min-width: 0;
-    margin-top: 3rem;
+  .links {
+    color: var(--terminal-muted);
   }
 
-  @media screen and (width >= 768px) {
-    .btn {
-      grid-template-columns: repeat(2, max-content);
-    }
+  .link {
+    color: var(--terminal-link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /*
+   * wterm をブラウザで読み込む場所。サーバー描画の時点で高さを確保し、読み込み後にレイアウトが動かないようにする。
+   * 端末は親いっぱいに絶対配置されるため（TerminalShell）、ここで大きさを決める。
+   * min-height は autoResize が 0 行にならないための下限（おおよそ 12 行分）
+   */
+  .shell {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 15rem;
+  }
+
+  /*
+   * wterm は入力中の枠線を消しているため、端末に入ったことが分かるよう代わりのリングを出す。
+   * .shell 自身の outline は絶対配置の端末の下に隠れるため、端末より後ろに重なる疑似要素で描く。
+   * wterm は読み込み時に自動で入力欄へフォーカスし、リングが出たままになることが多いため、
+   * 目立ちすぎないよう控えめな色にする（--terminal-muted も背景に対して 6.1:1 で 3:1 を満たす）
+   */
+  .shell:has(:focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 2px solid var(--terminal-muted);
+    border-radius: 4px;
+    pointer-events: none;
   }
 }

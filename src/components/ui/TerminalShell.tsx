@@ -6,24 +6,37 @@ import { Terminal, useTerminal } from '@wterm/react';
 import '@wterm/react/css';
 import { useRouter } from 'next/navigation';
 import { useCallback, useRef } from 'react';
-import styles from '@/src/components/styles/ui/TerminalWindow.module.css';
 
 const NAV_MARKER = 'WTERM_NAV:';
 
-interface TerminalWindowProps extends ShellOptions {
-  title?: string;
+/*
+ * wterm の CSS（@wterm/react/css）はレイヤーの外にあり、どのレイヤーの指定より強いため、上書きはインラインで行う。
+ * 親要素いっぱいに広げ（親は position: relative で高さを持つこと）、枠（TerminalFrame）の本体と同じ背景にして
+ * wterm 自身の角丸・影を消す（サーバーで描画した見出しと端末が 1 枚の画面に見えるように）
+ */
+const FILL_STYLE = {
+  position: 'absolute',
+  inset: 0,
+  height: 'auto',
+  borderRadius: 0,
+  boxShadow: 'none',
+  '--term-bg': 'var(--terminal-bg, #0d1117)',
+} as React.CSSProperties;
+
+interface TerminalShellProps extends ShellOptions {
   cols?: number;
   rows?: number;
-  autoResize?: boolean;
 }
 
-export default function TerminalWindow({
-  title = 'bash',
+/**
+ * just-bash のシェルをつないだ wterm の端末。ブラウザ専用のため `dynamic(..., { ssr: false })` で読み込む。
+ * 大きさは親要素に合わせて自動で変わる（autoResize）。ウィンドウ枠は `TerminalFrame` が受け持つ。
+ */
+export default function TerminalShell({
   cols = 80,
   rows = 24,
-  autoResize = false,
   ...shellOptions
-}: TerminalWindowProps) {
+}: TerminalShellProps) {
   const { ref, write } = useTerminal();
   const { push } = useRouter();
   const shellRef = useRef<BashShell | null>(null);
@@ -57,29 +70,16 @@ export default function TerminalWindow({
   }, []);
 
   return (
-    <div className={styles.window}>
-      <div className={styles.titleBar}>
-        <span className={styles.dotRed} />
-        <span className={styles.dotYellow} />
-        <span className={styles.dotGreen} />
-        <span className={styles.title}>{title}</span>
-      </div>
-      <div
-        className={styles.body}
-        style={autoResize ? { height: `${rows * 17 + 24}px` } : undefined}
-      >
-        <Terminal
-          ref={ref}
-          cols={cols}
-          rows={rows}
-          autoResize={autoResize}
-          style={autoResize ? { height: '100%' } : undefined}
-          theme="portfolio"
-          cursorBlink
-          onReady={handleReady}
-          onData={handleData}
-        />
-      </div>
-    </div>
+    <Terminal
+      ref={ref}
+      cols={cols}
+      rows={rows}
+      autoResize={true}
+      style={FILL_STYLE}
+      theme="portfolio"
+      cursorBlink
+      onReady={handleReady}
+      onData={handleData}
+    />
   );
 }

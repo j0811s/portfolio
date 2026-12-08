@@ -1,4 +1,4 @@
-import TerminalWindow from '@/src/components/ui/TerminalWindow';
+import TerminalShell from '@/src/components/ui/TerminalShell';
 
 const GREETING = [
   '$ find / -name "requested-page" 2>/dev/null',
@@ -20,9 +20,7 @@ const FILES: Record<string, string> = {
 
 export function NotFoundTerminal() {
   return (
-    <TerminalWindow
-      title="bash — 404"
-      autoResize={true}
+    <TerminalShell
       greeting={GREETING}
       files={FILES}
       cwd="/home/user"
