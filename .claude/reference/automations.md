@@ -61,3 +61,4 @@ GitHub Actions の障害で `release.yml` が長時間 `queued` のまま進ま�
 | サーバー | 用途 |
 |---------|------|
 | `context7` | Next.js・Hono・MicroCMS SDK 等の最新ドキュメントを会話中に参照（`use context7` と指示） |
+| `next-devtools` | 起動中の `next dev` からエラー・ルート・ビルドの状態を読む（`.mcp.json`。`npx -y next-devtools-mcp@latest` で毎回最新版を取得して起動する） |
