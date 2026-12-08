@@ -14,14 +14,14 @@
 
   /*
    * サーバーで描画する、bash の出力の体裁の見出しと戻るリンク（コマンドとその出力の並び）。
-   * 下の端末（wterm）の最初の行に続いて見えるよう、文字の大きさ・行の高さ・左右の余白を wterm の行にそろえる
-   * （wterm の既定: 14px・1 行 17px・余白 12px。字体は TerminalShell で --font-mono にそろえている）
+   * 下の端末（wterm）の最初の行に続いて見えるよう、文字の大きさ・左右の余白を wterm の行にそろえる
+   * （wterm の既定: 14px・余白 12px。字体は TerminalShell で --font-mono にそろえている）。読みやすさのため行間は wterm より広くとる
    */
   .output {
-    padding: 12px 12px 0;
+    padding: 12px 12px 12px;
     font-family: var(--font-mono);
     font-size: 14px;
-    line-height: 17px;
+    line-height: 1.7;
     color: var(--terminal-fg);
   }
 
@@ -64,6 +64,17 @@
   /* wterm の黄色（--term-color-3: #d7ba7d）と同じ。背景 #0d1117 に対して 10:1 */
   .code {
     color: #d7ba7d;
+  }
+
+  /* コマンドごとに少し間を空けて、どの出力がどのコマンドのものか分かるようにする */
+  .line + .result,
+  .result + .result,
+  .heading + .result {
+    margin-top: 0.15rem;
+  }
+
+  .result + .line {
+    margin-top: 0.9rem;
   }
 
   .link {
