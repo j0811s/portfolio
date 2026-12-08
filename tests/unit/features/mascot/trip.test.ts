@@ -90,7 +90,6 @@ describe('TripController', () => {
       face: null,
       mark: null,
     });
-    expect(t0 + OUT_MS + 60_000 - t0).toBeGreaterThanOrEqual(SLEEP_MS);
   });
 
   it('右下に着く前に 25 秒になったら、着いてから眠る', () => {
@@ -188,6 +187,12 @@ describe('TripController', () => {
     }
     expect(now - t0).toBeLessThan(SLEEP_MS);
     expect(pose).toMatchObject({ asleep: false, lying: false, facing: null });
+    // 最後の操作（t0）から SLEEP_MS ちょうどで眠る
+    expect(c.update(t0 + SLEEP_MS - 1, small).asleep).toBe(false);
+    expect(c.update(t0 + SLEEP_MS, small)).toMatchObject({
+      state: 'rest',
+      asleep: true,
+    });
     c.activity(now, 100);
     expect(c.update(now, small)).toMatchObject({
       state: 'walkHome',
@@ -269,5 +274,27 @@ describe('TripController', () => {
       c.activity(now, 500);
       expect(run(c, now, now + 999, env).state).toBe('home');
     }
+  });
+
+  it.each([
+    ['ポインターが無い（wink）', null, 'wink'],
+    ['ポインターが近い（caught）', 100, 'caught'],
+  ])('覗き始めの途中で操作されても、%s で x は左へ飛ばない', (_n, distance, expected) => {
+    const c = new TripController(t0);
+    // peekIn の途中（右の外 1260 から覗く位置 1220 へ向かう）まで進める
+    let now = t0;
+    let pose = c.update(now, env);
+    while (pose.state !== 'peekIn') {
+      now += FRAME;
+      pose = c.update(now, env);
+    }
+    now += FRAME * 4;
+    pose = c.update(now, env);
+    expect(pose.state).toBe('peekIn');
+    expect(pose.x).toBeGreaterThan(1220);
+    c.activity(now, distance);
+    const next = c.update(now + FRAME, env);
+    expect(next.state).toBe(expected);
+    expect(next.x).toBeGreaterThanOrEqual(pose.x);
   });
 });

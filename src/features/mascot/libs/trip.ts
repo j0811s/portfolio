@@ -244,7 +244,6 @@ export class TripController {
         }
         break;
       case 'wink':
-        this.x = Math.min(this.x, peekX);
         if (elapsed >= WINK_MS) {
           this.enter('peekOut', now);
         }
