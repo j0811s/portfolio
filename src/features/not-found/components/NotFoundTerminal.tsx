@@ -1,11 +1,27 @@
 import TerminalShell from '@/src/components/ui/TerminalShell';
 
-// 404 であることと戻るリンクは、上にサーバーで描画した行（not-found.tsx）が受け持つ。端末はその続きとして使い方だけを出す
-const GREETING = 'Try: \x1b[36mls\x1b[0m, \x1b[36mcat README.md\x1b[0m';
+/** 使えるスクリプト（README.md と、端末の最初の一覧で同じものを出す） */
+const COMMANDS: [string, string][] = [
+  ['bash top.sh', 'Go to the top page'],
+  ['bash blog.sh', 'Go to the blog'],
+  ['bash search.sh <word>', 'Search the blog'],
+  ['bash resume.sh', 'Go to the resume'],
+  ['bash contact.sh', 'Go to the contact form'],
+  ['bash back.sh', 'Go back to the previous page'],
+];
+
+const commandLines = (color: boolean) =>
+  COMMANDS.map(([command, description]) => {
+    const padded = command.padEnd(24);
+    return `  ${color ? `\x1b[36m${padded}\x1b[0m` : padded}${description}`;
+  });
+
+// 404 であることと戻るリンクは、上にサーバーで描画した行（not-found.tsx）が受け持つ。
+// 端末はその続きとして、使えるコマンドの一覧を最初に出す（cat README.md まで打たなくても分かるように）
+const GREETING = ['Available commands:', ...commandLines(true)].join('\r\n');
 
 const FILES: Record<string, string> = {
-  '/home/user/README.md':
-    '# Portfolio\n\nWelcome! This page does not exist.\n\nAvailable scripts:\n  bash top.sh             Go to the top page\n  bash blog.sh            Go to the blog\n  bash search.sh <word>   Search the blog\n  bash resume.sh          Go to the resume\n  bash contact.sh         Go to the contact form\n  bash back.sh            Go back to the previous page\n',
+  '/home/user/README.md': `# Portfolio\n\nWelcome! This page does not exist.\n\nAvailable scripts:\n${commandLines(false).join('\n')}\n`,
   '/home/user/top.sh': '#!/bin/bash\necho "[OK] Redirecting To /"\necho WTERM_NAV:/\n',
   '/home/user/blog.sh': '#!/bin/bash\necho "[OK] Redirecting To /blog/"\necho WTERM_NAV:/blog/\n',
   '/home/user/search.sh':

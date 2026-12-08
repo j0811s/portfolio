@@ -12,7 +12,7 @@ async function openTerminal(page: Page) {
 
   const terminal = page.locator('.wterm');
   // グリーティングが描画されれば BashShell の attach まで完了している
-  await expect(terminal).toContainText('Try: ls, cat README.md');
+  await expect(terminal).toContainText('Available commands:');
   const input = page.getByRole('textbox', { name: 'Terminal' });
   return { terminal, input };
 }
@@ -141,10 +141,8 @@ test('ls でファイル一覧が表示される', async ({ page }) => {
   await runCommand(input, 'ls');
   await waitForNextPrompt(terminal);
 
-  // README.md はグリーティング（Try: ls, cat README.md）にも含まれるため、ls でしか出ないファイル名で判定する
-  for (const file of ['top.sh', 'blog.sh', 'search.sh', 'resume.sh', 'contact.sh', 'back.sh']) {
-    await expect(terminal).toContainText(file);
-  }
+  // スクリプト名は最初のコマンドの一覧にも出るため、ls でしか出ない README.md で判定する
+  await expect(terminal).toContainText('README.md');
 });
 
 test('cat README.md でファイルの中身が表示される', async ({ page }) => {
@@ -153,7 +151,7 @@ test('cat README.md でファイルの中身が表示される', async ({ page }
   await runCommand(input, 'cat README.md');
 
   await expect(terminal).toContainText('Welcome! This page does not exist.');
-  await expect(terminal).toContainText('bash blog.sh');
+  await expect(terminal).toContainText('Available scripts:');
 });
 
 test('bash blog.sh で「/blog/」に遷移する', async ({ page }) => {
