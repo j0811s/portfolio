@@ -110,7 +110,8 @@
   }
 
   .result + .line,
-  .alert + .line {
+  .alert + .line,
+  .alert + .result {
     margin-top: 0.9rem;
   }
 

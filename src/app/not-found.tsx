@@ -37,12 +37,6 @@ export default function NotFound() {
                 お探しのページは移動・削除されたか、URL が間違っている可能性があります。
               </p>
             </div>
-            <p className={styles.line}>
-              <span className={styles.prompt} aria-hidden="true">
-                ${' '}
-              </span>
-              help
-            </p>
             {/* wterm は読み込み時に入力欄へフォーカスし、Tab を補完としてシェルに送るため、抜け方を示す */}
             <p className={styles.result}>
               <span aria-hidden="true"># </span>下の端末でコマンドを入力できます。端末から抜けるには{' '}
