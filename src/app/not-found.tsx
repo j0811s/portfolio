@@ -16,28 +16,58 @@ export default function NotFound() {
            * 端末（wterm）はブラウザだけで読み込むため、読み込み前や JavaScript が無くても見出しとリンクが出る
            */}
           <div className={styles.output}>
-            <p className={styles.command}>
+            <p className={styles.line}>
               <span className={styles.prompt} aria-hidden="true">
-                $
-              </span>{' '}
+                ${' '}
+              </span>
               curl -I $REQUEST_URL
             </p>
-            <h1 className={styles.heading}>
-              <span className={styles.code}>404</span>{' '}
-              <span className={styles.message}>ページが見つかりませんでした</span>
-            </h1>
-            <p className={styles.description}>
-              お探しのページは移動・削除されたか、URL が間違っている可能性があります。
+            <p className={styles.result}>HTTP/2 404 Not Found</p>
+            <p className={styles.line}>
+              <span className={styles.prompt} aria-hidden="true">
+                ${' '}
+              </span>
+              mascot say
+            </p>
+            {/* アスキーアートのマスコット（左下のロボットと同じ形）が、吹き出しで見出しを話す */}
+            <div className={styles.say}>
+              <pre className={styles.robot} aria-hidden="true">
+                <span className={styles.antenna}>{'      ●'}</span>
+                {'\n      |\n  .-------.\n [|'}
+                <span className={styles.eyes}>{' o   o '}</span>
+                {"|]\n  |       |\n  '-------'\n    ▀   ▀"}
+              </pre>
+              <div className={styles.bubble}>
+                <h1 className={styles.heading}>
+                  <span className={styles.code}>404</span>{' '}
+                  <span className={styles.message}>ページが見つかりませんでした</span>
+                </h1>
+                <p className={styles.description}>
+                  お探しのページは移動・削除されたか、URL が間違っている可能性があります。
+                </p>
+              </div>
+            </div>
+            <p className={styles.line}>
+              <span className={styles.prompt} aria-hidden="true">
+                ${' '}
+              </span>
+              help
             </p>
             {/* wterm は読み込み時に入力欄へフォーカスし、Tab を補完としてシェルに送るため、抜け方を示す */}
-            <p className={styles.hint}>
-              下の端末でコマンドを入力できます。端末から抜けるには <kbd>Esc</kbd> の後に{' '}
-              <kbd>Tab</kbd>（戻るときは <kbd>Shift</kbd>+<kbd>Tab</kbd>）を押します。
+            <p className={styles.result}>
+              <span aria-hidden="true"># </span>下の端末でコマンドを入力できます。端末から抜けるには{' '}
+              <kbd>Esc</kbd> → <kbd>Tab</kbd>（戻るときは <kbd>Shift</kbd>+<kbd>Tab</kbd>）
             </p>
-            <p className={styles.links}>
-              <span aria-hidden="true">→ </span>
+            <p className={styles.line}>
+              <span className={styles.prompt} aria-hidden="true">
+                ${' '}
+              </span>
               <Link href="/" className={styles.link}>
-                トップページへ戻る
+                <span aria-hidden="true">cd / </span>
+                <span className={styles.comment} aria-hidden="true">
+                  #{' '}
+                </span>
+                <span className={styles.comment}>トップページへ戻る</span>
               </Link>
             </p>
           </div>
