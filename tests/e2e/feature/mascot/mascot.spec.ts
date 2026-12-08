@@ -176,18 +176,28 @@ test.describe('出かける流れ', () => {
   };
 
   /**
-   * 歩いて帰り、家に着くまで待つ。歩くのに 10 秒以上かかるため、操作しないと着いた次のフレームでまた出かけてしまい、
-   * home を観測できない。そこで歩くあいだ 5 秒ごとにキーを押す（歩いて帰る反応は変わらず、着いたあとの 10 秒を稼げる）
+   * data-trip・data-pose・data-face の変わり目を、時計の時刻つきで記録する。
+   * びっくり（0.5 秒）や寝ぼけ（1.7 秒）は短く、時計が実時間でも進むため、遅いブラウザでは
+   * 値を直接見る方法だと取りこぼす。記録を見れば、通ったかどうかをあとから確かめられる
    */
-  const advanceHome = async (page: Page) => {
-    await advanceUntil(page, 'data-trip', 'walkHome');
-    for (let elapsed = 0; elapsed < 90_000; elapsed += STEP_MS) {
-      if (elapsed % 5000 === 0) await page.keyboard.press('Shift');
-      if ((await mascot(page).getAttribute('data-trip')) === 'home') return;
-      await page.clock.runFor(STEP_MS);
-    }
-    await expect(mascot(page)).toHaveAttribute('data-trip', 'home', { timeout: 1000 });
-  };
+  const startRecording = (page: Page) =>
+    page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-mascot]');
+      if (!el) throw new Error('mascot not found');
+      const log: { key: string; t: number }[] = [];
+      (window as unknown as { __mascotLog: typeof log }).__mascotLog = log;
+      new MutationObserver((records) => {
+        for (const r of records) {
+          const name = r.attributeName ?? '';
+          log.push({ key: `${name}:${el.getAttribute(name)}`, t: performance.now() });
+        }
+      }).observe(el, { attributes: true, attributeFilter: ['data-trip', 'data-pose', 'data-face'] });
+    });
+
+  const recorded = (page: Page) =>
+    page.evaluate(
+      () => (window as unknown as { __mascotLog: { key: string; t: number }[] }).__mascotLog
+    );
 
   /** スクロールバーの溝を除いた画面の幅（RobotRenderer・PageTop と同じ） */
   const viewportWidth = (page: Page) => page.evaluate(() => document.documentElement.offsetWidth);
@@ -202,6 +212,10 @@ test.describe('出かける流れ', () => {
     const m = mascot(page);
     await expect(m).toHaveAttribute('data-trip', 'home');
     await expect(m).toHaveAttribute('data-pose', 'stand');
+    // 最後の操作の時刻を決める（ここから 10 秒で出かけ、25 秒で眠る）
+    await startRecording(page);
+    await page.keyboard.press('Shift');
+    const lastInputAt = await page.evaluate(() => performance.now());
 
     // 最後の操作から 10 秒で歩き出す（にっこり）
     await advanceUntil(page, 'data-trip', 'walkOut');
@@ -227,10 +241,16 @@ test.describe('出かける流れ', () => {
     expect(rest.x + rest.width).toBeLessThanOrEqual(width - 92 + 1);
     expect(Math.abs(viewportHeight - (rest.y + rest.height) - 20)).toBeLessThanOrEqual(1);
 
-    // 最後の操作から 25 秒で寝転んで眠る
+    // 最後の操作から 25 秒たつまでは寝転ばず、右下で休んでから寝転んで眠る
     await advanceUntil(page, 'data-pose', 'lie');
     await expect(m).toHaveAttribute('data-trip', 'rest');
     await expect(m).toHaveAttribute('data-face', 'sleep');
+    const log = await recorded(page);
+    const keys = log.map((entry) => entry.key);
+    const lieAt = log.find((entry) => entry.key === 'data-pose:lie')?.t ?? Number.NaN;
+    expect(lieAt - lastInputAt).toBeGreaterThanOrEqual(24_800);
+    expect(keys.indexOf('data-trip:rest')).toBeGreaterThanOrEqual(0);
+    expect(keys.indexOf('data-trip:rest')).toBeLessThan(keys.indexOf('data-pose:lie'));
   });
 
   test('覗いているところへポインターを近づけると、びっくりして帰る', async ({ page }) => {
@@ -238,27 +258,36 @@ test.describe('出かける流れ', () => {
     await advanceUntil(page, 'data-trip', 'peeking');
 
     // 入れ物の中心から 100px 左（180px より近い）へポインターを動かす
+    await startRecording(page);
     const box = await containerBox(page);
     await page.mouse.move(Math.max(box.x + box.width / 2 - 100, 1), box.y + box.height / 2);
 
-    await expect(m).toHaveAttribute('data-trip', 'caught');
-    await expect(m).toHaveAttribute('data-face', 'surprise');
-
+    // びっくりは 0.5 秒しか続かないので、記録で確かめる
     await advanceUntil(page, 'data-trip', 'walkHome');
     await expect(m).toHaveAttribute('data-face', 'shy');
+    const keys = (await recorded(page)).map((entry) => entry.key);
+    expect(keys).toContain('data-trip:caught');
+    expect(keys).toContain('data-face:surprise');
+    expect(keys.indexOf('data-trip:caught')).toBeLessThan(keys.indexOf('data-trip:walkHome'));
 
-    await advanceHome(page);
+    await advanceUntil(page, 'data-trip', 'home');
   });
 
   test('寝ているときに操作すると寝ぼけてから、左下へ帰る', async ({ page }) => {
     const m = mascot(page);
     await advanceUntil(page, 'data-pose', 'lie');
 
+    await startRecording(page);
     await page.keyboard.press('Shift');
-    await expect(m).toHaveAttribute('data-trip', 'wake');
-    await expect(m).toHaveAttribute('data-face', 'sleepy');
 
-    await advanceHome(page);
+    // 寝ぼけは短いので、記録で確かめる
+    await advanceUntil(page, 'data-trip', 'walkHome');
+    const keys = (await recorded(page)).map((entry) => entry.key);
+    expect(keys).toContain('data-trip:wake');
+    expect(keys).toContain('data-face:sleepy');
+    expect(keys.indexOf('data-trip:wake')).toBeLessThan(keys.indexOf('data-trip:walkHome'));
+
+    await advanceUntil(page, 'data-trip', 'home');
 
     // 左下（left 20px, bottom 20px）に戻る
     const box = await containerBox(page);

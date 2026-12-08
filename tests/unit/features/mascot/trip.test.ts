@@ -253,6 +253,25 @@ describe('TripController', () => {
     expect(p).toMatchObject({ state: 'home', x: 0, y: 0 });
   });
 
+  it('家に帰り着いたら、着いてから 10 秒は出かけない', () => {
+    const c = new TripController(t0);
+    // 歩いて出かけている途中で操作して、家へ帰る。帰るのに 10 秒以上かかり、最後の操作は着いたときには 10 秒より前になる
+    const start = t0 + OUT_MS + 20_000;
+    const out = run(c, t0, start, env);
+    expect(out.x).toBeGreaterThan(600);
+    c.activity(start, 500);
+    let arrivedAt = Number.NaN;
+    for (let t = start; t < start + 30_000; t += FRAME) {
+      if (c.update(t, env).state === 'home') {
+        arrivedAt = t;
+        break;
+      }
+    }
+    expect(arrivedAt).toBeGreaterThan(start + OUT_MS);
+    expect(c.update(arrivedAt + OUT_MS - 100, env).state).toBe('home');
+    expect(run(c, arrivedAt + OUT_MS - 100, arrivedAt + OUT_MS + 100, env).state).toBe('walkOut');
+  });
+
   it('出かけているときに画面の幅が狭くなっても、x は画面の右の外を越えない', () => {
     const { c, now } = peekingAt();
     const narrow: TripEnv = { viewportW: 375, size: 60, reduced: false };

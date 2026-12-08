@@ -212,7 +212,8 @@ export class TripController {
       case 'home':
         this.x = 0;
         this.y = 0;
-        if (!env.reduced && now - this.lastActive >= OUT_MS) {
+        // 歩いて帰ってきたときは、最後の操作が何十秒も前でも、着いてから OUT_MS は出かけない（enteredAt が着いた時刻）
+        if (!env.reduced && now - Math.max(this.lastActive, this.enteredAt) >= OUT_MS) {
           this.enter('walkOut', now);
         }
         break;
