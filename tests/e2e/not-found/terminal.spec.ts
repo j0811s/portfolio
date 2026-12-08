@@ -12,7 +12,7 @@ async function openTerminal(page: Page) {
 
   const terminal = page.locator('.wterm');
   // グリーティングが描画されれば BashShell の attach まで完了している
-  await expect(terminal).toContainText('HTTP 404 — Page Not Found');
+  await expect(terminal).toContainText('Try: ls, cat README.md');
   const input = page.getByRole('textbox', { name: 'Terminal' });
   return { terminal, input };
 }
@@ -40,7 +40,9 @@ test('存在しないページで 404 のターミナルが表示される', asy
   const { terminal } = await openTerminal(page);
 
   await expect(page.getByRole('heading', { name: HEADING_NAME })).toBeVisible();
-  await expect(terminal).toContainText('find: "requested-page": No such file or directory');
+  await expect(page.getByRole('main')).toContainText('HTTP/2 404 Not Found');
+  // 404 であることは上の行（サーバー描画）が伝えるため、端末は使い方だけを出す
+  await expect(terminal).not.toContainText('HTTP 404');
 });
 
 test('見出しとトップページへのリンクがターミナルの中にある', async ({ page }) => {

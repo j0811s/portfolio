@@ -21,6 +21,9 @@ const FILL_STYLE = {
   borderRadius: 0,
   boxShadow: 'none',
   '--term-bg': 'var(--terminal-bg, #0d1117)',
+  // サーバーで描画した上の行（404 ページの見出しなど）と字体をそろえ、上の余白を消して続けて見せる
+  '--term-font-family': 'var(--font-mono)',
+  paddingTop: 0,
 } as React.CSSProperties;
 
 interface TerminalShellProps extends ShellOptions {

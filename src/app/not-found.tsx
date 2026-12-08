@@ -24,8 +24,7 @@ export default function NotFound() {
             </p>
             <p className={styles.result}>HTTP/2 404 Not Found</p>
             <h1 className={styles.heading}>
-              <span className={styles.code}>404</span>{' '}
-              <span className={styles.message}>ページが見つかりませんでした</span>
+              <span className={styles.code}>404</span> <span>ページが見つかりませんでした</span>
             </h1>
             <p className={styles.result}>
               お探しのページは移動・削除されたか、URL が間違っている可能性があります。

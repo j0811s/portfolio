@@ -1,13 +1,7 @@
 import TerminalShell from '@/src/components/ui/TerminalShell';
 
-const GREETING = [
-  '$ find / -name "requested-page" 2>/dev/null',
-  '\x1b[31mfind: "requested-page": No such file or directory\x1b[0m',
-  '',
-  '\x1b[33m  HTTP 404 — Page Not Found\x1b[0m',
-  '',
-  'Try: \x1b[36mls\x1b[0m, \x1b[36mcat README.md\x1b[0m',
-].join('\r\n');
+// 404 であることと戻るリンクは、上にサーバーで描画した行（not-found.tsx）が受け持つ。端末はその続きとして使い方だけを出す
+const GREETING = 'Try: \x1b[36mls\x1b[0m, \x1b[36mcat README.md\x1b[0m';
 
 const FILES: Record<string, string> = {
   '/home/user/README.md':

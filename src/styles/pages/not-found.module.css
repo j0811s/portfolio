@@ -12,26 +12,22 @@
     flex: 1 1 auto;
   }
 
-  /* サーバーで描画する、bash の出力の体裁の見出しと戻るリンク（コマンドとその出力の並び） */
+  /*
+   * サーバーで描画する、bash の出力の体裁の見出しと戻るリンク（コマンドとその出力の並び）。
+   * 下の端末（wterm）の最初の行に続いて見えるよう、文字の大きさ・行の高さ・左右の余白を wterm の行にそろえる
+   * （wterm の既定: 14px・1 行 17px・余白 12px。字体は TerminalShell で --font-mono にそろえている）
+   */
   .output {
-    display: grid;
-    gap: 0.25rem;
-    padding: clamp(1rem, 0.6rem + 1.7vw, 2rem) clamp(1rem, 0.6rem + 1.7vw, 2rem) 1rem;
+    padding: 12px 12px 0;
     font-family: var(--font-mono);
-    font-size: var(--font-size-s);
-    line-height: 1.6;
+    font-size: 14px;
+    line-height: 17px;
     color: var(--terminal-fg);
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
   }
 
   .line {
-    margin-top: 0.5rem;
     color: var(--terminal-fg);
     overflow-wrap: anywhere;
-  }
-
-  .line:first-child {
-    margin-top: 0;
   }
 
   .prompt {
@@ -44,39 +40,30 @@
     overflow-wrap: anywhere;
   }
 
+  /* 行の高さを変えないよう、枠線は内側に引いて上下の余白を持たせない */
   .result kbd {
-    padding: 0 0.35em;
+    padding: 0 0.25em;
     font-family: var(--font-mono);
+    font-size: inherit;
+    line-height: inherit;
     color: var(--terminal-fg);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 4px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
   }
 
+  /* 見出しも端末の 1 行として、大きさは変えずに色と太さで目立たせる */
   .heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.25em 0.75em;
-    margin: 0.25rem 0;
+    margin: 0;
     font-family: var(--font-mono);
-    font-weight: 500;
-    line-height: 1.2;
+    font-size: inherit;
+    font-weight: 700;
+    line-height: inherit;
     color: var(--terminal-fg);
   }
 
-  /*
-   * 大きな文字（WCAG の大きい文字）のため 3:1 で足りる。
-   * --theme-primary は背景 #0d1117 に対してライト（#ff7e0f）7.4:1・ダーク（#3a7fa8）4.3:1
-   */
+  /* wterm の黄色（--term-color-3: #d7ba7d）と同じ。背景 #0d1117 に対して 10:1 */
   .code {
-    font-size: clamp(2.25rem, 1.8rem + 2vw, 3.5rem);
-    font-weight: 700;
-    letter-spacing: -0.04em;
-    color: var(--theme-primary);
-  }
-
-  .message {
-    font-size: var(--font-size-l);
+    color: #d7ba7d;
   }
 
   .link {
