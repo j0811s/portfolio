@@ -125,7 +125,7 @@ M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/goo
 
 ## react-doctor
 
-`npx -y react-doctor@latest . --verbose` の指摘は 0 件を維持する。誤検知・意図的なものは該当行の直前に `react-doctor-disable-next-line <rule> -- <理由>` を書いて抑制する（現在 6 箇所: `LoginForm` の callbackUrl、`credentialsSignIn.ts` の 401 を含む応答の読み取り、`offline/page.tsx` の a 要素、`site.ts` の `new URL`、`PageTop` / `DrawerMenu` のポータル先 `document.body`）。
+`npx -y react-doctor@latest . --verbose --no-score` の指摘は 0 件を維持する（`--no-score` はスコアの API・共有 URL・クラッシュ報告に、プロジェクト名やスコアを送らないため）。誤検知・意図的なものは該当行の直前に `react-doctor-disable-next-line <rule> -- <理由>` を書いて抑制する（現在 6 箇所: `LoginForm` の callbackUrl、`credentialsSignIn.ts` の 401 を含む応答の読み取り、`offline/page.tsx` の a 要素、`site.ts` の `new URL`、`PageTop` / `DrawerMenu` のポータル先 `document.body`）。
 
 ## マスコット
 

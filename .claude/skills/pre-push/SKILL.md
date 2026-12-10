@@ -1,6 +1,6 @@
 ---
 name: pre-push
-description: git push前に品質ゲート（check → build → test → e2e → コードレビュー）を一括実行し、全てパスしたことを確認してから push を促す。
+description: git push前に品質ゲート（check → test → e2e またはビルド → コードレビュー）を一括実行し、全てパスしたことを確認してから push を促す。
 ---
 
 # Pre-Push Quality Gate
@@ -32,32 +32,32 @@ npm run check
 エラーがあれば `/biome-autofix` を実行する。
 修正不可能なエラーがある場合はここで停止してユーザーに報告する。
 
-### 3. プロダクションビルド
+### 3. テストとビルド
+
+ユニットテストは毎回実行する：
 
 ```bash
-npm run build
+npx vitest run
 ```
 
-ビルドエラーがあれば修正を提案する。
-
-### 4. テストの実行（変更内容に応じて）
-
-`tests/unit/` 配下のファイルが関係する場合：
-
-```bash
-npm run test -- --run
-```
-
-`tests/e2e/` 配下のファイルが関係する場合：
+`src/` または `tests/e2e/` に変更がある場合は e2e を実行する。e2e は毎回本番ビルドしてから始まるため、ビルドの確認も兼ねる（`npm run build` は別に実行しない）：
 
 ```bash
 npm run e2e
 ```
 
-### 5. コードレビュー
+e2e を実行しない場合（設定ファイル・ドキュメントだけの変更など）は、ビルドだけを確かめる：
+
+```bash
+npm run build
+```
+
+失敗したら原因を調べて修正を提案する。
+
+### 4. コードレビュー
 
 1. `git diff HEAD` で変更内容を確認する（未コミット変更が無い場合は `git diff main...HEAD`）
-2. `.tsx` / `.jsx` の変更がある場合は `/react-doctor` を実行し、優先度「高」「中」の問題が消えるまで修正する（「低」は許容）
+2. `.tsx` / `.jsx` の変更がある場合は `/react-doctor` を実行し、指摘が 0 件になるまで修正する。誤検知・意図的なものは、`.claude/reference/architecture.md` の「react-doctor」の節に従って理由付きで抑制する
 3. `code-reviewer` エージェントを起動する（常時）
 4. 変更内容に応じて追加エージェントを起動する：
 
@@ -69,16 +69,16 @@ npm run e2e
    | JSDoc・コメントの追加 | `pr-review-toolkit:comment-analyzer` |
    | 認証・API・フォーム変更 | `security-reviewer` |
 
-### 6. 結果サマリーの報告
+### 5. 結果サマリーの報告
 
 全ステップの結果を表にまとめて報告する：
 
 | ステップ | 結果 |
 |---------|------|
 | Biome check | ✅ / ❌ |
-| Build | ✅ / ❌ |
-| Unit test | ✅ / ❌ / スキップ |
-| E2E test | ✅ / ❌ / スキップ |
+| Unit test | ✅ / ❌ |
+| E2E test（ビルドを含む） | ✅ / ❌ / スキップ |
+| Build（e2e をスキップしたとき） | ✅ / ❌ / — |
 | レビュー | Must 指摘 n 件 / 問題なし |
 
 Must（要修正）の指摘が残っている場合は push を促さず、修正を提案する。

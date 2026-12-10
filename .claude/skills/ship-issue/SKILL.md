@@ -80,8 +80,20 @@ git switch -c <type>/<N>-<slug>   # 例: feat/12-blog-rss, fix/15-toc-anchor
 
 ## 5. コミット・push・PR 作成
 
-コミットは Conventional Commits 形式・日本語 subject（`wrap-up` スキルの型表に準拠）、末尾に Co-Authored-By 行。
-**コミットの型がリリースのバージョンを決める**（`feat` → minor、`fix` → patch、`!:` / `BREAKING CHANGE` → major、それ以外のみ → リリースなし）ので、型は変更内容に正確に合わせる。
+コミットは Conventional Commits 形式（`<type>: <日本語の subject>`。scope は付けない。例: `feat: 404 の端末に使えるコマンドの一覧を出す`）、末尾に Co-Authored-By 行。
+
+| 型 | 用途 | リリース |
+|----|------|---------|
+| `feat` | 新機能 | minor |
+| `fix` | バグ修正 | patch |
+| `docs` | ドキュメントのみの変更 | なし |
+| `style` | フォーマットの修正（ロジック変更なし） | なし |
+| `refactor` | リファクタリング | なし |
+| `test` | テストの追加・修正 | なし |
+| `chore` | ビルド・設定・ツールの変更 | なし |
+
+破壊的変更は `feat!:` のように `!` を付けるか、本文に `BREAKING CHANGE:` を書く（major）。
+**コミットの型がリリースのバージョンを決める**ので、型は変更内容に正確に合わせる。
 
 🛑 **STOP: コミット内容と PR タイトル・本文の承認を得る。**
 
