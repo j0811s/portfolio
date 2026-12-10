@@ -2,7 +2,6 @@
 name: propose-issues
 description: 次に取り組む GitHub Issue の候補を洗い出し、選ばれたものを Issue として作成する。コードベース・セッションの残課題・本番の状態・依存パッケージを調べる。「次に何をやるか」「Issue のネタ」「改善点を洗い出して」と言われたとき、または /ship-issue に渡す Issue が無いときに使う。
 argument-hint: "[code] [sessions] [prod] [deps]（省略時は全部）"
-disable-model-invocation: true
 ---
 
 # Propose Issues
@@ -37,7 +36,7 @@ gh issue list --state all --limit 200 --json number,title,state,labels
 
 ```bash
 npm run check 2>&1 | tail -40                          # Biome の warning
-npx -y react-doctor@latest . --verbose 2>&1 | tail -60  # React の問題（優先度「高」「中」のみ採用）
+npx -y react-doctor@latest . --verbose --no-score 2>&1 | tail -60  # React の問題（優先度「高」「中」のみ採用）
 git grep -n -E 'TODO|FIXME|HACK|XXX' -- src tests
 ```
 

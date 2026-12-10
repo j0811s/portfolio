@@ -12,9 +12,8 @@
 
 1. `git add` とステージング確認
 2. `npm run check`（`src/` 全体）
-3. `npm run build`
-4. `npm run test` / `npm run e2e`（変更内容に応じて）
-5. コードレビュー（react-doctor → code-reviewer → 変更内容に応じた追加エージェント）
+3. ユニットテスト（毎回）と、`src/`・`tests/e2e/` に変更があれば `npm run e2e`（本番ビルドを含む）。e2e を実行しないときは `npm run build`
+4. コードレビュー（react-doctor → code-reviewer → 変更内容に応じた追加エージェント）
 
 さらに包括的なレビューが必要な場合は `/pr-review-toolkit:review-pr` を実行する
 （レビュー対象を絞る例: `/pr-review-toolkit:review-pr errors tests`）。

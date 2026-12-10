@@ -13,9 +13,9 @@
 
 | スキル | 提供元 | 用途 |
 |--------|--------|------|
-| `/pre-push` | `.claude/skills/` | push・PR 作成前の品質ゲート（check → build → test → e2e → コードレビュー） |
-| `/wrap-up` | `.claude/skills/` | 未コミット変更を論理単位で conventional commit し、JSDoc・セッションサマリーを更新 |
-| `/biome-autofix` | `.claude/skills/` | Biome の自動修正可能なエラーを一括適用し、残りを報告 |
+| `/pre-push` | `.claude/skills/` | push・PR 作成前の品質ゲート（check → test → e2e またはビルド → コードレビュー） |
+| `/wrap-up` | `.claude/skills/` | セッション終了時に JSDoc を見直し、`docs/sessions/` にセッションサマリーを書く（コミットはしない。`/wrap-up` と打ったときだけ動く） |
+| `/biome-autofix` | `.claude/skills/` | `biome check --write src` で自動修正（import の並び替えを含む）を一括適用し、残りを報告 |
 | `/ship-issue <番号>` | `.claude/skills/` | Issue から PR 作成・CI 通過まで進め、マージは人間に委ねて終了する（「ファイル編集後のワークフロー」参照） |
 | `/propose-issues` | `.claude/skills/` | 根拠付きの Issue 候補を提示し、選んだものを作成 |
 | `/share-claude:review-skill <スキル名>` | share-claude プラグイン | スキル（SKILL.md）を Claude Code 公式ドキュメントに照らしてレビューし、修正候補を提示 |
@@ -32,7 +32,7 @@
 ## pr-review-toolkit エージェント（プラグイン）
 
 変更内容に応じて以下を使い分ける。`code-reviewer` と `security-reviewer` はプロジェクト固有のため上記を優先する。
-これらのレビューエージェントは `/pre-push` のステップ5（コードレビュー）から変更内容に応じて自動起動される。
+これらのレビューエージェントは `/pre-push` のステップ4（コードレビュー）から変更内容に応じて自動起動される。
 
 | エージェント | 使うタイミング |
 |-------------|--------------|
