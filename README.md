@@ -18,7 +18,7 @@ Next.js (App Router) + MicroCMS で構築したポートフォリオサイト。
 | 状態管理 | Jotai |
 | スタイル | CSS Modules |
 | 3D 描画 | three（ログイン後のページの左下に出すドット絵のロボット） |
-| フォント | next/font（M PLUS Rounded 1c / JetBrains Mono をビルド時に自己ホスト） |
+| フォント | next/font（Noto Sans JP / JetBrains Mono をビルド時に自己ホスト） |
 | Lint / Format | Biome |
 | ユニットテスト | Vitest |
 | E2E テスト | Playwright |

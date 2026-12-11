@@ -1,0 +1,7 @@
+/*
+ * カスケードレイヤーの順番だけを宣言する。layout.tsx で最初に import する。
+ * index.css の @import（kiso.css・hybrid.css）は、本番ビルドで index.css 本体より前に置かれる。
+ * そのため index.css の中で宣言しても、@import した層（reset・components）が先に並ぶことがある。
+ * このファイルを先に読み込ませて、どのチャンク構成でも順番を保つ。
+ */
+@layer reset, variables, base, components, feature, page, utilities, overwrite;

@@ -1,12 +1,18 @@
-@import "kiso.css" layer(reset);
+/*
+ * レイヤーの順番は最初に現れた @layer で決まる。ここでの宣言は、ソースの上で @import の layer() より前に置くためのもの。
+ * 本番ビルドでは @import の中身がこのファイルより前に置かれるため、順番は layout.tsx で最初に読み込む layers.css で保つ
+ */
 @layer reset, variables, base, components, feature, page, utilities, overwrite;
+@import "kiso.css" layer(reset);
+/* コードハイライトのテーマ。レイヤーの外に置くと記事側の色や余白を上書きできないため、components 層に入れる */
+@import "highlight.js/styles/hybrid.css" layer(components);
 
 @layer variables {
   :root {
     scrollbar-gutter: stable;
     --page-width: 1280px;
     --font-mono: var(--font-jetbrains-mono), monospace;
-    --font-sans: var(--font-m-plus-rounded), sans-serif;
+    --font-sans: var(--font-noto-sans-jp), sans-serif;
     --font-size: 16;
     --font-size-s: clamp(0.8125rem, 0.7866rem + 0.1105vw, 0.875rem);
     --font-size-m: clamp(0.875rem, 0.8232rem + 0.221vw, 1rem);
@@ -34,6 +40,11 @@
      * --theme-primary（ライトのオレンジ #ff7e0f）は背景 #e8eaf0 に対して 2.12:1 で足りないため、リングには使わない（#96）
      */
     --focus-ring: var(--text-primary);
+    /*
+     * コードブロックの枠線。コードの背景（hybrid の #1d1f21）は、ライトのページ背景とは差が大きい。
+     * ダークのページ背景 #1a1c1e とはほぼ同じ（1.03:1）ため、ダークだけ枠線を出す
+     */
+    --code-block-border: transparent;
   }
 
   :root[data-theme="light"] {
@@ -50,6 +61,7 @@
     --text-secondary: #5f6169;
     --text-on-theme-primary: #1a1c1e;
     --error: #e53935;
+    --code-block-border: transparent;
   }
 
   :root[data-theme="dark"] {
@@ -66,6 +78,7 @@
     --text-secondary: #a9a9aa;
     --text-on-theme-primary: #000000;
     --error: #f87171;
+    --code-block-border: #474c53;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -83,6 +96,7 @@
       --text-secondary: #a9a9aa;
       --text-on-theme-primary: #000000;
       --error: #f87171;
+      --code-block-border: #474c53;
     }
   }
 }
