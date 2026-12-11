@@ -1,5 +1,6 @@
+// レイヤーの順番の宣言。ほかのどの CSS よりも先に読み込む（src/styles/layers.css のコメント参照）
+import '../styles/layers.css';
 import '@fortawesome/fontawesome-svg-core/styles.css';
-import 'highlight.js/styles/hybrid.css';
 import '../styles/index.css';
 import { SITE_META } from '@/src/constants/site';
 import { swRegisterScript } from '@/src/libs/pwa/registerServiceWorker';
@@ -8,17 +9,17 @@ import type { Metadata, Viewport } from 'next';
 import { GoogleAnalytics } from '@next/third-parties/google';
 import { GoogleTagManager } from '@next/third-parties/google';
 import { config } from '@fortawesome/fontawesome-svg-core';
-import { JetBrains_Mono, M_PLUS_Rounded_1c } from 'next/font/google';
+import { JetBrains_Mono, Noto_Sans_JP } from 'next/font/google';
 
 config.autoAddCss = false;
 
 // next/font でビルド時に自己ホストし、CSS 変数として index.css の --font-sans / --font-mono から参照する
-const mPlusRounded = M_PLUS_Rounded_1c({
-  weight: ['400', '500', '700'],
+// 可変フォントのため weight は指定しない（ウェイトごとにファイルを分けずに済む。unicode-range で分割された各ファイルが全ウェイトを含む）
+const notoSansJp = Noto_Sans_JP({
   // 日本語のグリフは unicode-range で分割配信されるため、プリロード対象のサブセットは指定しない
   preload: false,
   display: 'swap',
-  variable: '--font-m-plus-rounded',
+  variable: '--font-noto-sans-jp',
 });
 const jetBrainsMono = JetBrains_Mono({
   weight: ['400', '500'],
@@ -63,7 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="ja"
-      className={`${mPlusRounded.variable} ${jetBrainsMono.variable}`}
+      className={`${notoSansJp.variable} ${jetBrainsMono.variable}`}
       suppressHydrationWarning
     >
       <head>

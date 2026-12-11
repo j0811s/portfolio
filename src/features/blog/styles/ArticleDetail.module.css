@@ -56,6 +56,16 @@
     line-height: 1.8;
   }
 
+  /* 段落の間が行の間（約 0.8em）と変わらず切れ目が見えなかったため、段落の前は広く空ける（見出し以外の、直前の要素すべてが対象） */
+  .postContent * + p {
+    margin-top: 1.5em;
+  }
+
+  /* 見出しの直後の段落は、見出しとのまとまりが分かるよう近づける */
+  .postContent :is(h2, h3, h4, h5, h6) + p {
+    margin-top: 1rem;
+  }
+
   .postContent a {
     color: var(--text-link-color);
   }
@@ -74,8 +84,8 @@
     list-style-type: inherit;
     color: inherit;
     font-size: clamp(1rem, 0.9482rem + 0.221vw, 1.125rem);
-    line-height: 1.6;
-    margin: 1em 0 0;
+    line-height: 1.8;
+    margin: 0.5em 0 0;
   }
 
   .postContent > ul > li:first-of-type,
@@ -120,7 +130,8 @@
 
   .postContent th {
     background-color: var(--bg-secondary);
-    color: var(--theme-primary);
+    /* --theme-primary は --bg-secondary の上で ライト 1.95:1・ダーク 3.51:1 で AA（4.5:1）に届かないため、本文と同じ色にする */
+    color: var(--text-primary);
     font-weight: 700;
     letter-spacing: 0.03em;
   }
@@ -140,11 +151,14 @@
     font-size: var(--font-size-s);
     font-family: var(--font-mono);
     color: #abb2bf;
+    border: 1px solid var(--code-block-border);
+    border-bottom: none;
     box-shadow: var(--neumorphism-shadow);
   }
 
+  /* 行間が 1 だと行どうしが詰まって読みにくいため、本文に近い 1.7 にする */
   .postContent .codeBlock_code {
-    line-height: 1;
+    line-height: 1.7;
     border-radius: 0;
   }
 
@@ -153,21 +167,36 @@
     line-height: 1;
     white-space: break-spaces;
     border-radius: 6px;
-    color: var(--theme-primary);
+    /* --theme-primary は --bg-secondary の上でコントラストが足りない（ライト 1.95:1・ダーク 3.51:1）ため、本文と同じ色にして枠線で見分ける */
+    color: var(--text-primary);
     background-color: var(--bg-secondary);
-    margin: 0 0.4em;
+    border: 1px solid color-mix(in srgb, var(--text-primary) 15%, transparent);
+    margin: 0 0.2em;
+    /* 行の途中で折り返したとき、枠と余白を行ごとに閉じる（無いと枠が途切れて見える） */
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
     padding: 0.2em 0.5em;
   }
 
+  /* 等幅フォントは同じ大きさでも和文より大きく見えるため、本文より一回り小さくする */
   .postContent .codeBlock_pre {
-    font-size: clamp(1rem, 0.9482rem + 0.221vw, 1.125rem);
+    font-size: clamp(0.875rem, 0.8491rem + 0.1105vw, 0.9375rem);
     margin: 0;
     border-radius: 8px;
     overflow: hidden;
+    border: 1px solid var(--code-block-border);
     box-shadow: var(--neumorphism-shadow);
   }
 
+  /* hybrid のコメント色 #707880 は背景 #1d1f21 に対して 3.69:1 で AA に届かないため、5.26:1 の色にする */
+  .postContent .codeBlock_code :global(.hljs-comment),
+  .postContent .codeBlock_code :global(.hljs-meta),
+  .postContent .codeBlock_code :global(.hljs-meta .hljs-keyword) {
+    color: #8b929a;
+  }
+
   .postContent .fileName + .codeBlock_pre {
+    border-top: none;
     border-radius: 0 0 8px 8px;
     box-shadow: none;
   }

@@ -52,7 +52,9 @@ API ルートはミドルウェアの `matcher` 対象外のため認証され�
 
 ## ブログコンテンツのレンダリング
 
-MicroCMS から取得したブログ記事の HTML は `html-react-parser` でレンダリングする。`ArticleDetail` は `<pre>` ブロックを `highlight.js`（自動検出モード）でシンタックスハイライトした出力に置き換える。コードのファイル名は親要素の `data-filename` 属性から読み取る。
+MicroCMS から取得したブログ記事の HTML は `html-react-parser` でレンダリングする。`ArticleDetail` は `<pre>` ブロックを `highlight.js`（自動検出モード）でシンタックスハイライトした出力に置き換える。コードのファイル名は親要素の `data-filename` 属性から読み取る。ハイライトのテーマ `highlight.js/styles/hybrid.css` は `src/styles/index.css` から `@import ... layer(components)` で読み込む（レイヤーの外にあると `ArticleDetail.module.css` から色や余白を上書きできないため。コメント・meta・meta の中のキーワードの色 `#707880` は背景に対して 3.69:1 で AA に届かず、記事側で 5.26:1 の色に上書きしている）。本番ビルドでは `@import` の中身が `index.css` 本体より前に置かれ、`index.css` の中のレイヤー順の宣言より先に reset・components 層が現れる。そのため、順番の宣言だけを書いた `src/styles/layers.css` を `layout.tsx` の最初に import して順番を保つ（`tests/unit/styles/layerOrder.test.ts` はソースだけを見るため、この並びは検出できない）。
+
+記事本文の文字組みは読みやすさのため、段落の前を `1.5em`（見出しの直後は `1rem`）、リストの行間を本文と同じ `1.8`、項目の間を `0.5em` にしている。インラインコードと表の見出しは `--theme-primary` を文字色に使わず `--text-primary` にする（`--bg-secondary` の上でライト 1.95:1・ダーク 3.51:1 と AA の 4.5:1 に届かないため）。コードブロックの背景はテーマによらず `#1d1f21` で、ダークではページの背景とほぼ同じ色になるため、`--code-block-border` で枠線を出す（ライトは `transparent`）。
 
 目次（ToC）は `src/libs/blog/extractToc.ts` で生の HTML から正規表現により `id` 属性を持つ `<h2>`〜`<h3>` タグを抽出して生成する。
 
@@ -121,7 +123,7 @@ OG 画像（各 `opengraph-image.tsx`、`next/og` の `ImageResponse`）は Node
 
 ## フォント
 
-M PLUS Rounded 1c と JetBrains Mono は `src/app/layout.tsx` で `next/font/google` により読み込み（ビルド時に自己ホスト、外部の Google Fonts へはリクエストしない）、`<html>` に付けた CSS 変数 `--font-m-plus-rounded` / `--font-jetbrains-mono` を `src/styles/index.css` の `--font-sans` / `--font-mono` から参照する。M PLUS Rounded 1c は日本語グリフが unicode-range で分割配信されるため `preload: false`。
+Noto Sans JP と JetBrains Mono は `src/app/layout.tsx` で `next/font/google` により読み込み（ビルド時に自己ホスト、外部の Google Fonts へはリクエストしない）、`<html>` に付けた CSS 変数 `--font-noto-sans-jp` / `--font-jetbrains-mono` を `src/styles/index.css` の `--font-sans` / `--font-mono` から参照する。Noto Sans JP は可変フォントのため `weight` を指定しない（ウェイトごとにファイルを分けずに済む。分割された各ファイルが全ウェイトを含む）。日本語グリフが unicode-range で分割配信されるため `preload: false`。以前は丸ゴシックの M PLUS Rounded 1c だったが、長い記事の本文が読みにくかったため変えた。
 
 ## react-doctor
 
