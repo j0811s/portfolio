@@ -36,7 +36,7 @@
     "hono": "4.13.18",
     "html-react-parser": "6.1.9",
     "jotai": "3.0.2",
-    "just-bash": "3.6.0",
+    "just-bash": "3.6.2",
     "kiso.css": "1.2.4",
     "microcms-js-sdk": "3.6.0",
     "motion": "14.13.0",
@@ -77,11 +77,6 @@
     "lint-staged": "17.6.0",
     "typescript": "5.9.3",
     "vitest": "5.1.0"
-  },
-  "overrides": {
-    "guarded-fetch": {
-      "undici": "7.30.2"
-    }
   },
   "allowScripts": {
     "@mongodb-js/zstd": false,

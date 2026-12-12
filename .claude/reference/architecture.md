@@ -178,7 +178,7 @@ Node.js のバージョンは 2 か所で決まる。ローカル（nvm など�
 
 ## 依存パッケージの overrides
 
-`package.json` の `overrides` で `guarded-fetch` 配下の `undici` を `7.30.2` に固定している（#54）。`just-bash@3.6.0` が依存する `guarded-fetch@0.1.3` は `undici@7.29.0` を固定で要求し、`npm audit` に high（GHSA-r53p-7pc4-xj5r など、修正は 7.30.1 以降）が出るため。`just-bash` は 404 ページのターミナル演出でブラウザ内だけで使い、ブラウザ用バンドルは `undici` を読み込まないので実害はない。`just-bash` の更新で `guarded-fetch` が `undici` 7.30.1 以降を要求するようになったら、この overrides を削除する（残すと上流の新しい `undici` を古い版に押し戻してしまう）。
+今は `package.json` の `overrides` を使っていない。以前は `guarded-fetch` 配下の `undici` を `7.30.2` に固定していた（#54）。`just-bash@3.6.0` が依存する `guarded-fetch@0.1.3` が `undici@7.29.0` を固定で要求し、`npm audit` に high（GHSA-r53p-7pc4-xj5r など、修正は 7.30.1 以降）が出ていたため。`just-bash@3.6.2` の `guarded-fetch@0.2.0` が `undici@7.30.1` を要求するようになったので、overrides を削除した（#124。残すと、上流が指定する版を固定した版で上書きし続けてしまう）。依存の脆弱性を overrides で抑えるときは、外す条件をこの節に書いておく。
 
 ## 依存パッケージの install script（allowScripts）
 
