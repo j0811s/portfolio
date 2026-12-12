@@ -414,8 +414,8 @@
         <div class="panel">
           <h3>依存パッケージの注意点</h3>
           <ul>
-            <li><code>overrides</code> で <code>guarded-fetch</code> 配下の <code>undici</code> を 7.30.2 に固定（脆弱性対応。上流が追いついたら削除）</li>
-            <li><code>allowScripts</code> で不要な install script を 4 つ拒否。<code>npm install-scripts approve --all</code> は使わない</li>
+            <li><code>overrides</code> は使っていない（脆弱性対応で <code>undici</code> を固定していたが、上流が追いついたので #124 で削除）</li>
+            <li><code>allowScripts</code> で不要な install script を 3 つ拒否。<code>npm install-scripts approve --all</code> は使わない</li>
           </ul>
         </div>
         <div class="panel">
