@@ -1,6 +1,7 @@
 {
   "env": {
-    "CLAUDE_CODE_NEW_INIT": "true"
+    "CLAUDE_CODE_NEW_INIT": "true",
+    "SHARE_CLAUDE_LINT_ON_EDIT": "1"
   },
   "permissions": {
     "allow": [
@@ -14,19 +15,6 @@
       "Bash(git commit:*)",
       "Bash(npm install)",
       "Bash(npm ci)"
-    ]
-  },
-  "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/biome-check.sh"
-          }
-        ]
-      }
     ]
   },
   "extraKnownMarketplaces": {
