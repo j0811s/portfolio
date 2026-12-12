@@ -23,11 +23,6 @@
     outline-offset: 2px;
   }
 
-  /* ボタンは opacity: 0.6 で、リングも 60% の濃さになり背景に対するコントラストが落ちるため、フォーカス中は不透明にする */
-  .button:focus-visible {
-    opacity: 1;
-  }
-
   .input {
     flex: 1;
     border: none;
@@ -57,6 +52,11 @@
     padding: 0.25em;
     opacity: 0.6;
     transition: opacity 0.2s ease;
+  }
+
+  /* ボタンは opacity: 0.6 で、リングも 60% の濃さになり背景に対するコントラストが落ちるため、フォーカス中は不透明にする */
+  .button:focus-visible {
+    opacity: 1;
   }
 
   @media (any-hover: hover) {
