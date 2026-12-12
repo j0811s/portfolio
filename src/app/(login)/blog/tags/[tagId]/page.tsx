@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { listPath } from '@/src/libs/blog/listPath';
 import { SITE_URL } from '@/src/constants/site';
 import { BlogListLayout } from '@/src/features/blog';
-import { client, fetchBlogDetail, fetchBlogList } from '@/src/libs/microcms/blog';
+import { fetchBlogList, fetchTaxonomy, fetchTaxonomyAll } from '@/src/libs/microcms/blog';
 import { LIMIT } from '@/src/constants/blog';
 
 type Props = {
@@ -14,20 +14,20 @@ type Props = {
 export const revalidate = 3600;
 
 export async function generateStaticParams() {
-  const tags = await client.getAllContents({ endpoint: 'tags' });
+  const tags = await fetchTaxonomyAll('tags');
 
   return tags.map(({ id }) => ({ tagId: id }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { tagId } = await params;
-  const tag = await fetchBlogDetail('tags', tagId);
+  const tag = await fetchTaxonomy('tags', tagId);
 
   return {
-    title: `${tag?.name ?? ''} | 投稿`,
-    description: `「${tag?.name ?? 'タグ'}」の一覧ページです。`,
+    title: `${tag.name} | 投稿`,
+    description: `「${tag.name}」の一覧ページです。`,
     openGraph: {
-      description: `「${tag?.name ?? 'タグ'}」の一覧ページです。`,
+      description: `「${tag.name}」の一覧ページです。`,
     },
     alternates: { canonical: listPath('tags', tagId) },
   };
@@ -37,7 +37,7 @@ export default async function Page({ params }: Props) {
   const { tagId } = await params;
   const [{ contents, totalCount }, tagContent] = await Promise.all([
     fetchBlogList('blog', { limit: LIMIT, filters: `tag[contains]${tagId}` }),
-    fetchBlogDetail('tags', tagId),
+    fetchTaxonomy('tags', tagId),
   ]);
   const tagName = tagContent.name;
 

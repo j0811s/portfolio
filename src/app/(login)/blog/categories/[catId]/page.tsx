@@ -2,7 +2,7 @@ import type { Metadata, ResolvingMetadata } from 'next';
 import { listPath } from '@/src/libs/blog/listPath';
 import { SITE_URL } from '@/src/constants/site';
 import { BlogListLayout } from '@/src/features/blog';
-import { client, fetchBlogDetail, fetchBlogList } from '@/src/libs/microcms/blog';
+import { fetchBlogList, fetchTaxonomy, fetchTaxonomyAll } from '@/src/libs/microcms/blog';
 import { LIMIT } from '@/src/constants/blog';
 import { metadata as rootMetadata } from '@/src/app/layout';
 
@@ -15,9 +15,7 @@ type Props = {
 export const revalidate = 3600;
 
 export async function generateStaticParams() {
-  const categories = await client.getAllContents({
-    endpoint: 'categories',
-  });
+  const categories = await fetchTaxonomyAll('categories');
 
   return categories.map(({ id }) => ({ catId: id }));
 }
@@ -27,14 +25,14 @@ export async function generateMetadata(
   _parent: ResolvingMetadata
 ): Promise<Metadata> {
   const { catId } = await params;
-  const cat = await fetchBlogDetail('categories', catId);
+  const cat = await fetchTaxonomy('categories', catId);
 
   return {
     ...rootMetadata,
-    title: `${cat?.name} | 投稿`,
-    description: `「${cat?.name}」の一覧ページです。`,
+    title: `${cat.name} | 投稿`,
+    description: `「${cat.name}」の一覧ページです。`,
     openGraph: {
-      description: `「${cat?.name}」の一覧ページです。`,
+      description: `「${cat.name}」の一覧ページです。`,
     },
     alternates: { canonical: listPath('categories', catId) },
   };
@@ -44,7 +42,7 @@ export default async function Page({ params }: Props) {
   const { catId } = await params;
   const [{ contents, totalCount }, categoryContent] = await Promise.all([
     fetchBlogList('blog', { limit: LIMIT, filters: `category[contains]${catId}` }),
-    fetchBlogDetail('categories', catId),
+    fetchTaxonomy('categories', catId),
   ]);
   const catName = categoryContent.name;
 

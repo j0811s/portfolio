@@ -1,7 +1,7 @@
 import { LIMIT } from '@/src/constants/blog';
 
 /**
- * 記事数から一覧のページ数を求める。記事が 0 件でも 1 ページ目（「記事がありません」の表示）はあるので 1 を返す。
+ * 記事数から一覧のページ数を求める。記事が 0 件でも 1 ページ目（記事の無い空の一覧）はあるので 1 を返す。
  */
 export const countPages = (totalCount: number, limit: number = LIMIT): number =>
   Math.max(1, Math.ceil(totalCount / limit));

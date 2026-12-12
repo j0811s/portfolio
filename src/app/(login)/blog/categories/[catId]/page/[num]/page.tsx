@@ -2,10 +2,10 @@ import { LIMIT } from '@/src/constants/blog';
 import { listPath, pagedListCanonical } from '@/src/libs/blog/listPath';
 import { SITE_URL } from '@/src/constants/site';
 import {
-  client,
-  fetchBlogDetail,
   fetchBlogList,
   fetchBlogSummaryAll,
+  fetchTaxonomy,
+  fetchTaxonomyAll,
 } from '@/src/libs/microcms/blog';
 import { getTotalCount } from '@/src/libs/blog/getTotalCount';
 import { isPageInRange, pageNumbers, parsePageNumber } from '@/src/libs/blog/pagination';
@@ -31,7 +31,7 @@ export const revalidate = 3600;
 
 export async function generateStaticParams() {
   const [categories, posts] = await Promise.all([
-    client.getAllContents({ endpoint: 'categories' }),
+    fetchTaxonomyAll('categories'),
     fetchBlogSummaryAll(),
   ]);
   // ページ数はカテゴリーごとの記事数から計算する（記事の無いカテゴリーは 1 ページ目だけ）
@@ -48,13 +48,13 @@ export async function generateMetadata(props: generateMetadataProps): Promise<Me
   // 不正なページ番号なら、タイトル用の取得もせずに 404 にする
   const page = parsePageNumber(num);
   if (page === undefined) notFound();
-  const cat = await fetchBlogDetail('categories', catId);
+  const cat = await fetchTaxonomy('categories', catId);
 
   return {
-    title: `${num}ページ目 | ${cat?.name} | 投稿 | ポートフォリオサイト`,
-    description: `「${cat?.name}」の${num}ページ目です。`,
+    title: `${num}ページ目 | ${cat.name} | 投稿 | ポートフォリオサイト`,
+    description: `「${cat.name}」の${num}ページ目です。`,
     openGraph: {
-      description: `「${cat?.name}」の${num}ページ目です。`,
+      description: `「${cat.name}」の${num}ページ目です。`,
     },
     robots: page === 1 ? 'noindex, follow' : 'index, follow',
     alternates: { canonical: pagedListCanonical('categories', catId, page) },
@@ -72,7 +72,7 @@ export default async function Page({ params }: Props) {
       filters: `category[contains]${catId}`,
       offset: LIMIT * (page - 1),
     }),
-    fetchBlogDetail('categories', catId),
+    fetchTaxonomy('categories', catId),
   ]);
   if (!isPageInRange(page, totalCount)) notFound();
   const catName = categoryContent.name;
