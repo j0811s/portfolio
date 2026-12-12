@@ -2,10 +2,10 @@ import { LIMIT } from '@/src/constants/blog';
 import { listPath, pagedListCanonical } from '@/src/libs/blog/listPath';
 import { SITE_URL } from '@/src/constants/site';
 import {
-  client,
-  fetchBlogDetail,
   fetchBlogList,
   fetchBlogSummaryAll,
+  fetchTaxonomy,
+  fetchTaxonomyAll,
 } from '@/src/libs/microcms/blog';
 import { getTotalCount } from '@/src/libs/blog/getTotalCount';
 import { isPageInRange, pageNumbers, parsePageNumber } from '@/src/libs/blog/pagination';
@@ -23,10 +23,7 @@ type Props = {
 export const revalidate = 3600;
 
 export async function generateStaticParams() {
-  const [tags, posts] = await Promise.all([
-    client.getAllContents({ endpoint: 'tags' }),
-    fetchBlogSummaryAll(),
-  ]);
+  const [tags, posts] = await Promise.all([fetchTaxonomyAll('tags'), fetchBlogSummaryAll()]);
   // ページ数はタグごとの記事数から計算する（記事の無いタグは 1 ページ目だけ）
   const counts = getTotalCount(posts, 'tag');
 
@@ -40,7 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // 不正なページ番号なら、タイトル用の取得もせずに 404 にする
   const page = parsePageNumber(num);
   if (page === undefined) notFound();
-  const tag = await fetchBlogDetail('tags', tagId);
+  const tag = await fetchTaxonomy('tags', tagId);
 
   return {
     title: `${num}ページ目 | ${tag.name} | 投稿 | ポートフォリオサイト`,
@@ -64,7 +61,7 @@ export default async function Page({ params }: Props) {
       filters: `tag[contains]${tagId}`,
       offset: LIMIT * (page - 1),
     }),
-    fetchBlogDetail('tags', tagId),
+    fetchTaxonomy('tags', tagId),
   ]);
   if (!isPageInRange(page, totalCount)) notFound();
   const tagName = tagContent.name;

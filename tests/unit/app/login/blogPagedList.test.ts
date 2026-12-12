@@ -6,9 +6,9 @@ const { mocks, NOT_FOUND } = vi.hoisted(() => {
   return {
     NOT_FOUND,
     mocks: {
-      getAllContents: vi.fn(),
+      fetchTaxonomyAll: vi.fn(),
+      fetchTaxonomy: vi.fn(),
       fetchBlogList: vi.fn(),
-      fetchBlogDetail: vi.fn(),
       fetchBlogSummaryAll: vi.fn(),
       notFound: vi.fn(() => {
         throw NOT_FOUND;
@@ -18,9 +18,9 @@ const { mocks, NOT_FOUND } = vi.hoisted(() => {
 });
 
 vi.mock('@/src/libs/microcms/blog', () => ({
-  client: { getAllContents: mocks.getAllContents },
+  fetchTaxonomyAll: mocks.fetchTaxonomyAll,
+  fetchTaxonomy: mocks.fetchTaxonomy,
   fetchBlogList: mocks.fetchBlogList,
-  fetchBlogDetail: mocks.fetchBlogDetail,
   fetchBlogSummaryAll: mocks.fetchBlogSummaryAll,
 }));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
@@ -103,19 +103,19 @@ describe.each(cases)(
     const params = (num: string) => Promise.resolve({ [key]: ids[0], num }) as never;
 
     it('ページ数を全記事数ではなく、それぞれの記事数から計算する（記事の無いものは 1 ページ目だけ）', async () => {
-      mocks.getAllContents.mockResolvedValue(ids.map((id) => ({ id })));
+      mocks.fetchTaxonomyAll.mockResolvedValue(ids.map((id) => ({ id, name: id })));
       mocks.fetchBlogSummaryAll.mockResolvedValue(posts);
 
       await expect(page.generateStaticParams()).resolves.toEqual(expectedParams);
-      expect(mocks.getAllContents).toHaveBeenCalledWith({ endpoint });
+      expect(mocks.fetchTaxonomyAll).toHaveBeenCalledWith(endpoint);
     });
 
     it.each([
       ['全記事の一覧', 'fetchBlogSummaryAll'],
-      [`${endpoint} の一覧`, 'getAllContents'],
+      [`${endpoint} の一覧`, 'fetchTaxonomyAll'],
     ] as const)('%s の取得に失敗したら、1 ページ目だけにせずエラーを投げる', async (_, failing) => {
       const error = new Error('microCMS down');
-      mocks.getAllContents.mockResolvedValue(ids.map((id) => ({ id })));
+      mocks.fetchTaxonomyAll.mockResolvedValue(ids.map((id) => ({ id, name: id })));
       mocks.fetchBlogSummaryAll.mockResolvedValue(posts);
       mocks[failing].mockRejectedValue(error);
 
@@ -124,12 +124,14 @@ describe.each(cases)(
 
     it('範囲内のページ番号なら、そのページの記事を取得して表示する', async () => {
       mocks.fetchBlogList.mockResolvedValue({ contents: [], totalCount: 13 });
-      mocks.fetchBlogDetail.mockResolvedValue({ name: ids[0] });
+      mocks.fetchTaxonomy.mockResolvedValue({ id: ids[0], name: ids[0] });
 
       const rendered = (await page.default({ params: params('2') })) as unknown as {
         props: { pager: { currentPage: unknown } };
       };
       expect(rendered.props.pager.currentPage).toBe(2);
+      // 名前は fetchTaxonomy で取得する（全件のキャッシュを使うことは tests/unit/libs/microcms/blog.test.ts で検証）
+      expect(mocks.fetchTaxonomy).toHaveBeenCalledWith(endpoint, ids[0]);
 
       expect(mocks.fetchBlogList).toHaveBeenCalledWith('blog', {
         limit: 12,
@@ -141,14 +143,14 @@ describe.each(cases)(
 
     it('記事数から見て存在しないページ番号なら notFound() を返す', async () => {
       mocks.fetchBlogList.mockResolvedValue({ contents: [], totalCount: 13 });
-      mocks.fetchBlogDetail.mockResolvedValue({ name: ids[0] });
+      mocks.fetchTaxonomy.mockResolvedValue({ id: ids[0], name: ids[0] });
 
       await expect(page.default({ params: params('3') })).rejects.toBe(NOT_FOUND);
     });
 
     it('記事が 0 件でも 1 ページ目は表示する（「記事がありません」）', async () => {
       mocks.fetchBlogList.mockResolvedValue({ contents: [], totalCount: 0 });
-      mocks.fetchBlogDetail.mockResolvedValue({ name: ids[0] });
+      mocks.fetchTaxonomy.mockResolvedValue({ id: ids[0], name: ids[0] });
 
       await page.default({ params: params('1') });
       expect(mocks.notFound).not.toHaveBeenCalled();
@@ -160,7 +162,7 @@ describe.each(cases)(
         await expect(page.default({ params: params(num) })).rejects.toBe(NOT_FOUND);
         await expect(page.generateMetadata({ params: params(num) })).rejects.toBe(NOT_FOUND);
         expect(mocks.fetchBlogList).not.toHaveBeenCalled();
-        expect(mocks.fetchBlogDetail).not.toHaveBeenCalled();
+        expect(mocks.fetchTaxonomy).not.toHaveBeenCalled();
       }
     );
   }
@@ -298,7 +300,7 @@ describe.each(cases)(
 
     it('パンくずリストの現在のページは、ID とページ番号を含む URL を指す', async () => {
       mocks.fetchBlogList.mockResolvedValue({ contents: [], totalCount: 13 });
-      mocks.fetchBlogDetail.mockResolvedValue({ name: id });
+      mocks.fetchTaxonomy.mockResolvedValue({ id, name: id });
 
       const rendered = await page.default({ params: params('2') });
       expect(lastBreadcrumbUrl(rendered)).toBe(`/blog/${endpoint}/${id}/page/2/`);
@@ -308,7 +310,7 @@ describe.each(cases)(
       ['1', `/blog/${endpoint}/${id}/`],
       ['2', `/blog/${endpoint}/${id}/page/2/`],
     ])('%s ページ目の canonical は %s', async (num, expected) => {
-      mocks.fetchBlogDetail.mockResolvedValue({ name: id });
+      mocks.fetchTaxonomy.mockResolvedValue({ id, name: id });
 
       const metadata = await page.generateMetadata({ params: params(num) });
       expect(metadata.alternates?.canonical).toBe(expected);
@@ -362,12 +364,37 @@ describe.each([
 
   it('パンくずリストの現在のページと canonical は、一覧の先頭を指す', async () => {
     mocks.fetchBlogList.mockResolvedValue({ contents: [], totalCount: 1 });
-    mocks.fetchBlogDetail.mockResolvedValue({ name: id });
+    mocks.fetchTaxonomy.mockResolvedValue({ id, name: id });
 
     const rendered = await page.default({ params: params() });
     expect(lastBreadcrumbUrl(rendered)).toBe(`/blog/${slug}/${id}/`);
 
     const metadata = await page.generateMetadata({ params: params() } as never, {} as never);
     expect(metadata.alternates?.canonical).toBe(`/blog/${slug}/${id}/`);
+  });
+});
+
+describe.each([
+  { name: 'タグ', page: tagsTopPage, key: 'tagId', endpoint: 'tags', ids: ['react', 'vue'] },
+  {
+    name: 'カテゴリー',
+    page: categoriesTopPage,
+    key: 'catId',
+    endpoint: 'categories',
+    ids: ['frontend', 'other'],
+  },
+] as const)('$name一覧の先頭の generateStaticParams', ({ page, key, endpoint, ids }) => {
+  it('全件のキャッシュ（fetchTaxonomyAll）から、すべての id のページを生成する', async () => {
+    mocks.fetchTaxonomyAll.mockResolvedValue(ids.map((id) => ({ id, name: id })));
+
+    await expect(page.generateStaticParams()).resolves.toEqual(ids.map((id) => ({ [key]: id })));
+    expect(mocks.fetchTaxonomyAll).toHaveBeenCalledWith(endpoint);
+  });
+
+  it('全件の取得に失敗したら、空の一覧にせずエラーを投げる', async () => {
+    const error = new Error('microCMS down');
+    mocks.fetchTaxonomyAll.mockRejectedValue(error);
+
+    await expect(page.generateStaticParams()).rejects.toBe(error);
   });
 });

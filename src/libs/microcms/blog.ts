@@ -1,6 +1,7 @@
 // https://blog.microcms.io/microcms-next15-jamstack-blog/
 import { createClient } from 'microcms-js-sdk';
 import { unstable_cache } from 'next/cache';
+import { cache } from 'react';
 import { handleMicroCMSError } from './handleMicroCMSError';
 import type { MicroCMSListResponse, MicroCMSQueries, CustomRequestInit } from 'microcms-js-sdk';
 
@@ -104,3 +105,58 @@ export const fetchBlogSummaryAll = unstable_cache(
  */
 export const fetchAllBlogId = async (endpoint: string = 'blog'): Promise<string[]> =>
   client.getAllContentIds({ endpoint });
+
+/** タグ・カテゴリーのエンドポイント */
+export type TaxonomyEndpoint = 'tags' | 'categories';
+
+/** `fetchTaxonomyAll` が返すタグ・カテゴリー（一覧と名前の表示に使う 2 項目だけ） */
+export type Taxonomy = { id: string; name: string };
+
+/**
+ * タグまたはカテゴリーの id と名前を、すべて取得する。
+ *
+ * タグ・カテゴリー別一覧（先頭と `page/[num]`）の名前（タイトル・パンくずリスト・OG 画像）と、`generateStaticParams` の
+ * id の一覧に使う。以前は名前をページごとに 1 件ずつ取得していた。ビルド中は複数のワーカー（基本的に CPU 数 − 1）が
+ * 同時にページを生成するため、これが microCMS のレート制限（1 秒あたり 60 回）を超える一因になっていた（#122）。
+ * `fetchBlogSummaryAll` と同じく `unstable_cache` に保存し、全ページで使い回す。引数（エンドポイント）はキャッシュのキーに含まれる。
+ *
+ * 失敗時の扱いと `handleMicroCMSError` を通さない理由は `fetchBlogSummaryAll` と同じ。
+ * ドラフトモードでは `unstable_cache` が使われないため、呼ぶたびに全件を取得する（Next.js の仕様）。
+ * 結果はデプロイをまたいで残るため、タグ・カテゴリーの名前の変更や削除は遅れて反映される。期限切れの値でページが
+ * 再生成されると、そのページがさらに ISR の有効期間だけ残るため、最大でおよそ有効期間の 2 倍（約 2 時間）になる
+ * （削除したものも、その間は 404 にならず、記事の無い空の一覧ページになる）。
+ */
+export const fetchTaxonomyAll = unstable_cache(
+  async (endpoint: TaxonomyEndpoint): Promise<Taxonomy[]> =>
+    client.getAllContents<Taxonomy>({ endpoint, queries: { fields: 'id,name' } }),
+  ['microcms-taxonomy-all'],
+  { revalidate: 3600 }
+);
+
+/**
+ * タグまたはカテゴリーを 1 件、`fetchTaxonomyAll` のキャッシュから取り出す。
+ *
+ * キャッシュに無い id（キャッシュより後に作られたタグなど）のときだけ、microCMS から 1 件を直接取得する。
+ * キャッシュだけで判定すると、新しいタグのページが最大 1 時間 404 になり、その 404 が ISR でキャッシュされるため。
+ * 存在しない id なら、直接の取得で microCMS が 404 を返し、`handleMicroCMSError` が `notFound()` にする（以前と同じ）。
+ * 一時的な障害（5xx・429）は投げ直す（#63）。全件の取得に失敗したときは、1 件ずつの取得に切り替えずにそのまま投げる
+ * （障害時にリクエストを増やさないため）。
+ *
+ * `generateMetadata` と `Page` から同じ描画の中で呼ばれるため、React の `cache()` で重複を除く。
+ */
+export const fetchTaxonomy = cache(
+  async (endpoint: TaxonomyEndpoint, id: string): Promise<Taxonomy> => {
+    const cached = (await fetchTaxonomyAll(endpoint)).find((item) => item.id === id);
+    if (cached) return cached;
+
+    try {
+      return await client.getListDetail<Taxonomy>({
+        endpoint,
+        contentId: id,
+        queries: { fields: 'id,name' },
+      });
+    } catch (error) {
+      return handleMicroCMSError(error);
+    }
+  }
+);

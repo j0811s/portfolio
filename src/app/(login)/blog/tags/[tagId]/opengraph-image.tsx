@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 import { OgImageContent } from '@/src/components';
-import { fetchBlogDetail } from '@/src/libs/microcms/blog';
+import { fetchTaxonomy } from '@/src/libs/microcms/blog';
 
 export const size = {
   width: 1200,
@@ -10,7 +10,7 @@ export const contentType = 'image/png';
 
 export default async function Image({ params }: { params: Promise<Record<string, string>> }) {
   const { tagId } = await params;
-  const tagContent = await fetchBlogDetail('tags', tagId);
+  const tagContent = await fetchTaxonomy('tags', tagId);
   const tagName = tagContent.name;
 
   return new ImageResponse(<OgImageContent text={`タグ：${tagName}`} />, { ...size });
