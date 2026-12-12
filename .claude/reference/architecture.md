@@ -19,7 +19,7 @@ next-auth の `SessionProvider` はどこにも置いていない。クライア
 
 ## API レイヤー（Hono）
 
-カスタム API ルートは `src/app/api/[[...route]]/route.ts` の単一 Hono アプリにまとめられている。エンドポイント：
+カスタム API ルートは `src/app/api/[[...route]]/route.ts` の単一 Hono アプリにまとめられている。Hono は v5 で、Next.js の Route Handler（`GET`・`POST`）への接続には `@hono/vercel` の `handle` を使う（v5 でアダプターが `hono/vercel` から別パッケージに移った。中身は `app.fetch(req)` を呼ぶだけ。#126）。エンドポイント：
 
 - `GET /api/blog` — ブログ一覧・検索（`getServerSession` による認証必須。未ログインはクエリの検証や microCMS への問い合わせより前に 401 `{ error: 'Unauthorized' }` を返す。検索語は本文も `content[contains]` で探すため、未ログインで呼べると一致した記事の有無や totalCount から本文を 1 文字ずつ推測できた。#102）。`limit`（1〜100）・`offset`（0 以上）は整数の表記（`0`、または 1〜9 の数字で始まる半角数字の並び）だけを受け付け、範囲外や `abc`・`1.5`・`1e2` などは microCMS に送らず 400 `{ error: 'Invalid query' }` を返す（microCMS に送ると 400 → `notFound()` で 404 になっていたため。#73）。未指定・空文字は microCMS の既定値に任せる
 - `GET /api/draft` — Next.js ドラフトモード有効化、`draft_key` Cookie をセット、`/blog/:id/preview/` にリダイレクト

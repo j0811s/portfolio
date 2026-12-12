@@ -1,6 +1,6 @@
 import { cookies, draftMode } from 'next/headers';
 import { Hono, type Context } from 'hono';
-import { handle } from 'hono/vercel';
+import { handle } from '@hono/vercel';
 import { Resend } from 'resend';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/src/app/api/auth/[...nextauth]/route';
