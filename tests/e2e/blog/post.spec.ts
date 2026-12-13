@@ -29,3 +29,14 @@ test('「一覧へ戻る」ボタンが表示され、クリックすると /blo
 test('サイドバーが表示される', async ({ page }) => {
   await expect(page.getByText('カテゴリー')).toBeVisible();
 });
+
+// TableOfContents.module.css は feature 層にある。base 層の summary { display: block } や
+// reset・base 層の ol の指定より強く効いていることを確かめる（#137）
+test('目次のスタイルが効いている', async ({ page }) => {
+  const toc = page.getByRole('navigation', { name: '目次' });
+  test.skip((await toc.count()) === 0, '目次（h2・h3）の無い記事のため');
+
+  await expect(toc).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(toc.locator('summary')).toHaveCSS('display', 'grid');
+  await expect(toc.getByRole('list')).toHaveCSS('display', 'grid');
+});
