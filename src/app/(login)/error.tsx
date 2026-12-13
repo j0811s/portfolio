@@ -34,7 +34,7 @@ export default function LoginError({ error, retry }: Props) {
       </p>
       {digest && <p className={styles.digest}>エラー ID: {digest}</p>}
       <div className={styles.btn}>
-        <CtaActionButton type="button" onClick={() => retry()}>
+        <CtaActionButton type="button" variant="primary" onClick={() => retry()}>
           再試行
         </CtaActionButton>
         <CtaLinkButton href="/" prevIcon={true}>

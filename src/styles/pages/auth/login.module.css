@@ -20,8 +20,11 @@
     gap: 0.5em;
   }
 
+  /* ラベルと入力欄の間を空け、入力欄をフォームの幅いっぱいに広げる（フォームの place-items: center のままだと中身の幅に縮む。#132） */
   .label {
     display: grid;
+    gap: 0.5rem;
+    justify-self: stretch;
     font-size: var(--font-size-s);
   }
 
