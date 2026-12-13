@@ -50,6 +50,12 @@
      * ライト #7d808a は背景 #e8eaf0 に対して 3.28:1、ダーク #6b6e78 は背景 #1a1c1e に対して 3.36:1
      */
     --input-border: #7d808a;
+    /*
+     * スキルのアイコン（microCMS の画像）の縁取り。黒っぽいロゴ（GitHub・WordPress など）はダークの背景に溶けるため、
+     * ダークだけ 1px ぼかした白い影（drop-shadow）でロゴの輪郭を縁取る。ライトでは付けない（#134）。
+     * 影は画像の透明でない部分に沿って付くため、背景が透明な画像（SVG・PNG）を前提にする（JPEG などでは四角い外枠が光る）
+     */
+    --icon-outline: none;
   }
 
   :root[data-theme="light"] {
@@ -68,6 +74,7 @@
     --error: #e53935;
     --code-block-border: transparent;
     --input-border: #7d808a;
+    --icon-outline: none;
   }
 
   :root[data-theme="dark"] {
@@ -86,6 +93,7 @@
     --error: #f87171;
     --code-block-border: #474c53;
     --input-border: #6b6e78;
+    --icon-outline: drop-shadow(0 0 1px rgb(255 255 255 / 0.9));
   }
 
   @media (prefers-color-scheme: dark) {
@@ -105,6 +113,7 @@
       --error: #f87171;
       --code-block-border: #474c53;
       --input-border: #6b6e78;
+      --icon-outline: drop-shadow(0 0 1px rgb(255 255 255 / 0.9));
     }
   }
 }

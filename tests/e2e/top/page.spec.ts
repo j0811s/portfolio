@@ -9,6 +9,27 @@ test('「投稿を見る」をクリックで「/blog/」に遷移する', async
   await expect(page.getByRole('heading', { name: '投稿' })).toBeVisible();
 });
 
+// 黒っぽいロゴが背景に溶けないよう、ダークでだけアイコンを白く縁取る（#134）。画素は読まず、計算後の filter で確かめる。
+// ライトは、ダークの縁取りが漏れていないことを確かめる（変数ごと消えても none になるため、変数の削除はダークで検出する）
+for (const [theme, expected] of [
+  ['dark', /drop-shadow/],
+  ['light', /^none$/],
+] as const) {
+  test(`スキルのアイコンの縁取り（${theme}）`, async ({ page, context, baseURL }) => {
+    if (!baseURL) throw new Error('playwright.config.ts の baseURL が未設定');
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL }]);
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+
+    // 「経験」のアイコン（SkillSet）と、ヒーロー（最初の section）に浮かぶアイコン（HeroShapes）の両方
+    await expect(page.locator('#skills li img').first()).toHaveCSS('filter', expected);
+    await expect(page.locator('main section').first().locator('img').first()).toHaveCSS(
+      'filter',
+      expected
+    );
+  });
+}
+
 // スキル名は microCMS のデータなので書かず、どのタイルにも名前の文字が出ていることだけを確かめる（#132）
 test('「経験」のスキルはアイコンの下に名前が表示される', async ({ page }) => {
   await page.goto('/');

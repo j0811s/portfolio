@@ -14,6 +14,15 @@ test('誤ったIDとパスワードを入力するとエラーメッセージが
   ).toBeVisible();
 });
 
+// 入力欄は影だけでは境界が背景に対して 3:1 に届かないため枠線を付けている（#132）。
+// FormInput の CSS を components 層に入れた（#135）あとも、他の層に負けて枠線が消えないことを本番ビルドで確かめる
+test('入力欄に枠線がある', async ({ page }) => {
+  await page.goto('/auth/?callbackUrl=%2F');
+  const input = page.getByRole('textbox', { name: 'ID' });
+  await expect(input).toHaveCSS('border-top-width', '1px');
+  await expect(input).toHaveCSS('border-top-style', 'solid');
+});
+
 test('正しいIDとパスワードを入力するとTOPに遷移する', async ({ page }) => {
   await page.goto('/auth/?callbackUrl=%2F');
   await page.getByRole('textbox', { name: 'ID' }).click();
