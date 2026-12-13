@@ -71,6 +71,8 @@
     object-fit: contain;
     max-width: 60%;
     max-height: 60%;
+    /* ダークで黒っぽいロゴが背景に溶けないよう縁取る（値は index.css の --icon-outline。#134） */
+    filter: var(--icon-outline);
   }
 
   /* ── テキストエリア ── */

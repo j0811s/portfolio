@@ -53,6 +53,8 @@
     height: auto;
     margin-inline: auto;
     aspect-ratio: 1;
+    /* ダークで黒っぽいロゴが背景に溶けないよう縁取る（値は index.css の --icon-outline。#134） */
+    filter: var(--icon-outline);
   }
 
   /* スキル名。アイコンだけでは分からないものがあるため、下に小さく出す（2 行まで。u-ellipsis） */
