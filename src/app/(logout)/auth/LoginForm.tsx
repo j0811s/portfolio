@@ -115,7 +115,7 @@ export default function LoginForm() {
         </p>
       )}
 
-      <CtaActionButton type="submit" disabled={isSubmitting}>
+      <CtaActionButton type="submit" variant="primary" disabled={isSubmitting}>
         ログイン
       </CtaActionButton>
     </form>

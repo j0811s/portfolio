@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import CtaActionButton from '@/src/components/ui/CtaActionButton';
+import styles from '@/src/components/styles/ui/CtaButton.module.css';
 
 vi.mock('@fortawesome/react-fontawesome', () => ({
   FontAwesomeIcon: ({ icon }: { icon: { iconName: string } }) => (
@@ -38,6 +39,28 @@ describe('CtaActionButton', () => {
     const { container } = render(<CtaActionButton prevIcon nextIcon>両方</CtaActionButton>);
     expect(container.querySelector('[data-icon="arrow-left-long"]')).toBeNull();
     expect(container.querySelector('[data-icon="arrow-right-long"]')).toBeNull();
+  });
+
+  it('variant を指定しないと主要ボタンの見た目にならない', () => {
+    render(<CtaActionButton>キャンセル</CtaActionButton>);
+    expect(screen.getByRole('button').classList.contains(styles.primary)).toBe(false);
+  });
+
+  it('variant="primary" で主要ボタンの見た目になり、className も残る', () => {
+    render(
+      <CtaActionButton variant="primary" className="extra">
+        送信
+      </CtaActionButton>
+    );
+    const button = screen.getByRole('button', { name: '送信' });
+    expect(button.classList.contains(styles.button)).toBe(true);
+    expect(button.classList.contains(styles.primary)).toBe(true);
+    expect(button.classList.contains('extra')).toBe(true);
+  });
+
+  it('variant は DOM の属性として出力されない', () => {
+    render(<CtaActionButton variant="primary">送信</CtaActionButton>);
+    expect(screen.getByRole('button').hasAttribute('variant')).toBe(false);
   });
 
   it('onClick が呼ばれる', () => {

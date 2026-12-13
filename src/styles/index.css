@@ -45,6 +45,11 @@
      * ダークのページ背景 #1a1c1e とはほぼ同じ（1.03:1）ため、ダークだけ枠線を出す
      */
     --code-block-border: transparent;
+    /*
+     * 入力欄の枠線。部品の境界は背景に対して 3:1 以上が必要なため（WCAG 1.4.11）、影だけに頼らず枠線を出す（#132）。
+     * ライト #7d808a は背景 #e8eaf0 に対して 3.28:1、ダーク #6b6e78 は背景 #1a1c1e に対して 3.36:1
+     */
+    --input-border: #7d808a;
   }
 
   :root[data-theme="light"] {
@@ -62,6 +67,7 @@
     --text-on-theme-primary: #1a1c1e;
     --error: #e53935;
     --code-block-border: transparent;
+    --input-border: #7d808a;
   }
 
   :root[data-theme="dark"] {
@@ -79,6 +85,7 @@
     --text-on-theme-primary: #000000;
     --error: #f87171;
     --code-block-border: #474c53;
+    --input-border: #6b6e78;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -97,6 +104,7 @@
       --text-on-theme-primary: #000000;
       --error: #f87171;
       --code-block-border: #474c53;
+      --input-border: #6b6e78;
     }
   }
 }
@@ -167,8 +175,12 @@
     padding: 0;
   }
 
+  /*
+   * break-all にすると英単語が行の途中で切れる（カードのタイトルの「Cl / aude Code」など）。
+   * overflow-wrap: anywhere は、単語が行に収まらないとき（長い URL など）だけ途中で折り返す（#132）
+   */
   a {
-    word-break: break-all;
+    overflow-wrap: anywhere;
     text-underline-offset: 0.25em;
   }
 

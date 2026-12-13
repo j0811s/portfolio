@@ -41,4 +41,19 @@ describe('CSS のカスケードレイヤーの順番', () => {
   )('%s は先頭でレイヤーの順番を宣言している', (_name, path) => {
     expect(firstStatement(readFileSync(path, 'utf8'))).toBe(order);
   });
+
+  // 宣言に無い名前（以前の ContactForm.module.css の `features` など）は、最後のレイヤーとして足され、
+  // overwrite より強くなってしまう。ブロックの名前は宣言した順番のどれかでなければならない（#132）
+  const declared = order.replace(/^@layer /, '').split(', ');
+  it.each(collectCss(SRC).map((path) => [path.slice(SRC.length + 1), path]))(
+    '%s の @layer ブロックは宣言したレイヤーの名前だけを使う',
+    (_name, path) => {
+      const names = [...readFileSync(path, 'utf8').matchAll(/@layer\s+([a-z-]+)\s*\{/g)].map(
+        (m) => m[1]
+      );
+      for (const name of names) {
+        expect(declared).toContain(name);
+      }
+    }
+  );
 });

@@ -143,7 +143,7 @@ export default function ContactForm() {
       )}
 
       <div className={styles.submit}>
-        <CtaActionButton type="submit" disabled={status === 'loading'} nextIcon>
+        <CtaActionButton type="submit" variant="primary" disabled={status === 'loading'} nextIcon>
           {status === 'loading' ? '送信中...' : '送信する'}
         </CtaActionButton>
       </div>
