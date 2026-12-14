@@ -4,8 +4,20 @@ import { useAtomValue } from 'jotai';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { FaceController } from '@/src/features/mascot/libs/faceController';
-import { type MascotSize, sizeForViewport } from '@/src/features/mascot/libs/grid';
+import { bindBodyDrag } from '@/src/features/mascot/components/bodyDrag';
+import { DragController } from '@/src/features/mascot/libs/drag';
 import { footerLift } from '@/src/features/mascot/libs/footerLift';
+import { type MascotSize, sizeForViewport } from '@/src/features/mascot/libs/grid';
+import {
+  HOME_STORAGE_KEY,
+  homeFromStored,
+  type Point,
+  parseStoredHome,
+  resolveHome,
+  type StoredHome,
+  serializeHome,
+  type Viewport,
+} from '@/src/features/mascot/libs/placement';
 import { isInternalNavigationClick, shouldShowHeart } from '@/src/features/mascot/libs/triggers';
 import { TripController, type TripPose } from '@/src/features/mascot/libs/trip';
 import { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
@@ -21,6 +33,30 @@ const initialTheme = (): Theme =>
 
 /** CSS px を整数のデバイスピクセルに丸める（ドットが画面のピクセルからずれてにじまないように） */
 const toDevicePx = (css: number, dpr: number): number => Math.round(css * dpr) / dpr;
+
+/** 家を決める画面の大きさ。幅は RobotRenderer と同じく、スクロールバーの溝を除いた html の offsetWidth */
+const currentViewport = (): Viewport => ({
+  w: document.documentElement.offsetWidth,
+  h: window.innerHeight,
+});
+
+/** 保存した家を読む。localStorage が使えない（例外）ときも、保存が無いものとして表示を止めない */
+const loadStoredHome = (): StoredHome | null => {
+  try {
+    return parseStoredHome(window.localStorage.getItem(HOME_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+};
+
+/** 家を保存する。書けない（容量・プライベートモードなど）ときは握り、今の表示だけで続ける */
+const saveHome = (value: string): void => {
+  try {
+    window.localStorage.setItem(HOME_STORAGE_KEY, value);
+  } catch {
+    // 保存できなくても、このページの間は新しい家のまま動く
+  }
+};
 
 /** data-pose の値。CSS が寝転んだときの体の範囲（.hit）を切り替えるのに使う */
 const poseName = (pose: TripPose): 'lie' | 'walk' | 'stand' =>
@@ -62,17 +98,28 @@ export function Mascot({ lost = false }: MascotProps) {
     const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
     let size: MascotSize = sizeForViewport(wide.matches);
 
-    // 家の座標（画面の左下から、キャンバスの左下までの CSS px）。今は既定の位置で固定
-    const home = { x: 20, y: 20 };
+    // 保存した家（読めなければ null で既定の家）。画面の大きさが変わったら、これから家を決め直す（保存はし直さない）
+    let stored = loadStoredHome();
+    // 家の座標（画面の左下から、キャンバスの左下までの CSS px）。画面の内側・PageTop の外に収めた値
+    let home: Point = homeFromStored(stored, currentViewport(), size);
     // 入れ物は左下（left: 0; bottom: 0）に置き、位置は家 + 出かけている分のずれ（onTrip）+ フッターの持ち上げ（updateLift）を
-    // 1 つの translate にまとめて書く（家にいるときも書く）
+    // 1 つの translate にまとめて書く（家にいるときも書く）。ドラッグ中だけは DragController の位置をそのまま書く
     let tripX = 0;
     let tripY = 0;
     let lift = 0;
+    const drag = new DragController();
     // レンダラーを作る前は null。作ったあとにだけ setBase を呼ぶ
     let baseTarget: RobotRenderer | null = null;
     const applyTransform = () => {
       const dpr = window.devicePixelRatio || 1;
+      if (drag.isDragging()) {
+        // ドラッグ中はフッターの持ち上げを足さない（つまんだ点がポインターからずれないように）
+        const at = drag.position();
+        wrapper.style.transform = `translate(${toDevicePx(at.x, dpr)}px, ${-toDevicePx(at.y, dpr)}px)`;
+        // RobotRenderer の中心は持ち上げを含めて測ってあるので、持ち上げの分を引いた位置を家の代わりに伝える
+        baseTarget?.setBase(at.x, at.y - lift);
+        return;
+      }
       const x = toDevicePx(home.x + tripX, dpr);
       const y = toDevicePx(home.y + tripY + lift, dpr);
       wrapper.style.transform = `translate(${x}px, ${-y}px)`;
@@ -95,7 +142,8 @@ export function Mascot({ lost = false }: MascotProps) {
         if (pose.x !== tripX || pose.y !== tripY) {
           tripX = pose.x;
           tripY = pose.y;
-          applyTransform();
+          // ドラッグ中の位置はドラッグの rAF が書く（15fps の描画に位置の更新を縛らない）
+          if (!drag.isDragging()) applyTransform();
         }
         if (wrapper.dataset.trip !== pose.state) wrapper.dataset.trip = pose.state;
         const name = poseName(pose);
@@ -112,9 +160,17 @@ export function Mascot({ lost = false }: MascotProps) {
     applyTransform();
     renderer.start();
 
+    // 画面の大きさ・マスコットの大きさ（60/80px）が変わったら、保存した値から家を決め直す（保存はしない。
+    // 元の大きさに戻ったときに元の位置へ戻れるように）
+    const updateHome = () => {
+      home = homeFromStored(stored, currentViewport(), size);
+      applyTransform();
+    };
     const handleWide = () => {
       size = sizeForViewport(wide.matches);
       renderer.setSize(size);
+      updateHome();
+      updateLift();
     };
     const handleReducedMotion = () => renderer.setReducedMotion(reducedMotion.matches);
 
@@ -140,7 +196,8 @@ export function Mascot({ lost = false }: MascotProps) {
     const handlePointer = (event: PointerEvent) => {
       pointer = { x: event.clientX, y: event.clientY };
       renderer.setPointer(event.clientX, event.clientY);
-      markActive();
+      // つままれている間は操作として数えない（出かける流れは held のまま止める）
+      if (!drag.isDragging()) markActive();
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') markActive();
@@ -150,6 +207,8 @@ export function Mascot({ lost = false }: MascotProps) {
     // （家がすでにそれより高い位置にあれば持ち上げない）。
     // 測り直すのは持ち上げが変わったときだけ（出かけている分のずれは RobotRenderer が差し引く）
     const updateLift = () => {
+      // ドラッグ中は持ち上げない。離して家が決まったら計算し直す
+      if (drag.isDragging()) return;
       const footer = document.querySelector('[data-global-footer]');
       const next = footerLift(
         footer ? footer.getBoundingClientRect().top : null,
@@ -184,12 +243,34 @@ export function Mascot({ lost = false }: MascotProps) {
       });
     };
 
-    const handleHitPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0) return;
-      const now = performance.now();
-      renderer.jump(now);
-      faces.request('click', now);
-    };
+    // 体のタップとドラッグ
+    const unbindDrag = bindBodyDrag(hit, drag, {
+      canvasAt: () => ({ x: home.x + tripX, y: home.y + tripY + lift }),
+      onDragStart: (now) => {
+        trip.hold(now);
+        // 描画を待たずに書く（つかんだ瞬間から grabbing のカーソルにする）
+        wrapper.dataset.trip = 'held';
+      },
+      onDragFrame: applyTransform,
+      onTap: (now) => {
+        renderer.jump(now);
+        faces.request('click', now);
+      },
+      // 置いた位置を画面の内側・PageTop の外に収めて家にし、保存する
+      onPlace: (at, now) => {
+        const viewport = currentViewport();
+        home = resolveHome(at, viewport, size);
+        const value = serializeHome(home, viewport, size);
+        stored = parseStoredHome(value);
+        saveHome(value);
+        trip.place(now);
+        // 次の描画を待たずに、置いた家の位置へ書く（held の姿の出かけている分は 0）
+        tripX = 0;
+        tripY = 0;
+        applyTransform();
+        updateLift();
+      },
+    });
 
     const handleClick = (event: MouseEvent) => {
       if (!isInternalNavigationClick(event, window.location)) return;
@@ -204,12 +285,15 @@ export function Mascot({ lost = false }: MascotProps) {
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('keydown', markActive);
     document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('resize', updateLift);
+    const handleResize = () => {
+      updateHome();
+      updateLift();
+    };
+    window.addEventListener('resize', handleResize);
     // ページの移動などで中身の高さが変わると、スクロールしなくてもフッターの位置が変わる
     const bodyObserver =
       typeof ResizeObserver === 'function' ? new ResizeObserver(updateLift) : null;
     bodyObserver?.observe(document.body);
-    hit.addEventListener('pointerdown', handleHitPointerDown);
     document.addEventListener('click', handleClick, { capture: true });
 
     return () => {
@@ -221,9 +305,9 @@ export function Mascot({ lost = false }: MascotProps) {
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('keydown', markActive);
       document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('resize', updateLift);
+      window.removeEventListener('resize', handleResize);
       bodyObserver?.disconnect();
-      hit.removeEventListener('pointerdown', handleHitPointerDown);
+      unbindDrag();
       document.removeEventListener('click', handleClick, { capture: true });
       if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
       renderer.dispose();

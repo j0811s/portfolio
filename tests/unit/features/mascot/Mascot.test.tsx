@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { Mascot } from '@/src/features/mascot/components/Mascot';
 import { FaceController } from '@/src/features/mascot/libs/faceController';
+import { HOME_STORAGE_KEY } from '@/src/features/mascot/libs/placement';
 import { TripController, type TripPose } from '@/src/features/mascot/libs/trip';
 import type { RobotRendererOptions } from '@/src/features/mascot/renderer/RobotRenderer';
 import type { Theme } from '@/src/features/theme';
@@ -88,9 +89,17 @@ describe('Mascot', () => {
     vi.stubGlobal('matchMedia', vi.fn(mediaQuery));
     request = vi.spyOn(FaceController.prototype, 'request');
     activity = vi.spyOn(TripController.prototype, 'activity');
+    // jsdom の offsetWidth は 0 なので、家を画面に収める計算のために画面の幅を決める
+    Object.defineProperty(document.documentElement, 'offsetWidth', {
+      configurable: true,
+      value: 1280,
+    });
+    vi.stubGlobal('innerHeight', 800);
   });
 
   afterEach(() => {
+    delete (document.documentElement as { offsetWidth?: number }).offsetWidth;
+    localStorage.clear();
     delete document.documentElement.dataset.theme;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -180,21 +189,31 @@ describe('Mascot', () => {
     expect(container.querySelector('[data-mascot]')?.getAttribute('data-face')).toBe('surprise');
   });
 
-  it('体の範囲（キャンバスではない要素）の主ボタンの pointerdown でジャンプとにっこり', () => {
+  it('体の範囲（キャンバスではない要素）の主ボタンを押して 4px 未満で離すと、離したときにジャンプとにっこり', () => {
     const { container } = renderMascot();
     const canvas = container.querySelector('canvas') as HTMLCanvasElement;
     const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
 
     // キャンバスは透明な部分のクリックを下へ通すので、キャンバス自体では反応しない
     fireEvent.pointerDown(canvas, { button: 0 });
+    fireEvent.pointerUp(canvas, { button: 0 });
     expect(renderer.jump).not.toHaveBeenCalled();
 
-    fireEvent.pointerDown(hit, { button: 2 });
+    fireEvent.pointerDown(hit, { button: 2, pointerId: 1 });
+    fireEvent.pointerUp(hit, { button: 2, pointerId: 1 });
     expect(renderer.jump).not.toHaveBeenCalled();
 
-    fireEvent.pointerDown(hit, { button: 0 });
+    fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 50, clientY: 740 });
+    // 押しただけではジャンプしない（ドラッグを始めただけでジャンプしないように）
+    expect(renderer.jump).not.toHaveBeenCalled();
+    fireEvent.pointerMove(hit, { pointerId: 1, clientX: 53, clientY: 740 });
+    fireEvent.pointerUp(hit, { pointerId: 1, clientX: 53, clientY: 740 });
     expect(renderer.jump).toHaveBeenCalledTimes(1);
     expect(eventsRequested(request)).toContain('click');
+
+    // 離したあとの lostpointercapture では、もう一度反応しない
+    fireEvent(hit, new Event('lostpointercapture'));
+    expect(renderer.jump).toHaveBeenCalledTimes(1);
   });
 
   it('TripController を 1 回だけ作り、StrictMode の再実行でも作り直さない', () => {
@@ -278,7 +297,8 @@ describe('Mascot', () => {
     const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
 
     act(() => optionsOf().onTrip({ ...homePose, state: 'walkOut', x: 200, walking: true }));
-    fireEvent.pointerDown(hit, { button: 0, clientX: 230, clientY: 760 });
+    fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 230, clientY: 760 });
+    fireEvent.pointerUp(hit, { pointerId: 1, clientX: 230, clientY: 760 });
 
     expect(renderer.jump).toHaveBeenCalledTimes(1);
     expect(eventsRequested(request)).toContain('click');
@@ -415,6 +435,233 @@ describe('Mascot', () => {
       footerTop = 700;
       fireEvent(window, new Event('resize'));
       expect(wrapper.style.transform).toBe('translate(20px, -120px)');
+    });
+  });
+
+  describe('ドラッグと家', () => {
+    let frames: FrameRequestCallback[];
+    let hold: MockInstance<TripController['hold']>;
+    let place: MockInstance<TripController['place']>;
+    const flushFrames = () => {
+      for (const cb of frames.splice(0)) cb(0);
+    };
+    const parts = () => {
+      const { container } = renderMascot();
+      return {
+        wrapper: container.querySelector('[data-mascot]') as HTMLElement,
+        hit: container.querySelector('[data-mascot-hit]') as HTMLElement,
+      };
+    };
+    /** 押して、(dx, dy) だけ動かす（クライアント座標。dy が負なら上へ） */
+    const grabAndMove = (hit: HTMLElement, from: [number, number], dx: number, dy: number) => {
+      fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: from[0], clientY: from[1] });
+      fireEvent.pointerMove(hit, { pointerId: 1, clientX: from[0] + dx, clientY: from[1] + dy });
+    };
+
+    beforeEach(() => {
+      vi.stubGlobal('devicePixelRatio', 1);
+      frames = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        frames.push(cb);
+        return frames.length;
+      });
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+      hold = vi.spyOn(TripController.prototype, 'hold');
+      place = vi.spyOn(TripController.prototype, 'place');
+    });
+
+    it('体の pointerdown で setPointerCapture を呼ぶ', () => {
+      const { hit } = parts();
+      const capture = vi.fn();
+      hit.setPointerCapture = capture;
+
+      fireEvent.pointerDown(hit, { button: 0, pointerId: 7, clientX: 50, clientY: 740 });
+
+      expect(capture).toHaveBeenCalledWith(7);
+    });
+
+    it('4px 以上動くと 1 回だけ hold し、data-trip="held" になり、次の rAF でポインターに付いてくる', () => {
+      const { wrapper, hit } = parts();
+      renderer.setBase.mockClear();
+
+      grabAndMove(hit, [50, 740], 100, -100);
+      fireEvent.pointerMove(hit, { pointerId: 1, clientX: 160, clientY: 630 });
+
+      expect(hold).toHaveBeenCalledTimes(1);
+      expect(wrapper.dataset.trip).toBe('held');
+      // 位置は rAF でまとめて書く
+      flushFrames();
+      // 家 (20, 20) + 動いた分 (110, 110)
+      expect(wrapper.style.transform).toBe('translate(130px, -130px)');
+      expect(renderer.setBase).toHaveBeenLastCalledWith(130, 130);
+      expect(renderer.jump).not.toHaveBeenCalled();
+    });
+
+    it('ドラッグ中は描画の onTrip で位置を上書きしない', () => {
+      const { wrapper, hit } = parts();
+      grabAndMove(hit, [50, 740], 100, -100);
+      flushFrames();
+
+      act(() => optionsOf().onTrip({ ...homePose, state: 'held' }));
+
+      expect(wrapper.style.transform).toBe('translate(120px, -120px)');
+    });
+
+    it('離すと、画面に収めた位置が家になって保存し、place を呼ぶ', () => {
+      const { wrapper, hit } = parts();
+      grabAndMove(hit, [50, 740], 100, -100);
+      flushFrames();
+      renderer.setBase.mockClear();
+
+      fireEvent.pointerUp(hit, { pointerId: 1, clientX: 150, clientY: 640 });
+
+      expect(place).toHaveBeenCalledTimes(1);
+      expect(optionsOf().home()).toEqual({ x: 120, y: 120 });
+      expect(wrapper.style.transform).toBe('translate(120px, -120px)');
+      expect(renderer.setBase).toHaveBeenLastCalledWith(120, 120);
+      // 横は動ける幅（1280 − 80）に対する割合
+      expect(JSON.parse(localStorage.getItem(HOME_STORAGE_KEY) ?? 'null')).toEqual({
+        v: 1,
+        xRate: 0.1,
+        y: 120,
+      });
+      expect(renderer.jump).not.toHaveBeenCalled();
+    });
+
+    it('PageTop の位置で離すと、重ならない位置へ押し出す', () => {
+      const { wrapper, hit } = parts();
+      // 家 (20, 20) から右へ 1180px → (1200, 20)。上へ 56px 出すほうが左へ 76px より近い
+      grabAndMove(hit, [50, 740], 1180, 0);
+      fireEvent.pointerUp(hit, { pointerId: 1, clientX: 1230, clientY: 740 });
+
+      expect(optionsOf().home()).toEqual({ x: 1200, y: 76 });
+      expect(wrapper.style.transform).toBe('translate(1200px, -76px)');
+    });
+
+    it('pointercancel・lostpointercapture でも、その位置で家が決まる', () => {
+      const { hit } = parts();
+      grabAndMove(hit, [50, 740], 100, -100);
+      fireEvent.pointerCancel(hit, { pointerId: 1 });
+      expect(place).toHaveBeenCalledTimes(1);
+      expect(optionsOf().home()).toEqual({ x: 120, y: 120 });
+
+      grabAndMove(hit, [150, 640], 100, 0);
+      fireEvent(hit, new PointerEvent('lostpointercapture', { pointerId: 1 }));
+      expect(place).toHaveBeenCalledTimes(2);
+      expect(optionsOf().home()).toEqual({ x: 220, y: 120 });
+      // タップとしては扱わない
+      expect(renderer.jump).not.toHaveBeenCalled();
+    });
+
+    it('4px 未満で pointercancel したときは、反応も家の変更もしない', () => {
+      const { hit } = parts();
+      grabAndMove(hit, [50, 740], 2, 0);
+      fireEvent.pointerCancel(hit, { pointerId: 1 });
+
+      expect(renderer.jump).not.toHaveBeenCalled();
+      expect(place).not.toHaveBeenCalled();
+      expect(localStorage.getItem(HOME_STORAGE_KEY)).toBeNull();
+    });
+
+    it('覗いているときにつまむと、家へ飛ばずに今の位置から動く', () => {
+      const { wrapper, hit } = parts();
+      act(() => optionsOf().onTrip({ ...homePose, state: 'peeking', x: 1210 }));
+
+      grabAndMove(hit, [1250, 740], -100, 0);
+      flushFrames();
+
+      // 家 20 + 覗いている分 1210 − 100
+      expect(wrapper.style.transform).toBe('translate(1130px, -20px)');
+    });
+
+    it('ドラッグ中はフッターの持ち上げを足さず、つまんだときの見た目の位置から動く', () => {
+      const footer = document.createElement('footer');
+      footer.setAttribute('data-global-footer', '');
+      let footerTop = 760;
+      footer.getBoundingClientRect = () => ({ top: footerTop }) as DOMRect;
+      document.body.appendChild(footer);
+      try {
+        const { wrapper, hit } = parts();
+        // 持ち上げ 40px
+        expect(wrapper.style.transform).toBe('translate(20px, -60px)');
+
+        grabAndMove(hit, [50, 700], 100, 0);
+        flushFrames();
+        expect(wrapper.style.transform).toBe('translate(120px, -60px)');
+
+        // ドラッグ中にフッターが動いても持ち上げない
+        footerTop = 600;
+        fireEvent.scroll(window);
+        flushFrames();
+        expect(wrapper.style.transform).toBe('translate(120px, -60px)');
+      } finally {
+        footer.remove();
+      }
+    });
+
+    it('ドラッグ中は window の操作で activity を呼ばない', () => {
+      const { hit } = parts();
+      grabAndMove(hit, [50, 740], 100, -100);
+      activity.mockClear();
+
+      fireEvent.pointerMove(window, { clientX: 300, clientY: 300 });
+
+      expect(activity).not.toHaveBeenCalled();
+      expect(renderer.setPointer).toHaveBeenLastCalledWith(300, 300);
+    });
+
+    it('マウント時に保存した家を使う', () => {
+      localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 100 }));
+      const { wrapper } = parts();
+
+      expect(optionsOf().home()).toEqual({ x: 600, y: 100 });
+      expect(wrapper.style.transform).toBe('translate(600px, -100px)');
+    });
+
+    it('localStorage が例外を投げても既定の家で表示し、置くのも止まらない', () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('denied');
+      });
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('denied');
+      });
+      const { wrapper, hit } = parts();
+      expect(wrapper.style.transform).toBe('translate(20px, -20px)');
+
+      grabAndMove(hit, [50, 740], 100, -100);
+      fireEvent.pointerUp(hit, { pointerId: 1 });
+
+      expect(place).toHaveBeenCalledTimes(1);
+      expect(optionsOf().home()).toEqual({ x: 120, y: 120 });
+    });
+
+    it('画面の大きさ・幅の区切りが変わると、保存した値から家を決め直し、保存はしない', () => {
+      localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 100 }));
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      const { wrapper } = parts();
+
+      Object.defineProperty(document.documentElement, 'offsetWidth', {
+        configurable: true,
+        value: 880,
+      });
+      fireEvent(window, new Event('resize'));
+      // 0.5 × (880 − 80)
+      expect(optionsOf().home()).toEqual({ x: 400, y: 100 });
+      expect(wrapper.style.transform).toBe('translate(400px, -100px)');
+
+      const matchMedia = window.matchMedia as unknown as ReturnType<typeof vi.fn>;
+      const wide = matchMedia.mock.results
+        .map((r) => r.value as ReturnType<typeof mediaQuery>)
+        .find((q) => q.media === '(min-width: 768px)');
+      if (!wide) throw new Error('wide query not found');
+      wide.matches = false;
+      const handleWide = wide.addEventListener.mock.calls[0][1] as () => void;
+      act(() => handleWide());
+      // 0.5 × (880 − 60)
+      expect(optionsOf().home()).toEqual({ x: 410, y: 100 });
+      expect(renderer.setSize).toHaveBeenLastCalledWith(60);
+
+      expect(setItem).not.toHaveBeenCalled();
     });
   });
 

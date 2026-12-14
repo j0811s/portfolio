@@ -150,9 +150,30 @@ test.describe('基本', () => {
 
 // 出かける流れ。page.clock で時間を進める（実時間では 25 秒以上かかるため）。
 // 時計は install のあとも実時間で進み続けるので、「何ミリ秒後」ではなく、data-* が目的の値になるまで少しずつ進めて確かめる
-test.describe('出かける流れ', () => {
-  const STEP_MS = 100;
+const STEP_MS = 100;
 
+/** 時計（page.clock）を進めながら、ルート要素の属性が値になるのを待つ */
+const advanceUntil = async (
+  page: Page,
+  attribute: 'data-trip' | 'data-pose' | 'data-face',
+  value: string,
+  maxMs = 90_000
+) => {
+  for (let elapsed = 0; elapsed < maxMs; elapsed += STEP_MS) {
+    if ((await mascot(page).getAttribute(attribute)) === value) return;
+    await page.clock.runFor(STEP_MS);
+  }
+  await expect(mascot(page)).toHaveAttribute(attribute, value, { timeout: 1000 });
+};
+
+/** 入れ物の位置と大きさ（transform を含む） */
+const containerBox = async (page: Page) => {
+  const box = await mascot(page).boundingBox();
+  expect(box).not.toBeNull();
+  return box as NonNullable<typeof box>;
+};
+
+test.describe('出かける流れ', () => {
   test.beforeEach(async ({ page }) => {
     await page.clock.install();
     await page.goto('/');
@@ -160,20 +181,6 @@ test.describe('出かける流れ', () => {
     const state = await mascot(page).getAttribute('data-state');
     test.skip(state === 'unsupported', 'WebGL が使えないブラウザ');
   });
-
-  /** 時計を進めながら、ルート要素の属性が値になるのを待つ */
-  const advanceUntil = async (
-    page: Page,
-    attribute: 'data-trip' | 'data-pose' | 'data-face',
-    value: string,
-    maxMs = 90_000
-  ) => {
-    for (let elapsed = 0; elapsed < maxMs; elapsed += STEP_MS) {
-      if ((await mascot(page).getAttribute(attribute)) === value) return;
-      await page.clock.runFor(STEP_MS);
-    }
-    await expect(mascot(page)).toHaveAttribute(attribute, value, { timeout: 1000 });
-  };
 
   /**
    * data-trip・data-pose・data-face の変わり目を、時計の時刻つきで記録する。
@@ -198,12 +205,6 @@ test.describe('出かける流れ', () => {
     page.evaluate(
       () => (window as unknown as { __mascotLog: { key: string; t: number }[] }).__mascotLog
     );
-
-  const containerBox = async (page: Page) => {
-    const box = await mascot(page).boundingBox();
-    expect(box).not.toBeNull();
-    return box as NonNullable<typeof box>;
-  };
 
   test('操作が止まると出かけて左の端から覗き、家へ帰って寝転ぶ', async ({ page }) => {
     const m = mascot(page);
@@ -306,5 +307,143 @@ test.describe('出かける流れ', () => {
     await expect(m).toHaveAttribute('data-trip', 'home');
     await expect(m).toHaveAttribute('data-face', 'sleep');
     await expect(m).toHaveAttribute('data-pose', 'stand');
+  });
+});
+
+// ドラッグして置いた場所が家になる。位置は入れ物の getBoundingClientRect で確かめ、画素は読まない
+test.describe('ドラッグ', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/');
+    await waitForMascot(page);
+    const state = await mascot(page).getAttribute('data-state');
+    test.skip(state === 'unsupported', 'WebGL が使えないブラウザ');
+  });
+
+  /** 体の真ん中（.hit の中心）のクライアント座標 */
+  const bodyCenter = async (page: Page) => {
+    const box = await page.locator('[data-mascot-hit]').boundingBox();
+    expect(box).not.toBeNull();
+    const b = box as NonNullable<typeof box>;
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+
+  /** マウスで体をつまみ、(dx, dy) だけ動かして離す（dy が負なら上へ） */
+  const dragBy = async (page: Page, dx: number, dy: number) => {
+    const from = await bodyCenter(page);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + dx, from.y + dy, { steps: 8 });
+    await page.mouse.up();
+  };
+
+  /** 位置を決める画面の大きさ（スクロールバーの溝を除いた幅。Mascot・PageTop と同じ基準） */
+  const layoutViewport = (page: Page) =>
+    page.evaluate(() => ({ w: document.documentElement.offsetWidth, h: window.innerHeight }));
+
+  test('体をドラッグして離した位置が家になる', async ({ page }) => {
+    const m = mascot(page);
+    const before = await containerBox(page);
+
+    await dragBy(page, 150, -120);
+
+    await expect(m).toHaveAttribute('data-trip', 'home');
+    const after = await containerBox(page);
+    expect(Math.abs(after.x - (before.x + 150))).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.y - (before.y - 120))).toBeLessThanOrEqual(1);
+  });
+
+  test('体をクリックすると（動かさずに離すと）にっこりし、家は変わらない', async ({ page }) => {
+    const m = mascot(page);
+    const before = await containerBox(page);
+
+    await page.locator('[data-mascot-hit]').click();
+
+    await expect(m).toHaveAttribute('data-face', 'smile');
+    const after = await containerBox(page);
+    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.y + after.height - (before.y + before.height))).toBeLessThanOrEqual(1);
+  });
+
+  test('再読み込みしても、置いた家に表示される', async ({ page }) => {
+    await dragBy(page, 120, -100);
+    await expect(mascot(page)).toHaveAttribute('data-trip', 'home');
+    const placed = await containerBox(page);
+
+    await page.reload();
+    await waitForMascot(page);
+
+    const reloaded = await containerBox(page);
+    expect(Math.abs(reloaded.x - placed.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(reloaded.y - placed.y)).toBeLessThanOrEqual(1);
+  });
+
+  test('PageTop の位置で離すと、重ならない位置へ押し出される', async ({ page }) => {
+    const before = await containerBox(page);
+    const { w, h } = await layoutViewport(page);
+    // キャンバスの右端を画面の右から 20px、下端は今のまま（下から 20px）にする。PageTop（右・下から 12〜76px）と重なる
+    await dragBy(page, w - 20 - before.width - before.x, 0);
+    await expect(mascot(page)).toHaveAttribute('data-trip', 'home');
+
+    const box = await containerBox(page);
+    const zone = { left: w - 76, right: w - 12, top: h - 76, bottom: h - 12 };
+    const overlaps =
+      box.x + box.width > zone.left &&
+      box.x < zone.right &&
+      box.y + box.height > zone.top &&
+      box.y < zone.bottom;
+    expect(overlaps).toBe(false);
+    // 画面の内側に残る
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(w + 1);
+  });
+
+  test('家を右寄りに置くと、時間がたつと右の端から覗く', async ({ page }) => {
+    const before = await containerBox(page);
+    const { w } = await layoutViewport(page);
+    // 右の端から 120px（PageTop より左）。下端は今のまま
+    await dragBy(page, w - 120 - before.width - before.x, 0);
+    await expect(mascot(page)).toHaveAttribute('data-trip', 'home');
+
+    await advanceUntil(page, 'data-trip', 'peeking');
+    const peek = await containerBox(page);
+    // 入れ物の左端は画面の内側、右端は外
+    expect(peek.x).toBeLessThan(w);
+    expect(peek.x + peek.width).toBeGreaterThan(w);
+  });
+
+  test('ドラッグしても文字が選択されない', async ({ page }) => {
+    // 体から本文の上を通ってドラッグする
+    await dragBy(page, 300, -300);
+
+    const selected = await page.evaluate(() => window.getSelection()?.toString() ?? '');
+    expect(selected).toBe('');
+  });
+
+  test('タッチでドラッグして離した位置が家になる', async ({ page, browserName, isMobile }) => {
+    // Playwright の touchscreen はタップしか持たないため、CDP でタッチを送る（Chromium だけ）
+    test.skip(browserName !== 'chromium' || !isMobile, 'CDP のタッチは Chromium のモバイルだけ');
+    const m = mascot(page);
+    const before = await containerBox(page);
+    const from = await bodyCenter(page);
+    const client = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) =>
+      client.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }],
+      });
+
+    await touch('touchStart', from.x, from.y);
+    for (let i = 1; i <= 8; i += 1) {
+      await touch('touchMove', from.x + (100 * i) / 8, from.y - (80 * i) / 8);
+    }
+    await touch('touchEnd', from.x + 100, from.y - 80);
+
+    await expect(m).toHaveAttribute('data-trip', 'home');
+    const after = await containerBox(page);
+    expect(Math.abs(after.x - (before.x + 100))).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.y - (before.y - 80))).toBeLessThanOrEqual(1);
+    // 体の上から始めたスワイプでページはスクロールしない
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
