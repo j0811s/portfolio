@@ -2,11 +2,12 @@
 @layer reset, variables, base, components, feature, page, utilities, overwrite;
 
 @layer feature {
-  /* 大きさはキャンバスに合わせる（RobotRenderer が 1 ドットを整数のデバイスピクセルにした大きさを style に書く） */
+  /* 左下（0, 0）に置き、位置は transform で決める（家の座標・出かけている分・フッターの持ち上げ。Mascot が書く）。
+     大きさはキャンバスに合わせる（RobotRenderer が 1 ドットを整数のデバイスピクセルにした大きさを style に書く） */
   .container {
     position: fixed;
-    left: 20px;
-    bottom: 20px;
+    left: 0;
+    bottom: 0;
     z-index: 9990;
     /* キャンバスの透明な部分は、下のリンクなどへクリックを通す（受けるのは .hit だけ） */
     pointer-events: none;

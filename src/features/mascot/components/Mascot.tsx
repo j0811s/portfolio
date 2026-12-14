@@ -62,15 +62,20 @@ export function Mascot({ lost = false }: MascotProps) {
     const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
     let size: MascotSize = sizeForViewport(wide.matches);
 
-    // 入れ物の位置 = 出かけている分のずれ（onTrip）+ フッターの持ち上げ（updateLift）。1 つの translate にまとめて書く
+    // 家の座標（画面の左下から、キャンバスの左下までの CSS px）。今は既定の位置で固定
+    const home = { x: 20, y: 20 };
+    // 入れ物は左下（left: 0; bottom: 0）に置き、位置は家 + 出かけている分のずれ（onTrip）+ フッターの持ち上げ（updateLift）を
+    // 1 つの translate にまとめて書く（家にいるときも書く）
     let tripX = 0;
     let tripY = 0;
     let lift = 0;
     const applyTransform = () => {
       const dpr = window.devicePixelRatio || 1;
-      const x = toDevicePx(tripX, dpr);
-      const y = toDevicePx(tripY + lift, dpr);
-      wrapper.style.transform = x === 0 && y === 0 ? '' : `translate(${x}px, ${-y}px)`;
+      const x = toDevicePx(home.x + tripX, dpr);
+      const y = toDevicePx(home.y + tripY + lift, dpr);
+      wrapper.style.transform = `translate(${x}px, ${-y}px)`;
+      // 中心の測り直しの前提がずれないよう、transform を書くのと同じ呼び出しで伝える
+      renderer?.setBase(home.x, home.y);
     };
 
     const renderer = RobotRenderer.create(canvas, {
@@ -79,6 +84,7 @@ export function Mascot({ lost = false }: MascotProps) {
       reducedMotion: reducedMotion.matches,
       faces,
       trip,
+      home: () => home,
       onFaceChange: (face) => {
         wrapper.dataset.face = face;
       },
@@ -99,6 +105,8 @@ export function Mascot({ lost = false }: MascotProps) {
       return;
     }
     rendererRef.current = renderer;
+    // 家にいるときも家の位置へ置く（CSS は左下の隅にある）
+    applyTransform();
     renderer.start();
 
     const handleWide = () => {
@@ -142,7 +150,8 @@ export function Mascot({ lost = false }: MascotProps) {
       const next = footerLift(
         footer ? footer.getBoundingClientRect().top : null,
         window.innerHeight,
-        window.devicePixelRatio || 1
+        window.devicePixelRatio || 1,
+        home.y
       );
       if (next === lift) return;
       lift = next;

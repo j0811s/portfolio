@@ -199,16 +199,13 @@ test.describe('出かける流れ', () => {
       () => (window as unknown as { __mascotLog: { key: string; t: number }[] }).__mascotLog
     );
 
-  /** スクロールバーの溝を除いた画面の幅（RobotRenderer・PageTop と同じ） */
-  const viewportWidth = (page: Page) => page.evaluate(() => document.documentElement.offsetWidth);
-
   const containerBox = async (page: Page) => {
     const box = await mascot(page).boundingBox();
     expect(box).not.toBeNull();
     return box as NonNullable<typeof box>;
   };
 
-  test('操作が止まると出かけて右の端から覗き、右下で休んで寝転ぶ', async ({ page }) => {
+  test('操作が止まると出かけて左の端から覗き、家へ帰って寝転ぶ', async ({ page }) => {
     const m = mascot(page);
     await expect(m).toHaveAttribute('data-trip', 'home');
     await expect(m).toHaveAttribute('data-pose', 'stand');
@@ -222,45 +219,47 @@ test.describe('出かける流れ', () => {
     await expect(m).toHaveAttribute('data-face', 'smile');
     await expect(m).toHaveAttribute('data-pose', 'walk');
 
-    // 右の端から覗く: 入れ物の左端は画面の内側、右端は外。キャンバスの 5/8 が見え、下端は画面の下から 100px
+    // 既定の家は画面の左寄りなので、近い左の端から覗く: 入れ物の右端は画面の内側、左端は外。
+    // キャンバスの 5/8 が見え、下端は画面の下から 100px（家の高さ 20px + 覗く高さ 80px）
     await advanceUntil(page, 'data-trip', 'peeking');
-    const width = await viewportWidth(page);
     const peek = await containerBox(page);
     const viewportHeight = page.viewportSize()?.height ?? 0;
-    expect(peek.x).toBeGreaterThan(0);
-    expect(peek.x).toBeLessThan(width);
-    expect(peek.x + peek.width).toBeGreaterThan(width);
+    expect(peek.x).toBeLessThan(0);
+    expect(peek.x + peek.width).toBeGreaterThan(0);
     // 80px なら 50px、60px なら 38px（1 ドットに丸める。デバイスピクセルの丸めで ±3px）
-    const revealed = width - peek.x;
+    const revealed = peek.x + peek.width;
     expect(Math.abs(revealed - Math.round((peek.width * 5) / 8 / 2) * 2)).toBeLessThanOrEqual(3);
     expect(Math.abs(viewportHeight - (peek.y + peek.height) - 100)).toBeLessThanOrEqual(1);
 
-    // 右下で休む: キャンバスの右端が画面の右から 92px 以上離れる（PageTop に重ならない）
-    await advanceUntil(page, 'data-trip', 'rest');
-    const rest = await containerBox(page);
-    expect(rest.x + rest.width).toBeLessThanOrEqual(width - 92 + 1);
-    expect(Math.abs(viewportHeight - (rest.y + rest.height) - 20)).toBeLessThanOrEqual(1);
-
-    // 最後の操作から 25 秒たつまでは寝転ばず、右下で休んでから寝転んで眠る
+    // 歩いて家へ帰り、家（左下）で寝転ぶ。右下では休まない
+    await advanceUntil(page, 'data-trip', 'walkHome');
     await advanceUntil(page, 'data-pose', 'lie');
-    await expect(m).toHaveAttribute('data-trip', 'rest');
+    await expect(m).toHaveAttribute('data-trip', 'home');
     await expect(m).toHaveAttribute('data-face', 'sleep');
+    const home = await containerBox(page);
+    expect(Math.abs(home.x - 20)).toBeLessThanOrEqual(1);
+    expect(Math.abs(viewportHeight - (home.y + home.height) - 20)).toBeLessThanOrEqual(1);
+
     const log = await recorded(page);
     const keys = log.map((entry) => entry.key);
+    expect(keys).not.toContain('data-trip:rest');
+    // 最後の操作から 25 秒たつまで、かつ家に着いてから 5 秒は寝転ばない（着いた瞬間に寝転ばない）
     const lieAt = log.find((entry) => entry.key === 'data-pose:lie')?.t ?? Number.NaN;
+    const arrivedAt =
+      [...log].reverse().find((entry) => entry.key === 'data-trip:home')?.t ?? Number.NaN;
     expect(lieAt - lastInputAt).toBeGreaterThanOrEqual(24_800);
-    expect(keys.indexOf('data-trip:rest')).toBeGreaterThanOrEqual(0);
-    expect(keys.indexOf('data-trip:rest')).toBeLessThan(keys.indexOf('data-pose:lie'));
+    expect(lieAt - arrivedAt).toBeGreaterThanOrEqual(4_800);
+    expect(keys.indexOf('data-trip:walkHome')).toBeLessThan(keys.indexOf('data-pose:lie'));
   });
 
   test('覗いているところへポインターを近づけると、びっくりして帰る', async ({ page }) => {
     const m = mascot(page);
     await advanceUntil(page, 'data-trip', 'peeking');
 
-    // 入れ物の中心から 100px 左（180px より近い）へポインターを動かす
+    // 入れ物の中心から 100px 右（180px より近い）へポインターを動かす
     await startRecording(page);
     const box = await containerBox(page);
-    await page.mouse.move(Math.max(box.x + box.width / 2 - 100, 1), box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2);
 
     // びっくりは 0.5 秒しか続かないので、記録で確かめる
     await advanceUntil(page, 'data-trip', 'walkHome');
@@ -289,7 +288,7 @@ test.describe('出かける流れ', () => {
 
     await advanceUntil(page, 'data-trip', 'home');
 
-    // 左下（left 20px, bottom 20px）に戻る
+    // 家（左下。画面の左から 20px、下から 20px）に戻る
     const box = await containerBox(page);
     const viewportHeight = page.viewportSize()?.height ?? 0;
     expect(Math.abs(box.x - 20)).toBeLessThanOrEqual(1);

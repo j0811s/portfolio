@@ -30,6 +30,7 @@ const fakeRenderer = () => ({
   setPointer: vi.fn(),
   jump: vi.fn(),
   remeasure: vi.fn(),
+  setBase: vi.fn(),
   centerOnScreen: vi.fn(() => ({ cx: 0, cy: 0 })),
   start: vi.fn(),
   stop: vi.fn(),
@@ -321,10 +322,11 @@ describe('Mascot', () => {
       footer.remove();
     });
 
-    it('フッターが見えていないときは動かさない', () => {
+    it('家（20, 20）に置き、家にいるときも transform を translate(20px, -20px) にする', () => {
       const { container } = renderMascot();
       const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
-      expect(wrapper.style.transform).toBe('');
+      expect(wrapper.style.transform).toBe('translate(20px, -20px)');
+      expect(optionsOf().home()).toEqual({ x: 20, y: 20 });
     });
 
     it('スクロールでフッターが見えたら、見えている高さだけ持ち上げて位置を測り直す', () => {
@@ -333,40 +335,43 @@ describe('Mascot', () => {
 
       footerTop = 650;
       scrollAndFlush();
-      expect(wrapper.style.transform).toBe('translate(0px, -150px)');
+      expect(wrapper.style.transform).toBe('translate(20px, -170px)');
       expect(renderer.remeasure).toHaveBeenCalled();
 
       footerTop = 900;
       scrollAndFlush();
-      expect(wrapper.style.transform).toBe('');
+      expect(wrapper.style.transform).toBe('translate(20px, -20px)');
     });
 
-    it('onTrip の位置で入れ物を動かし、フッターの持ち上げを足す', () => {
+    it('onTrip の位置に家を足し、setBase(20, 20) を呼ぶ。フッターの持ち上げも足す', () => {
       footerTop = 760;
       const { container } = renderMascot();
       const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
       renderer.remeasure.mockClear();
+      renderer.setBase.mockClear();
 
       act(() => optionsOf().onTrip({ ...homePose, state: 'peeking', x: 100, y: 80 }));
-      expect(wrapper.style.transform).toBe('translate(100px, -120px)');
+      // 家 (20, 20) + 出かけている分 (100, 80) + 持ち上げ 40
+      expect(wrapper.style.transform).toBe('translate(120px, -140px)');
+      expect(renderer.setBase).toHaveBeenLastCalledWith(20, 20);
       // 出かけている分のずれでは測り直さない（RobotRenderer が自分で差し引く）
       expect(renderer.remeasure).not.toHaveBeenCalled();
 
       act(() => optionsOf().onTrip(homePose));
-      expect(wrapper.style.transform).toBe('translate(0px, -40px)');
+      expect(wrapper.style.transform).toBe('translate(20px, -60px)');
     });
 
-    it('位置を整数のデバイスピクセルに丸め、家に戻ると transform を消す', () => {
+    it('位置を整数のデバイスピクセルに丸める', () => {
       vi.stubGlobal('devicePixelRatio', 1.25);
       const { container } = renderMascot();
       const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
 
       act(() => optionsOf().onTrip({ ...homePose, state: 'walkOut', x: 2, walking: true }));
-      // 2px は 2.5 デバイスピクセル → 3 デバイスピクセル（2.4px）。y の 0px は jsdom が省いて読み返す
-      expect(wrapper.style.transform).toBe('translate(2.4px)');
+      // 22px は 27.5 デバイスピクセル → 28 デバイスピクセル（22.4px）。y の 20px は 25 デバイスピクセルちょうど
+      expect(wrapper.style.transform).toBe('translate(22.4px, -20px)');
 
       act(() => optionsOf().onTrip(homePose));
-      expect(wrapper.style.transform).toBe('');
+      expect(wrapper.style.transform).toBe('translate(20px, -20px)');
     });
 
     it('ページの高さが変わったとき（ResizeObserver）も計算し直し、アンマウントで見張りをやめる', () => {
@@ -387,7 +392,7 @@ describe('Mascot', () => {
 
       footerTop = 760;
       act(() => notify());
-      expect(wrapper.style.transform).toBe('translate(0px, -40px)');
+      expect(wrapper.style.transform).toBe('translate(20px, -60px)');
 
       unmount();
       expect(disconnect).toHaveBeenCalled();
@@ -399,7 +404,7 @@ describe('Mascot', () => {
 
       footerTop = 700;
       fireEvent(window, new Event('resize'));
-      expect(wrapper.style.transform).toBe('translate(0px, -100px)');
+      expect(wrapper.style.transform).toBe('translate(20px, -120px)');
     });
   });
 

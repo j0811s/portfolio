@@ -41,6 +41,8 @@ export type RobotRendererOptions = {
   reducedMotion: boolean;
   faces: FaceController;
   trip: TripController;
+  /** 毎回の描画で、今の家（画面の左下からキャンバスの左下までの CSS px）を渡す */
+  home: () => { x: number; y: number };
   onFaceChange: (face: FaceName | 'sleep') => void;
   /** 毎回の描画で、出かける流れの今の姿を渡す */
   onTrip: (pose: TripPose) => void;
@@ -156,6 +158,9 @@ export class RobotRenderer {
    * innerWidth や html の clientWidth は溝を含むが、fixed の要素（入れ物・PageTop）は溝を除いた幅に置かれるため、html の offsetWidth を使う
    */
   private viewportW = 0;
+  private readonly getHome: () => { x: number; y: number };
+  /** 入れ物を左下からずらしている量のうち、出かけている分とフッターの持ち上げを除いたもの（家。CSS px、右・上が正） */
+  private base = { x: 0, y: 0 };
   /** 直近の描画で onTrip に渡した姿の、家からのずれ（CSS px、右・上が正） */
   private tripOffset = { x: 0, y: 0 };
   /** ジャンプでキャンバス要素を上へ動かしている量（CSS px） */
@@ -186,6 +191,7 @@ export class RobotRenderer {
     this.renderer = renderer;
     this.faces = options.faces;
     this.trip = options.trip;
+    this.getHome = options.home;
     this.onFaceChange = options.onFaceChange;
     this.onTrip = options.onTrip;
     this.reducedMotion = options.reducedMotion;
@@ -338,6 +344,19 @@ export class RobotRenderer {
     return { cx: this.center.cx + this.tripOffset.x, cy: this.center.cy - this.tripOffset.y };
   }
 
+  /**
+   * 入れ物の家の位置を伝える。Mascot が transform を書くのと同じ呼び出しで呼ぶ。
+   * 測ってある中心は前の家の位置の入れ物から測ったものなので、動いた分だけずらす
+   * （測り直さなくても、家を動かした直後から centerOnScreen が合う）
+   */
+  setBase(x: number, y: number): void {
+    this.center = {
+      cx: this.center.cx + (x - this.base.x),
+      cy: this.center.cy - (y - this.base.y),
+    };
+    this.base = { x, y };
+  }
+
   /** キャンバスの位置を測り直す（マスコットの置き場所を外から動かしたときに呼ぶ） */
   remeasure(): void {
     if (this.disposed) return;
@@ -488,8 +507,7 @@ export class RobotRenderer {
       viewportH: window.innerHeight,
       size: this.size,
       reduced,
-      // 仮の値（次のタスクで、ドロップした家の位置に置き換える）
-      home: { x: 20, y: 20 },
+      home: this.getHome(),
     });
     this.tripOffset = { x: pose.x, y: pose.y };
     this.onTrip(pose);
