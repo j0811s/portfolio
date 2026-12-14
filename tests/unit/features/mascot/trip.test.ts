@@ -476,3 +476,104 @@ describe('TripController（404 の迷子）', () => {
     });
   });
 });
+
+describe('TripController（つままれる・置かれる）', () => {
+  const held = {
+    state: 'held',
+    x: 0,
+    y: 0,
+    facing: 0,
+    walking: true,
+    face: 'surprise',
+    mark: null,
+    asleep: false,
+    lying: false,
+  };
+
+  it('右の端で覗いている状態からつまむと、held でずれが 0 になる', () => {
+    const { c, now } = peekingAt();
+    expect(c.update(now, env).x).not.toBe(0);
+    c.hold(now);
+    expect(c.update(now + FRAME, env)).toMatchObject(held);
+  });
+
+  it('左の端で覗いている状態（x が負）からつまんでも、ずれは 0（-0 でもない）', () => {
+    const c = new TripController(t0);
+    const { now, pose } = advanceUntil(c, leftEnv, t0, (p) => p.state === 'peeking');
+    expect(pose.x).toBeLessThan(0);
+    c.hold(now);
+    const p = c.update(now + FRAME, leftEnv);
+    expect(p).toMatchObject(held);
+    expect(Object.is(p.x, 0)).toBe(true);
+  });
+
+  it('寝転んでいる状態からつまむと、lying・asleep が false になる', () => {
+    const c = new TripController(t0);
+    const asleep = run(c, t0, t0 + SLEEP_MS + 1000, env);
+    expect(asleep).toMatchObject({ asleep: true, lying: true });
+    c.hold(t0 + SLEEP_MS + 1000);
+    expect(c.update(t0 + SLEEP_MS + 1000 + FRAME, env)).toMatchObject(held);
+  });
+
+  it('歩いている途中からつまむと、held でずれが 0 になる', () => {
+    const c = new TripController(t0);
+    const { now } = advanceUntil(c, env, t0, (p) => p.state === 'walkOut' && p.x > 20);
+    c.hold(now);
+    expect(c.update(now + FRAME, env)).toMatchObject(held);
+  });
+
+  it('迷子・寝ぼけの途中からつまんでも held になる', () => {
+    const lost = new TripController(t0, { lost: true });
+    lost.update(t0, env);
+    lost.hold(t0 + FRAME);
+    expect(lost.update(t0 + 2 * FRAME, env)).toMatchObject(held);
+
+    const c = new TripController(t0);
+    run(c, t0, t0 + SLEEP_MS + 1000, env);
+    c.activity(t0 + SLEEP_MS + 1000, null);
+    expect(c.update(t0 + SLEEP_MS + 1000, env).state).toBe('wake');
+    c.hold(t0 + SLEEP_MS + 1000 + FRAME);
+    expect(c.update(t0 + SLEEP_MS + 1000 + 2 * FRAME, env)).toMatchObject(held);
+  });
+
+  it('held 中は activity でも時間経過でも状態が変わらない', () => {
+    const c = new TripController(t0);
+    c.hold(t0);
+    c.activity(t0 + 1000, 10);
+    expect(c.update(t0 + 1000, env)).toMatchObject(held);
+    expect(run(c, t0 + 1000, t0 + OUT_MS + SLEEP_MS + 60_000, env)).toMatchObject(held);
+  });
+
+  it('動きを減らす設定でも held を家に戻さない', () => {
+    const c = new TripController(t0);
+    c.hold(t0);
+    expect(run(c, t0, t0 + 5000, { ...env, reduced: true })).toMatchObject(held);
+  });
+
+  it('place のあと、OUT_MS − 1 までは home で、OUT_MS で walkOut になる', () => {
+    const c = new TripController(t0);
+    c.hold(t0);
+    const placeAt = t0 + 30_000;
+    run(c, t0, placeAt, env);
+    c.place(placeAt);
+    expect(c.update(placeAt, env)).toMatchObject({ state: 'home', x: 0, y: 0, asleep: false });
+    expect(c.update(placeAt + OUT_MS - 1, env).state).toBe('home');
+    expect(c.update(placeAt + OUT_MS, env).state).toBe('walkOut');
+  });
+
+  it('place から SLEEP_MS で眠る', () => {
+    const c = new TripController(t0);
+    c.hold(t0);
+    c.place(t0 + 1000);
+    expect(c.update(t0 + 1000 + SLEEP_MS - 1, { ...env, reduced: true }).asleep).toBe(false);
+    expect(c.update(t0 + 1000 + SLEEP_MS, { ...env, reduced: true }).asleep).toBe(true);
+  });
+
+  it('自分で帰ってきたあと（selfReturned）につまんで置くと、また出かける', () => {
+    const { c, arrived } = selfReturnedAt(env);
+    c.hold(arrived + FRAME);
+    const placeAt = arrived + 2 * FRAME;
+    c.place(placeAt);
+    expect(c.update(placeAt + OUT_MS, env).state).toBe('walkOut');
+  });
+});

@@ -48,7 +48,9 @@ export type TripState =
   | 'wink'
   | 'peekOut'
   | 'wake'
-  | 'walkHome';
+  | 'walkHome'
+  /** つままれている。ずれは 0 で、位置は呼び出し側（ドラッグ）が持つ */
+  | 'held';
 
 export type TripEnv = {
   viewportW: number;
@@ -92,6 +94,7 @@ const LOOKS: Record<Exclude<TripState, 'wake'>, Look> = {
   wink: { facing: -2, walking: false, face: 'wink', mark: null },
   peekOut: { facing: -2, walking: false, face: null, mark: null },
   walkHome: { facing: -2, walking: true, face: 'shy', mark: 'sweat' },
+  held: { facing: 0, walking: true, face: 'surprise', mark: null },
 };
 
 /** 1 ドット（2 の倍数）に丸める。max を超えないよう、max 以下の最大の 2 の倍数までに収める（value・max は 0 以上） */
@@ -161,9 +164,28 @@ export class TripController {
         this.enter('walkHome', now);
         break;
       default:
-        // lost・caught・wink・wake・walkHome は今の反応を続ける
+        // lost・caught・wink・wake・walkHome・held は今の状態を続ける
         break;
     }
+  }
+
+  /** つままれた。どの状態からでも held に入り、ずれを 0 にする（つまんでいる間の位置は呼び出し側が持つ） */
+  hold(now: number): void {
+    this.x = 0;
+    this.y = 0;
+    this.leaving = false;
+    this.selfReturned = false;
+    this.enter('held', now);
+  }
+
+  /** 置かれた。家に入り、now から OUT_MS・SLEEP_MS を数える（新しい家の位置は update に渡す環境の home で伝える） */
+  place(now: number): void {
+    this.x = 0;
+    this.y = 0;
+    this.leaving = false;
+    this.selfReturned = false;
+    this.lastActive = now;
+    this.enter('home', now);
   }
 
   /** 時間を進めて今の姿を返す（毎フレーム呼ぶ） */
@@ -172,7 +194,11 @@ export class TripController {
     const dt = Math.min(Math.max(now - this.lastUpdate, 0), MAX_DT_MS) / 1000;
     this.lastUpdate = now;
 
-    const resting = this.state === 'home' || this.state === 'lost' || this.state === 'wake';
+    const resting =
+      this.state === 'home' ||
+      this.state === 'lost' ||
+      this.state === 'wake' ||
+      this.state === 'held';
     if (env.reduced && !resting) {
       this.x = 0;
       this.y = 0;
@@ -295,6 +321,10 @@ export class TripController {
       case 'wake':
         if (elapsed >= WAKE_MS) this.enter('home', now);
         break;
+      case 'held':
+        this.x = 0;
+        this.y = 0;
+        break;
       case 'walkHome':
         this.x -= step;
         if (this.x <= 0) {
@@ -320,7 +350,7 @@ export class TripController {
       };
     } else {
       const base = LOOKS[this.state];
-      const facing = base.facing === null ? null : ((base.facing * this.dir) as -2 | 2);
+      const facing = base.facing === null ? null : ((base.facing * this.dir + 0) as -2 | 0 | 2);
       look = { ...base, facing };
     }
     if (asleep) {
