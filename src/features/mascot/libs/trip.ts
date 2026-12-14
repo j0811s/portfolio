@@ -103,7 +103,7 @@ function snapToDot(value: number, max: number): number {
 /**
  * 出かける流れの状態機械。
  *
- * 家で待ち、最後の操作から OUT_MS 経つと、家が画面の中心より左なら右へ、右なら左へ歩いて画面の外へ出て、
+ * 家で待ち、最後の操作から OUT_MS 経つと、近いほうの端（家が画面の中心より左なら左、そうでなければ右）へ歩いて画面の外へ出て、
  * その端から覗き、家へ歩いて帰って眠る。操作があると、その時の様子に応じて驚く・ウインクする・家へ帰る。
  * DOM・時計・乱数を持たない純粋な計算で、時刻と環境は呼び出し側から渡す。
  */
@@ -235,7 +235,7 @@ export class TripController {
           !this.isAsleep(now) &&
           now - Math.max(this.lastActive, this.enteredAt) >= OUT_MS
         ) {
-          this.dir = env.home.x + env.size / 2 < env.viewportW / 2 ? 1 : -1;
+          this.dir = env.home.x + env.size / 2 < env.viewportW / 2 ? -1 : 1;
           this.enter('walkOut', now);
         }
         break;
