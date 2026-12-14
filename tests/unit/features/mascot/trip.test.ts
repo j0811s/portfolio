@@ -158,6 +158,13 @@ describe('TripController', () => {
     expect(p).toMatchObject({ state: 'peeking', y: 30 });
   });
 
+  it('上の余地が奇数でも、収まる一番上の 1 ドット（2 の倍数）に切り捨てて覗く', () => {
+    const e = { ...env, viewportH: 801, home: { x: 1180, y: 690 } }; // 余地 801 − 80 − 690 = 31
+    const c = new TripController(t0);
+    const p = run(c, t0, t0 + OUT_MS + WALK_MS + 1500, e);
+    expect(p).toMatchObject({ state: 'peeking', y: 30 });
+  });
+
   it.each([
     ['短い距離（右）', env, 'sleepAtT0'],
     ['長い距離（左）', wideEnv, 'sleepAtArrived'],

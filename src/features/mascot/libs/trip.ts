@@ -6,7 +6,7 @@ export const OUT_MS = 10_000;
 /** 最後の操作からこの時間（ミリ秒）が経つと、家で眠る */
 export const SLEEP_MS = 25_000;
 /** 自分で帰ってきたあと、眠るまでの最短（ミリ秒）。着いた瞬間には寝転ばない */
-export const SETTLE_MS = 5000;
+export const SETTLE_MS = 5_000;
 /** キャンバスの中心からポインターまでの距離がこれ未満なら、覗いているところを見つかったとみなす（CSS px） */
 export const CAUGHT_PX = 180;
 /** 404 ページで、家で ? を出して見回す長さ（ms） */
@@ -61,7 +61,7 @@ export type TripEnv = {
 
 export type TripPose = {
   state: TripState;
-  /** 家からのずれ。CSS px、右・上が正（左へ出かけると x は負）。2 の倍数 */
+  /** 家からのずれ。CSS px、右・上が正（左へ出かけると x は負）。x・y とも 2 の倍数（1 ドット） */
   x: number;
   y: number;
   /** 体の向きの段階。null ならポインターの方を向く（家だけ） */
@@ -103,7 +103,7 @@ function snapToDot(value: number, max: number): number {
 /**
  * 出かける流れの状態機械。
  *
- * 家で待ち、最後の操作から OUT_MS 経つと、近いほうの端（家が画面の中心より左なら左、そうでなければ右）へ歩いて画面の外へ出て、
+ * 家で待ち、最後の操作から OUT_MS 経つと、近いほうの端（キャンバスの中心が画面の中心より左なら左、そうでなければ右）へ歩いて画面の外へ出て、
  * その端から覗き、家へ歩いて帰って眠る。操作があると、その時の様子に応じて驚く・ウインクする・家へ帰る。
  * DOM・時計・乱数を持たない純粋な計算で、時刻と環境は呼び出し側から渡す。
  */
@@ -214,7 +214,9 @@ export class TripController {
     const out = this.outsideX();
     const reveal = Math.round((env.size * PEEK_REVEAL_RATE) / DOT_CSS_PX) * DOT_CSS_PX;
     const peekX = Math.max(out - reveal, 0);
-    const peekY = Math.min(PEEK_Y, Math.max(env.viewportH - env.size - env.home.y, 0));
+    // 画面に収まる高さまでに抑え、1 ドット（2 の倍数）に切り捨てる（余地が奇数でも、はみ出さず x・y の不変条件を保つ）
+    const peekRoom = Math.max(env.viewportH - env.size - env.home.y, 0);
+    const peekY = Math.min(PEEK_Y, Math.floor(peekRoom / DOT_CSS_PX) * DOT_CSS_PX);
     const step = SPEED * dt;
     const elapsed = now - this.enteredAt;
 
@@ -228,7 +230,9 @@ export class TripController {
       case 'home':
         this.x = 0;
         this.y = 0;
-        // 歩いて帰ってきたときは、最後の操作が何十秒も前でも、着いてから OUT_MS は出かけない（enteredAt が着いた時刻）
+        // 覗き終わって自分で帰ってきたとき（selfReturned）は、次の操作まで出かけない。
+        // 操作のために帰ってきたとき（驚いた・ウインク・寝ぼけ・途中の操作）は、最後の操作が何十秒も前でも、
+        // 着いた時刻（enteredAt）から OUT_MS 経つと出かける
         if (
           !env.reduced &&
           !this.selfReturned &&

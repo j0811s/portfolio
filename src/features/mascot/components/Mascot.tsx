@@ -69,13 +69,15 @@ export function Mascot({ lost = false }: MascotProps) {
     let tripX = 0;
     let tripY = 0;
     let lift = 0;
+    // レンダラーを作る前は null。作ったあとにだけ setBase を呼ぶ
+    let baseTarget: RobotRenderer | null = null;
     const applyTransform = () => {
       const dpr = window.devicePixelRatio || 1;
       const x = toDevicePx(home.x + tripX, dpr);
       const y = toDevicePx(home.y + tripY + lift, dpr);
       wrapper.style.transform = `translate(${x}px, ${-y}px)`;
       // 中心の測り直しの前提がずれないよう、transform を書くのと同じ呼び出しで伝える
-      renderer?.setBase(home.x, home.y);
+      baseTarget?.setBase(home.x, home.y);
     };
 
     const renderer = RobotRenderer.create(canvas, {
@@ -105,6 +107,7 @@ export function Mascot({ lost = false }: MascotProps) {
       return;
     }
     rendererRef.current = renderer;
+    baseTarget = renderer;
     // 家にいるときも家の位置へ置く（CSS は左下の隅にある）
     applyTransform();
     renderer.start();
@@ -143,7 +146,8 @@ export function Mascot({ lost = false }: MascotProps) {
       if (document.visibilityState === 'visible') markActive();
     };
 
-    // ページの一番下でフッターが見えたら、その高さだけ持ち上げてフッターのリンクに重ならないようにする。
+    // ページの一番下でフッターが見えたら、キャンバスとフッターの上端のあいだに 20px 空くまで持ち上げる
+    // （家がすでにそれより高い位置にあれば持ち上げない）。
     // 測り直すのは持ち上げが変わったときだけ（出かけている分のずれは RobotRenderer が差し引く）
     const updateLift = () => {
       const footer = document.querySelector('[data-global-footer]');

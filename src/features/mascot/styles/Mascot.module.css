@@ -8,6 +8,8 @@
     position: fixed;
     left: 0;
     bottom: 0;
+    /* 既定の家（20, 20）。Mascot の effect が transform を書くまでの最初の描画で、左下の隅に出ないようにする */
+    transform: translate(20px, -20px);
     z-index: 9990;
     /* キャンバスの透明な部分は、下のリンクなどへクリックを通す（受けるのは .hit だけ） */
     pointer-events: none;

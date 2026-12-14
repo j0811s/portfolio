@@ -361,6 +361,16 @@ describe('Mascot', () => {
       expect(wrapper.style.transform).toBe('translate(20px, -60px)');
     });
 
+    it('左へ出かける（x が負）ときも家に足し、setBase(20, 20) を呼ぶ', () => {
+      const { container } = renderMascot();
+      const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
+      renderer.setBase.mockClear();
+
+      act(() => optionsOf().onTrip({ ...homePose, state: 'peeking', x: -50 }));
+      expect(wrapper.style.transform).toBe('translate(-30px, -20px)');
+      expect(renderer.setBase).toHaveBeenLastCalledWith(20, 20);
+    });
+
     it('位置を整数のデバイスピクセルに丸める', () => {
       vi.stubGlobal('devicePixelRatio', 1.25);
       const { container } = renderMascot();
