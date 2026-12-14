@@ -1,10 +1,8 @@
 'use client';
 
-import { useAtomValue } from 'jotai';
-import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { FaceController } from '@/src/features/mascot/libs/faceController';
 import { bindBodyDrag } from '@/src/features/mascot/components/bodyDrag';
+import { useMascotFaces } from '@/src/features/mascot/hooks/useMascotFaces';
 import { DragController } from '@/src/features/mascot/libs/drag';
 import { footerLift } from '@/src/features/mascot/libs/footerLift';
 import { type MascotSize, sizeForViewport } from '@/src/features/mascot/libs/grid';
@@ -23,7 +21,7 @@ import { TripController, type TripPose } from '@/src/features/mascot/libs/trip';
 import { warnOnce } from '@/src/features/mascot/libs/warnOnce';
 import { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
 import styles from '@/src/features/mascot/styles/Mascot.module.css';
-import { type Theme, themeAtom } from '@/src/features/theme';
+import type { Theme } from '@/src/features/theme';
 
 const WIDE_QUERY = '(min-width: 768px)';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -96,15 +94,8 @@ export function Mascot({ lost = false }: MascotProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hitRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<RobotRenderer | null>(null);
-  const heartShownRef = useRef(false);
-  const themeSyncedRef = useRef(false);
-  const lastThemeRef = useRef<string | undefined>(undefined);
-  const lastLocationRef = useRef<string | null>(null);
-  const [faces] = useState(() => new FaceController());
+  const { faces, heartShownRef, syncedThemeRef } = useMascotFaces(rendererRef);
   const [trip] = useState(() => new TripController(performance.now(), { lost }));
-  const theme = useAtomValue(themeAtom);
-  const pathname = usePathname();
-  const search = useSearchParams().toString();
 
   // レンダラーとブラウザのイベント
   useEffect(() => {
@@ -122,21 +113,22 @@ export function Mascot({ lost = false }: MascotProps) {
     // 家の座標（画面の左下から、キャンバスの左下までの CSS px）。画面の内側・PageTop の外に収めた値
     let home: Point = homeFromStored(stored, currentViewport(), size);
     // 入れ物は左下（left: 0; bottom: 0）に置き、位置は家 + 出かけている分のずれ（onTrip）+ フッターの持ち上げ（updateLift）を
-    // 1 つの translate にまとめて書く（家にいるときも書く）。ドラッグ中だけは DragController の位置をそのまま書く
+    // 1 つの translate にまとめて書く（家にいるときも書く）。つままれている・滑っている間だけは free の位置をそのまま書く
     let tripX = 0;
     let tripY = 0;
     let lift = 0;
     const drag = new DragController();
+    // つままれている・滑っている間のキャンバスの左下（DragController の位置）。家にいる・出かけているときは null
+    let free: Point | null = null;
     // レンダラーを作る前は null。作ったあとにだけ setBase を呼ぶ
     let baseTarget: RobotRenderer | null = null;
     const applyTransform = () => {
       const dpr = window.devicePixelRatio || 1;
-      if (drag.isDragging()) {
-        // ドラッグ中はフッターの持ち上げを足さない（つまんだ点がポインターからずれないように）
-        const at = drag.position();
-        wrapper.style.transform = `translate(${toDevicePx(at.x, dpr)}px, ${-toDevicePx(at.y, dpr)}px)`;
+      if (free) {
+        // ドラッグ中・滑っている間はフッターの持ち上げを足さない（つまんだ点がポインターからずれないように）
+        wrapper.style.transform = `translate(${toDevicePx(free.x, dpr)}px, ${-toDevicePx(free.y, dpr)}px)`;
         // RobotRenderer の中心は持ち上げを含めて測ってあるので、持ち上げの分を引いた位置を家の代わりに伝える
-        baseTarget?.setBase(at.x, at.y - lift);
+        baseTarget?.setBase(free.x, free.y - lift);
         return;
       }
       const x = toDevicePx(home.x + tripX, dpr);
@@ -157,7 +149,9 @@ export function Mascot({ lost = false }: MascotProps) {
 
     const renderer = RobotRenderer.create(canvas, {
       size,
-      theme: initialTheme(),
+      // useMascotFaces のテーマの effect はこの effect より先に動き、そのときはまだレンダラーが無いので、
+      // 同期済みのテーマ（同期前なら data-theme）で始める
+      theme: syncedThemeRef.current ?? initialTheme(),
       reducedMotion: reducedMotion.matches,
       faces,
       trip,
@@ -170,8 +164,8 @@ export function Mascot({ lost = false }: MascotProps) {
         if (pose.x !== tripX || pose.y !== tripY) {
           tripX = pose.x;
           tripY = pose.y;
-          // ドラッグ中の位置はドラッグの rAF が書く（15fps の描画に位置の更新を縛らない）
-          if (!drag.isDragging()) applyTransform();
+          // ドラッグ中・滑っている間の位置は bindBodyDrag の rAF が書く（15fps の描画に位置の更新を縛らない）
+          if (!free) applyTransform();
         }
         if (wrapper.dataset.trip !== pose.state) wrapper.dataset.trip = pose.state;
         const name = poseName(pose);
@@ -211,6 +205,9 @@ export function Mascot({ lost = false }: MascotProps) {
     // 操作を伝える。距離は今のキャンバスの中心から最後のポインターまで（覗いているところを見つかったかの判定に使う）
     let pointer: { x: number; y: number } | null = null;
     const markActive = () => {
+      // つままれている・滑っている間は、ポインター・スクロール・キー・タブの表示のどれも操作として数えない
+      // （出かける流れは held・thrown のまま止める）
+      if (free) return;
       let distance: number | null = null;
       if (pointer) {
         const { cx, cy } = renderer.centerOnScreen();
@@ -221,8 +218,7 @@ export function Mascot({ lost = false }: MascotProps) {
     const handlePointer = (event: PointerEvent) => {
       pointer = { x: event.clientX, y: event.clientY };
       renderer.setPointer(event.clientX, event.clientY);
-      // つままれている間は操作として数えない（出かける流れは held のまま止める）
-      if (!drag.isDragging()) markActive();
+      markActive();
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') markActive();
@@ -232,8 +228,8 @@ export function Mascot({ lost = false }: MascotProps) {
     // （家がすでにそれより高い位置にあれば持ち上げない）。
     // 測り直すのは持ち上げが変わったときだけ（出かけている分のずれは RobotRenderer が差し引く）
     const updateLift = () => {
-      // ドラッグ中は持ち上げない。離して家が決まったら計算し直す
-      if (drag.isDragging()) return;
+      // ドラッグ中・滑っている間は持ち上げない。家が決まったら計算し直す
+      if (free) return;
       const footer = document.querySelector('[data-global-footer]');
       const next = footerLift(
         footer ? footer.getBoundingClientRect().top : null,
@@ -268,34 +264,56 @@ export function Mascot({ lost = false }: MascotProps) {
       });
     };
 
-    // 体のタップとドラッグ
+    // 体のタップ・ドラッグ・投げ
     const unbindDrag = bindBodyDrag(hit, drag, {
-      canvasAt: () => ({ x: home.x + tripX, y: home.y + tripY + lift }),
-      onDragStart: (now) => {
+      canvasAt: () => free ?? { x: home.x + tripX, y: home.y + tripY + lift },
+      reduced: () => reducedMotion.matches,
+      // 滑るのはキャンバス全体が画面に入る範囲（止まった位置は placeHome が PageTop の外へ押し出す）
+      bounds: () => ({
+        maxX: currentViewport().w - canvasSize(),
+        maxY: currentViewport().h - canvasSize(),
+      }),
+      onDragStart: (now, at) => {
+        free = at;
         trip.hold(now);
         // 描画を待たずに書く（つかんだ瞬間から grabbing のカーソルにし、held の姿（歩く足）にそろえる）
         wrapper.dataset.trip = 'held';
         wrapper.dataset.pose = 'walk';
       },
-      onDragFrame: applyTransform,
+      onFrame: (at) => {
+        free = at;
+        applyTransform();
+      },
       onTap: (now) => {
         renderer.jump(now);
         faces.request('click', now);
       },
-      onPlace: (at, now) => {
+      onThrow: (at, now) => {
+        free = at;
+        trip.throw(now);
+        // 描画を待たずに held をやめる（grabbing のカーソルが残らないように）
+        wrapper.dataset.trip = 'thrown';
+        wrapper.dataset.pose = 'stand';
+      },
+      onPlace: (at, now, { dizzy }) => {
+        free = null;
         ({ home, stored } = placeHome(at, canvasSize()));
-        trip.place(now);
-        // 次の描画を待たずに held をやめる（grabbing のカーソルが残らないように）
-        wrapper.dataset.trip = 'home';
-        // 次の描画を待たずに、置いた家の位置へ書く（held の姿の出かけている分は 0）
+        trip.place(now, { dizzy });
+        // 次の描画を待たずに held・thrown をやめる（grabbing のカーソルが残らないように）
+        wrapper.dataset.trip = dizzy ? 'dizzy' : 'home';
+        wrapper.dataset.pose = 'stand';
+        // 次の描画を待たずに、置いた家の位置へ書く（held・thrown の姿の出かけている分は 0）
         tripX = 0;
         tripY = 0;
         applyTransform();
         updateLift();
       },
-      // ドラッグの途中で外れる（Fast Refresh・effect の再実行）と、trip は useState で残るため held のままになる。
+      // ドラッグ・滑りの途中で外れる（Fast Refresh・effect の再実行）と、trip は useState で残るため held・thrown のままになる。
       // 保存はせずに家へ戻す（次のマウントは前に保存した家を読む）
-      onAbort: (now) => trip.place(now),
+      onAbort: (now) => {
+        free = null;
+        trip.place(now);
+      },
     });
 
     const handleClick = (event: MouseEvent) => {
@@ -343,36 +361,7 @@ export function Mascot({ lost = false }: MascotProps) {
       delete wrapper.dataset.trip;
       delete wrapper.dataset.pose;
     };
-  }, [faces, trip]);
-
-  // テーマ: 最初の同期（ThemeProvider が data-theme を atom に移す）ではびっくりしない。
-  // 同期前の atom は古い値のことがあるため、data-theme と一致するまでは色も変えない
-  // （「最初の 1 回」で判定すると、StrictMode の再実行で古い atom がびっくりを起こす）
-  useEffect(() => {
-    if (!themeSyncedRef.current) {
-      const domTheme = document.documentElement.dataset.theme;
-      // data-theme が無い（themeInitScript が止まった）ときは待たない
-      if ((domTheme === 'light' || domTheme === 'dark') && theme !== domTheme) return;
-      themeSyncedRef.current = true;
-      lastThemeRef.current = theme;
-      rendererRef.current?.setTheme(theme);
-      return;
-    }
-    rendererRef.current?.setTheme(theme);
-    if (theme === lastThemeRef.current) return;
-    lastThemeRef.current = theme;
-    faces.request('theme', performance.now());
-  }, [theme, faces]);
-
-  // ページの移動が終わったら、読み込み中をチェックに変え、ハートをまた出せるようにする
-  useEffect(() => {
-    const location = `${pathname}?${search}`;
-    const previous = lastLocationRef.current;
-    lastLocationRef.current = location;
-    if (previous === null || previous === location) return;
-    heartShownRef.current = false;
-    faces.request('navEnd', performance.now());
-  }, [pathname, search, faces]);
+  }, [faces, trip, heartShownRef, syncedThemeRef]);
 
   return (
     <div

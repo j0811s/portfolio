@@ -74,6 +74,8 @@ const SLEEP_NY = 0.3;
 const SLEEP_EYE_DROP = 0.04;
 /** 歩くとき、左右の足を交互に上げる間隔 */
 const WALK_STEP_S = 0.2;
+/** つままれてジタバタするときの、足を交互に上げる間隔（秒） */
+const STRUGGLE_STEP_S = 0.08;
 /** 覗いているとき、目の位置を変える間隔 */
 const LOOK_STEP_S = 1;
 /** 覗いているときの視線（見本の値。ny は正が下） */
@@ -512,7 +514,8 @@ export class RobotRenderer {
     const pose = this.trip.update(now, {
       viewportW: this.viewportW,
       viewportH: window.innerHeight,
-      size: this.size,
+      // 名目の大きさではなく実際のキャンバスの大きさ（小数の dpr でも外へ出きり、覗く量も 5/8 にそろう）
+      size: this.cssSize(),
       reduced,
       home: this.getHome(),
     });
@@ -543,7 +546,8 @@ export class RobotRenderer {
     let bodyOff = jumpSin > 0 || lying ? 0 : bob;
     let feetOff: readonly [number, number] = [0, 0];
     if (walking) {
-      const leftUp = Math.floor(t / WALK_STEP_S) % 2 === 1;
+      const leftUp =
+        Math.floor(t / (pose.state === 'held' ? STRUGGLE_STEP_S : WALK_STEP_S)) % 2 === 1;
       bodyOff = -1;
       feetOff = leftUp ? [-2, -1] : [-1, -2];
     }

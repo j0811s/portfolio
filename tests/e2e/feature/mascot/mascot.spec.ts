@@ -173,6 +173,30 @@ const containerBox = async (page: Page) => {
   return box as NonNullable<typeof box>;
 };
 
+/**
+ * data-trip・data-pose・data-face の変わり目を、時計の時刻つきで記録する。
+ * びっくり（0.5 秒）や寝ぼけ（1.7 秒）は短く、時計が実時間でも進むため、遅いブラウザでは
+ * 値を直接見る方法だと取りこぼす。記録を見れば、通ったかどうかをあとから確かめられる
+ */
+const startRecording = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('[data-mascot]');
+    if (!el) throw new Error('mascot not found');
+    const log: { key: string; t: number }[] = [];
+    (window as unknown as { __mascotLog: typeof log }).__mascotLog = log;
+    new MutationObserver((records) => {
+      for (const r of records) {
+        const name = r.attributeName ?? '';
+        log.push({ key: `${name}:${el.getAttribute(name)}`, t: performance.now() });
+      }
+    }).observe(el, { attributes: true, attributeFilter: ['data-trip', 'data-pose', 'data-face'] });
+  });
+
+const recorded = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __mascotLog: { key: string; t: number }[] }).__mascotLog
+  );
+
 test.describe('出かける流れ', () => {
   test.beforeEach(async ({ page }) => {
     await page.clock.install();
@@ -181,30 +205,6 @@ test.describe('出かける流れ', () => {
     const state = await mascot(page).getAttribute('data-state');
     test.skip(state === 'unsupported', 'WebGL が使えないブラウザ');
   });
-
-  /**
-   * data-trip・data-pose・data-face の変わり目を、時計の時刻つきで記録する。
-   * びっくり（0.5 秒）や寝ぼけ（1.7 秒）は短く、時計が実時間でも進むため、遅いブラウザでは
-   * 値を直接見る方法だと取りこぼす。記録を見れば、通ったかどうかをあとから確かめられる
-   */
-  const startRecording = (page: Page) =>
-    page.evaluate(() => {
-      const el = document.querySelector<HTMLElement>('[data-mascot]');
-      if (!el) throw new Error('mascot not found');
-      const log: { key: string; t: number }[] = [];
-      (window as unknown as { __mascotLog: typeof log }).__mascotLog = log;
-      new MutationObserver((records) => {
-        for (const r of records) {
-          const name = r.attributeName ?? '';
-          log.push({ key: `${name}:${el.getAttribute(name)}`, t: performance.now() });
-        }
-      }).observe(el, { attributes: true, attributeFilter: ['data-trip', 'data-pose', 'data-face'] });
-    });
-
-  const recorded = (page: Page) =>
-    page.evaluate(
-      () => (window as unknown as { __mascotLog: { key: string; t: number }[] }).__mascotLog
-    );
 
   test('操作が止まると出かけて左の端から覗き、家へ帰って寝転ぶ', async ({ page }) => {
     const m = mascot(page);
@@ -334,6 +334,8 @@ test.describe('ドラッグ', () => {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(from.x + dx, from.y + dy, { steps: 8 });
+    // 止めてから離す（離す直前 100ms の動きが速いと、置かずに投げになる）
+    await page.clock.runFor(200);
     await page.mouse.up();
   };
 
@@ -412,6 +414,58 @@ test.describe('ドラッグ', () => {
     expect(peek.x + peek.width).toBeGreaterThan(w);
   });
 
+  /**
+   * マウスで体をつまみ、(dx, dy) だけ速く払って、止めずに離す。
+   * 時計を止めてから払う（押す・動かす・離すが同じ時刻になり、速さは距離 ÷ 下限の 16ms で決まる）。
+   * 時計が実時間で進むままだと、遅い CI で動かしてから離すまでに 100ms 以上かかり、投げにならないことがある
+   */
+  const flingBy = async (page: Page, dx: number, dy: number) => {
+    const from = await bodyCenter(page);
+    await page.mouse.move(from.x, from.y);
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + 100);
+    await page.mouse.down();
+    await page.mouse.move(from.x + dx, from.y + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+
+  test('速く払うと滑って（thrown）、画面の内側で止まって家になる', async ({ page }) => {
+    await startRecording(page);
+
+    await flingBy(page, 400, -200);
+
+    // 端に強くぶつかると目を回してから（dizzy）home になる
+    await advanceUntil(page, 'data-trip', 'home');
+    const keys = (await recorded(page)).map((entry) => entry.key);
+    expect(keys).toContain('data-trip:thrown');
+    expect(keys.indexOf('data-trip:thrown')).toBeLessThan(keys.lastIndexOf('data-trip:home'));
+
+    const box = await containerBox(page);
+    const { w, h } = await layoutViewport(page);
+    expect(box.x).toBeGreaterThanOrEqual(-1);
+    expect(box.x + box.width).toBeLessThanOrEqual(w + 1);
+    expect(box.y).toBeGreaterThanOrEqual(-1);
+    expect(box.y + box.height).toBeLessThanOrEqual(h + 1);
+  });
+
+  test('動きを減らす設定では、速く払っても滑らずに離した位置が家になる', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await waitForMascot(page);
+    const before = await containerBox(page);
+    await startRecording(page);
+
+    await flingBy(page, 150, -120);
+
+    await expect(mascot(page)).toHaveAttribute('data-trip', 'home');
+    const keys = (await recorded(page)).map((entry) => entry.key);
+    expect(keys).not.toContain('data-trip:thrown');
+    expect(keys).not.toContain('data-trip:dizzy');
+    const after = await containerBox(page);
+    expect(Math.abs(after.x - (before.x + 150))).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.y - (before.y - 120))).toBeLessThanOrEqual(1);
+  });
+
   test('ドラッグしても文字が選択されない', async ({ page }) => {
     // 体から本文の上を通ってドラッグする
     await dragBy(page, 300, -300);
@@ -437,6 +491,8 @@ test.describe('ドラッグ', () => {
     for (let i = 1; i <= 8; i += 1) {
       await touch('touchMove', from.x + (100 * i) / 8, from.y - (80 * i) / 8);
     }
+    // 止めてから離す（速いまま離すと投げになる）
+    await page.clock.runFor(200);
     await touch('touchEnd', from.x + 100, from.y - 80);
 
     await expect(m).toHaveAttribute('data-trip', 'home');

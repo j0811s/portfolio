@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DIZZY_MS,
   LOST_MS,
   OUT_MS,
   SETTLE_MS,
@@ -86,6 +87,16 @@ function selfReturnedAt(e: TripEnv) {
 }
 
 describe('TripController', () => {
+  it('キャンバスが 96px（dpr 1.25）なら、左の外へ出きり、覗くときは 60px（5/8）を出す', () => {
+    const e: TripEnv = { ...leftEnv, size: 96 };
+    const c = new TripController(t0);
+    const exit = advanceUntil(c, e, t0, (p) => p.state === 'exit');
+    // キャンバスの右端（家 20 + ずれ + 96）が画面の左端より左
+    expect(20 + exit.pose.x + 96).toBeLessThanOrEqual(0);
+    const peek = advanceUntil(c, e, exit.now, (p) => p.state === 'peeking');
+    expect(20 + peek.pose.x + 96).toBe(60);
+  });
+
   it('最後の操作から 10 秒たつまでは家にいる', () => {
     const c = new TripController(t0);
     expect(run(c, t0, t0 + OUT_MS - 1, env)).toMatchObject({
@@ -575,5 +586,84 @@ describe('TripController（つままれる・置かれる）', () => {
     const placeAt = arrived + 2 * FRAME;
     c.place(placeAt);
     expect(c.update(placeAt + OUT_MS, env).state).toBe('walkOut');
+  });
+});
+
+describe('TripController（投げられる・目を回す）', () => {
+  const thrown = {
+    state: 'thrown',
+    x: 0,
+    y: 0,
+    facing: 0,
+    walking: false,
+    face: 'surprise',
+    mark: null,
+    asleep: false,
+    lying: false,
+  };
+  const dizzy = { ...thrown, state: 'dizzy', face: 'dizzy' };
+
+  it('DIZZY_MS は 1500', () => {
+    expect(DIZZY_MS).toBe(1500);
+  });
+
+  it('つままれている状態から throw すると thrown になり、ずれは 0', () => {
+    const c = new TripController(t0);
+    c.hold(t0);
+    c.throw(t0 + 100);
+    expect(c.update(t0 + 100 + FRAME, env)).toMatchObject(thrown);
+  });
+
+  it('thrown 中は activity でも時間経過でも動きを減らす設定でも状態が変わらない', () => {
+    const c = new TripController(t0);
+    c.throw(t0);
+    c.activity(t0 + 500, 10);
+    expect(run(c, t0, t0 + OUT_MS + SLEEP_MS + 60_000, env)).toMatchObject(thrown);
+    expect(run(c, t0, t0 + 5000, { ...env, reduced: true })).toMatchObject(thrown);
+  });
+
+  it('place(dizzy) は DIZZY_MS のあいだ dizzy で、そのあと home', () => {
+    const c = new TripController(t0);
+    c.throw(t0);
+    const placeAt = t0 + 3000;
+    c.place(placeAt, { dizzy: true });
+    expect(c.update(placeAt, env)).toMatchObject(dizzy);
+    expect(c.update(placeAt + DIZZY_MS - 1, env)).toMatchObject(dizzy);
+    expect(c.update(placeAt + DIZZY_MS, env)).toMatchObject({ state: 'home', face: null });
+  });
+
+  it('dizzy 中の activity では状態が変わらない', () => {
+    const c = new TripController(t0);
+    c.place(t0, { dizzy: true });
+    c.activity(t0 + 500, 10);
+    expect(c.update(t0 + 600, env)).toMatchObject(dizzy);
+    c.activity(t0 + 700, null);
+    expect(c.update(t0 + 800, env)).toMatchObject(dizzy);
+  });
+
+  it('動きを減らす設定でも dizzy を家に戻さない', () => {
+    const c = new TripController(t0);
+    c.place(t0, { dizzy: true });
+    expect(c.update(t0 + 500, { ...env, reduced: true })).toMatchObject(dizzy);
+  });
+
+  it('dizzy のあと、home に入った時刻から OUT_MS で出かけ、SLEEP_MS で眠る', () => {
+    const c = new TripController(t0);
+    c.place(t0, { dizzy: true });
+    const homeAt = t0 + DIZZY_MS;
+    run(c, t0, homeAt, env);
+    expect(c.update(homeAt + OUT_MS - 1, env).state).toBe('home');
+    expect(c.update(homeAt + OUT_MS, env).state).toBe('walkOut');
+    const s = new TripController(t0);
+    s.place(t0, { dizzy: true });
+    run(s, t0, homeAt, { ...env, reduced: true });
+    expect(s.update(homeAt + SLEEP_MS - 1, { ...env, reduced: true }).asleep).toBe(false);
+    expect(s.update(homeAt + SLEEP_MS, { ...env, reduced: true }).asleep).toBe(true);
+  });
+
+  it('dizzy を指定しない place は今までどおり home に入る', () => {
+    const c = new TripController(t0);
+    c.place(t0);
+    expect(c.update(t0, env).state).toBe('home');
   });
 });

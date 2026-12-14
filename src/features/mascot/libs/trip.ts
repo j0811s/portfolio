@@ -1,5 +1,5 @@
 import type { MarkName } from './faces';
-import { DOT_CSS_PX, type MascotSize } from './grid';
+import { DOT_CSS_PX } from './grid';
 
 /** 最後の操作からこの時間（ミリ秒）が経つと、マスコットは家から出かける */
 export const OUT_MS = 10_000;
@@ -34,6 +34,8 @@ const WINK_MS = 900;
 const QUESTION_MS = 600;
 /** 寝ぼけてから帰り始めるまでの時間 */
 const WAKE_MS = 1700;
+/** 投げられて止まったあと、目を回している時間 */
+export const DIZZY_MS = 1500;
 /** 1 回の update で進める時間の上限。タブが隠れていたあとに瞬間移動させない */
 const MAX_DT_MS = 250;
 
@@ -50,12 +52,20 @@ export type TripState =
   | 'wake'
   | 'walkHome'
   /** つままれている。ずれは 0 で、位置は呼び出し側（ドラッグ）が持つ */
-  | 'held';
+  | 'held'
+  /** 投げられて滑っている。ずれは 0 で、位置は呼び出し側（ドラッグ）が持つ */
+  | 'thrown'
+  /** 投げられて止まり、目を回している。ずれは 0（DIZZY_MS のあと home） */
+  | 'dizzy';
 
 export type TripEnv = {
   viewportW: number;
   viewportH: number;
-  size: MascotSize;
+  /**
+   * キャンバスの実際の CSS の大きさ（RobotRenderer.cssSize()）。小数の dpr では名目の 80 / 60 と違う（dpr 1.25 では 96 / 72）。
+   * 名目の大きさで計算すると、画面の外へ出たときに体の端が残り、覗くときに 5/8 より多く見えるため
+   */
+  size: number;
   reduced: boolean;
   /** 家（キャンバスの左下）の位置。画面の左・下からの距離（CSS px） */
   home: { x: number; y: number };
@@ -75,7 +85,7 @@ export type TripPose = {
   lying: boolean;
   /** 覗いているあいだ、目をきょろきょろさせる */
   lookAround: boolean;
-  face: 'smile' | 'surprise' | 'wink' | 'sleepy' | 'shy' | null;
+  face: 'smile' | 'surprise' | 'wink' | 'sleepy' | 'shy' | 'dizzy' | null;
   mark: MarkName | null;
 };
 
@@ -95,6 +105,8 @@ const LOOKS: Record<Exclude<TripState, 'wake'>, Look> = {
   peekOut: { facing: -2, walking: false, face: null, mark: null },
   walkHome: { facing: -2, walking: true, face: 'shy', mark: 'sweat' },
   held: { facing: 0, walking: true, face: 'surprise', mark: null },
+  thrown: { facing: 0, walking: false, face: 'surprise', mark: null },
+  dizzy: { facing: 0, walking: false, face: 'dizzy', mark: null },
 };
 
 /** 1 ドット（2 の倍数）に丸める。max を超えないよう、max 以下の最大の 2 の倍数までに収める（value・max は 0 以上） */
@@ -164,7 +176,7 @@ export class TripController {
         this.enter('walkHome', now);
         break;
       default:
-        // lost・caught・wink・wake・walkHome・held は今の状態を続ける
+        // lost・caught・wink・wake・walkHome・held・thrown・dizzy は今の状態を続ける
         break;
     }
   }
@@ -178,14 +190,26 @@ export class TripController {
     this.enter('held', now);
   }
 
-  /** 置かれた。家に入り、now から OUT_MS・SLEEP_MS を数える（新しい家の位置は update に渡す環境の home で伝える） */
-  place(now: number): void {
+  /** 投げられた。どの状態からでも thrown に入り、ずれを 0 にする（滑っている間の位置は呼び出し側が持つ） */
+  throw(now: number): void {
+    this.x = 0;
+    this.y = 0;
+    this.leaving = false;
+    this.selfReturned = false;
+    this.enter('thrown', now);
+  }
+
+  /**
+   * 置かれた。家に入り、now から OUT_MS・SLEEP_MS を数える（新しい家の位置は update に渡す環境の home で伝える）。
+   * dizzy なら先に DIZZY_MS だけ目を回し、home に入った時刻から数える（動きを減らす設定では呼び出し側が dizzy を false にする）
+   */
+  place(now: number, options: { dizzy?: boolean } = {}): void {
     this.x = 0;
     this.y = 0;
     this.leaving = false;
     this.selfReturned = false;
     this.lastActive = now;
-    this.enter('home', now);
+    this.enter(options.dizzy ? 'dizzy' : 'home', now);
   }
 
   /** 時間を進めて今の姿を返す（毎フレーム呼ぶ） */
@@ -198,7 +222,9 @@ export class TripController {
       this.state === 'home' ||
       this.state === 'lost' ||
       this.state === 'wake' ||
-      this.state === 'held';
+      this.state === 'held' ||
+      this.state === 'thrown' ||
+      this.state === 'dizzy';
     if (env.reduced && !resting) {
       this.x = 0;
       this.y = 0;
@@ -322,8 +348,18 @@ export class TripController {
         if (elapsed >= WAKE_MS) this.enter('home', now);
         break;
       case 'held':
+      case 'thrown':
         this.x = 0;
         this.y = 0;
+        break;
+      case 'dizzy':
+        this.x = 0;
+        this.y = 0;
+        if (elapsed >= DIZZY_MS) {
+          // dizzy のあいだの操作で lastActive が進んでいても、home に入った時刻から数え直す
+          this.lastActive = now;
+          this.enter('home', now);
+        }
         break;
       case 'walkHome':
         this.x -= step;

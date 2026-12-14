@@ -166,6 +166,24 @@ describe('Mascot', () => {
     expect(renderer.setTheme).not.toHaveBeenCalledWith('light');
   });
 
+  it('data-theme が無く atom が dark のままマウントすると、dark で描き、びっくりしない（StrictMode でも）', () => {
+    const store = createStore();
+    store.set(themeAtom, 'dark');
+    render(
+      <StrictMode>
+        <Provider store={store}>
+          <Mascot />
+        </Provider>
+      </StrictMode>
+    );
+
+    // 最後に作ったレンダラーが dark で始まり、light にされていない
+    const last = create.mock.calls.at(-1)?.[1] as RobotRendererOptions;
+    expect(last.theme).toBe('dark');
+    expect(renderer.setTheme).not.toHaveBeenCalledWith('light');
+    expect(eventsRequested(request)).not.toContain('theme');
+  });
+
   it('サイト内のリンクで navStart を 1 回だけ、パスが変わると navEnd', () => {
     const { container, rerenderMascot } = renderMascot();
     const link = document.createElement('a');
@@ -442,11 +460,17 @@ describe('Mascot', () => {
   });
 
   describe('ドラッグと家', () => {
-    let frames: FrameRequestCallback[];
+    /** 待っている rAF（cancelAnimationFrame で消える） */
+    let frames: Map<number, FrameRequestCallback>;
+    let nextFrame: number;
     let hold: MockInstance<TripController['hold']>;
     let place: MockInstance<TripController['place']>;
+    /** performance.now() の値。投げの速さは離す直前 100ms の動きで決まるので、テストで時刻を進める */
+    let now: number;
     const flushFrames = () => {
-      for (const cb of frames.splice(0)) cb(0);
+      const pending = [...frames.values()];
+      frames.clear();
+      for (const cb of pending) cb(0);
     };
     const parts = () => {
       const { container } = renderMascot();
@@ -464,16 +488,25 @@ describe('Mascot', () => {
         clientX: from[0] + dx,
         clientY: from[1] + dy,
       });
+      // 動かしてから 200ms 止める（離す直前 100ms に動きが無いので、離すと投げずに置く）
+      now += 200;
     };
 
     beforeEach(() => {
+      now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
       vi.stubGlobal('devicePixelRatio', 1);
-      frames = [];
+      frames = new Map();
+      nextFrame = 0;
       vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
-        frames.push(cb);
-        return frames.length;
+        nextFrame += 1;
+        frames.set(nextFrame, cb);
+        return nextFrame;
       });
-      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+      vi.stubGlobal(
+        'cancelAnimationFrame',
+        vi.fn((id: number) => frames.delete(id))
+      );
       hold = vi.spyOn(TripController.prototype, 'hold');
       place = vi.spyOn(TripController.prototype, 'place');
     });
@@ -800,6 +833,257 @@ describe('Mascot', () => {
       }
 
       expect(errors).toEqual([bug]);
+    });
+
+    describe('投げ', () => {
+      let throwSpy: MockInstance<TripController['throw']>;
+      /** 押して、50ms で (dx, dy) だけ払い、すぐに離す（クライアント座標。dy が負なら上へ） */
+      const fling = (hit: HTMLElement, from: [number, number], dx: number, dy: number) => {
+        fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: from[0], clientY: from[1] });
+        now += 50;
+        fireEvent.pointerMove(hit, {
+          pointerId: 1,
+          buttons: 1,
+          clientX: from[0] + dx,
+          clientY: from[1] + dy,
+        });
+        fireEvent.pointerUp(hit, { pointerId: 1, clientX: from[0] + dx, clientY: from[1] + dy });
+      };
+      /** 16ms ずつ時刻を進めて rAF を回す。place が呼ばれたら止める */
+      const slideUntilPlaced = (maxFrames = 1000) => {
+        for (let i = 0; i < maxFrames && place.mock.calls.length === 0; i += 1) {
+          now += 16;
+          flushFrames();
+        }
+      };
+      /** transform の translate(x, y) を数で読む */
+      const translateOf = (wrapper: HTMLElement) => {
+        const match = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(wrapper.style.transform);
+        if (!match) throw new Error(`not a translate: ${wrapper.style.transform}`);
+        return { x: Number(match[1]), y: Number(match[2]) };
+      };
+
+      beforeEach(() => {
+        throwSpy = vi.spyOn(TripController.prototype, 'throw');
+      });
+
+      it('速く払って離すと throw を呼んで thrown になり、rAF ごとに位置が動く', () => {
+        const { wrapper, hit } = parts();
+        // 家 (20, 20) から右上へ 200px・100px
+        fling(hit, [50, 740], 200, -100);
+
+        expect(throwSpy).toHaveBeenCalledTimes(1);
+        expect(wrapper.dataset.trip).toBe('thrown');
+        expect(place).not.toHaveBeenCalled();
+        const released = wrapper.style.transform;
+
+        now += 16;
+        flushFrames();
+        const first = wrapper.style.transform;
+        expect(first).not.toBe(released);
+        now += 16;
+        flushFrames();
+        expect(wrapper.style.transform).not.toBe(first);
+        // 描画の onTrip（thrown のずれは 0）で家へ戻さない
+        const sliding = wrapper.style.transform;
+        act(() => optionsOf().onTrip({ ...homePose, state: 'thrown' }));
+        expect(wrapper.style.transform).toBe(sliding);
+      });
+
+      it('止まると、画面の内側に収めた位置を家にして保存し、place を呼ぶ', () => {
+        const { wrapper, hit } = parts();
+        fling(hit, [50, 740], 200, -100);
+
+        slideUntilPlaced();
+
+        expect(place).toHaveBeenCalledTimes(1);
+        const home = optionsOf().home();
+        expect(home.x).toBeGreaterThanOrEqual(0);
+        expect(home.x).toBeLessThanOrEqual(1280 - 80);
+        expect(home.y).toBeGreaterThanOrEqual(0);
+        expect(home.y).toBeLessThanOrEqual(800 - 80);
+        // 右上へ滑った
+        expect(home.x).toBeGreaterThan(220);
+        // 書く位置は整数のデバイスピクセルに丸める（dpr 1）
+        expect(translateOf(wrapper)).toEqual({ x: Math.round(home.x), y: -Math.round(home.y) });
+        expect(localStorage.getItem(HOME_STORAGE_KEY)).not.toBeNull();
+        // 止まったあとは rAF を回さない
+        expect(frames.size).toBe(0);
+      });
+
+      it('端に強くぶつかってから止まると、目を回す（place に dizzy: true）', () => {
+        // 家 (600, 100) から左へ速く払う: 400px の位置から 3000px/秒で滑り、左の端に約 1800px/秒でぶつかる
+        localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 100 }));
+        const { wrapper, hit } = parts();
+        fling(hit, [640, 660], -200, 0);
+
+        slideUntilPlaced();
+
+        expect(place).toHaveBeenCalledWith(expect.any(Number), { dizzy: true });
+        expect(wrapper.dataset.trip).toBe('dizzy');
+      });
+
+      it('端にぶつからずに止まると、目を回さない', () => {
+        const { wrapper, hit } = parts();
+        // 右へ 320px/秒（約 100px 滑る）
+        fling(hit, [50, 740], 16, 0);
+
+        expect(throwSpy).toHaveBeenCalledTimes(1);
+        slideUntilPlaced();
+
+        expect(place).toHaveBeenCalledWith(expect.any(Number), { dizzy: false });
+        expect(wrapper.dataset.trip).toBe('home');
+      });
+
+      it('動きを減らす設定では、速く払っても滑らずに離した位置へ置く', () => {
+        vi.stubGlobal(
+          'matchMedia',
+          vi.fn((query: string) => ({
+            ...mediaQuery(query),
+            matches: query === '(min-width: 768px)' || query === '(prefers-reduced-motion: reduce)',
+          }))
+        );
+        const { wrapper, hit } = parts();
+        fling(hit, [50, 740], 200, -100);
+
+        expect(throwSpy).not.toHaveBeenCalled();
+        expect(place).toHaveBeenCalledTimes(1);
+        expect(place).toHaveBeenCalledWith(expect.any(Number), { dizzy: false });
+        expect(optionsOf().home()).toEqual({ x: 220, y: 120 });
+        expect(wrapper.dataset.trip).toBe('home');
+      });
+
+      it('滑っている最中に体を押すと、その場でつかみ直して held になり、動かすと付いてくる', () => {
+        const { wrapper, hit } = parts();
+        fling(hit, [50, 740], 200, -100);
+        now += 16;
+        flushFrames();
+        const sliding = translateOf(wrapper);
+        hold.mockClear();
+
+        fireEvent.pointerDown(hit, { button: 0, pointerId: 2, clientX: 400, clientY: 400 });
+        expect(hold).toHaveBeenCalledTimes(1);
+        expect(wrapper.dataset.trip).toBe('held');
+        // 押しただけでは動かない（滑りは止まる）
+        now += 16;
+        flushFrames();
+        expect(translateOf(wrapper)).toEqual(sliding);
+
+        fireEvent.pointerMove(hit, { pointerId: 2, buttons: 1, clientX: 410, clientY: 400 });
+        flushFrames();
+        expect(translateOf(wrapper)).toEqual({ x: sliding.x + 10, y: sliding.y });
+        expect(place).not.toHaveBeenCalled();
+      });
+
+      it('滑っている最中に体をタップすると、ジャンプせずにその場で止まって家になる', () => {
+        const { wrapper, hit } = parts();
+        fling(hit, [50, 740], 200, -100);
+        now += 16;
+        flushFrames();
+        const sliding = translateOf(wrapper);
+
+        fireEvent.pointerDown(hit, { button: 0, pointerId: 2, clientX: 400, clientY: 400 });
+        fireEvent.pointerUp(hit, { pointerId: 2, clientX: 400, clientY: 400 });
+
+        expect(renderer.jump).not.toHaveBeenCalled();
+        expect(place).toHaveBeenCalledWith(expect.any(Number), { dizzy: false });
+        expect(wrapper.dataset.trip).toBe('home');
+        expect(translateOf(wrapper)).toEqual(sliding);
+        expect(localStorage.getItem(HOME_STORAGE_KEY)).not.toBeNull();
+      });
+
+      it('滑っている間はフッターの持ち上げを足さない', () => {
+        const footer = document.createElement('footer');
+        footer.setAttribute('data-global-footer', '');
+        footer.getBoundingClientRect = () => ({ top: 760 }) as DOMRect;
+        document.body.appendChild(footer);
+        try {
+          const { wrapper, hit } = parts();
+          // 持ち上げ 40px
+          expect(wrapper.style.transform).toBe('translate(20px, -60px)');
+          // 右へだけ払う（高さは見た目のまま 60px）
+          fling(hit, [50, 700], 200, 0);
+          now += 16;
+          flushFrames();
+          fireEvent.scroll(window);
+          expect(translateOf(wrapper).y).toBe(-60);
+          expect(translateOf(wrapper).x).toBeGreaterThan(220);
+          // RobotRenderer には持ち上げの分を引いて伝える（ドラッグ中と同じ）
+          expect(renderer.setBase).toHaveBeenLastCalledWith(expect.any(Number), 20);
+        } finally {
+          footer.remove();
+        }
+      });
+
+      it('滑っている途中で外れると、rAF を止めて、保存せずに place で終える', () => {
+        const setItem = vi.spyOn(Storage.prototype, 'setItem');
+        const { container, unmount } = renderMascot();
+        const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
+        fling(hit, [50, 740], 200, -100);
+        const cancel = window.cancelAnimationFrame as unknown as ReturnType<typeof vi.fn>;
+        cancel.mockClear();
+
+        unmount();
+
+        expect(place).toHaveBeenCalledTimes(1);
+        expect(setItem).not.toHaveBeenCalled();
+        expect(cancel).toHaveBeenCalled();
+      });
+
+      it('滑っている途中で動きを減らす設定になると、その場で止めて家にし、目を回さない', () => {
+        // 左の端へ強くぶつかる投げ（そのままなら目を回す）
+        localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 100 }));
+        const { wrapper, hit } = parts();
+        fling(hit, [640, 660], -200, 0);
+        now += 16;
+        flushFrames();
+        const sliding = translateOf(wrapper);
+
+        const matchMedia = window.matchMedia as unknown as ReturnType<typeof vi.fn>;
+        const reduced = matchMedia.mock.results
+          .map((r) => r.value as ReturnType<typeof mediaQuery>)
+          .find((q) => q.media === '(prefers-reduced-motion: reduce)');
+        if (!reduced) throw new Error('reduced-motion query not found');
+        reduced.matches = true;
+        now += 16;
+        flushFrames();
+
+        expect(place).toHaveBeenCalledTimes(1);
+        expect(place).toHaveBeenCalledWith(expect.any(Number), { dizzy: false });
+        expect(wrapper.dataset.trip).toBe('home');
+        expect(translateOf(wrapper)).toEqual(sliding);
+        expect(frames.size).toBe(0);
+      });
+
+      it('滑っている最中につかみ直してから外れると、place を 1 回だけ呼び、保存せず、あとの pointerup も何もしない', () => {
+        const setItem = vi.spyOn(Storage.prototype, 'setItem');
+        const { container, unmount } = renderMascot();
+        const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
+        fling(hit, [50, 740], 200, -100);
+        now += 16;
+        flushFrames();
+        fireEvent.pointerDown(hit, { button: 0, pointerId: 2, clientX: 400, clientY: 400 });
+        place.mockClear();
+
+        unmount();
+        fireEvent.pointerUp(window, { pointerId: 2, clientX: 400, clientY: 400 });
+        flushFrames();
+
+        expect(place).toHaveBeenCalledTimes(1);
+        expect(setItem).not.toHaveBeenCalled();
+        expect(renderer.jump).not.toHaveBeenCalled();
+      });
+
+      it('置いたら data-pose を stand に戻す', () => {
+        const { wrapper, hit } = parts();
+        fling(hit, [50, 740], 200, -100);
+        fireEvent.pointerDown(hit, { button: 0, pointerId: 2, clientX: 400, clientY: 400 });
+        expect(wrapper.dataset.pose).toBe('walk');
+
+        fireEvent.pointerUp(hit, { pointerId: 2, clientX: 400, clientY: 400 });
+
+        expect(wrapper.dataset.pose).toBe('stand');
+      });
     });
 
     it('画面の大きさ・幅の区切りが変わると、保存した値から家を決め直し、保存はしない', () => {
