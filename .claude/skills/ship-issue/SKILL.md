@@ -50,7 +50,7 @@ gh issue view <N> --json title,body,labels,comments
 ```
 
 要件・受け入れ条件・影響範囲（関連ファイル）を整理し、実装方針を提示する。
-規模が大きい・設計判断を含む場合は `superpowers:brainstorming` → `superpowers:writing-plans` を使う。
+規模が大きい・設計判断を含む場合は、方針を提示する前に止まり、ユーザーに `/pstack:architect` で設計を固めてもらうよう案内する（このスキルは Claude からは呼べない）。設計が固まったら、その内容を実装方針として提示する。
 
 🛑 **STOP: 実装方針の承認を得る。**
 
