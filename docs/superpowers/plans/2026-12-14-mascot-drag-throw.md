@@ -54,6 +54,7 @@
 - [ ] **Step 1: 既存のテストの `env` に `viewportH: 800, home: { x: 20, y: 20 }` を足し、休憩（右下）を前提にしたテスト（69・84・96・177 の一部・205 行目付近）を次の新しいテストに置き換える**
 
 ```ts
+// 注: 下の 2 つのテストの向きは書いたときに逆だった。正しくは「中心より左の家は左の端へ、右（か同じ）なら右の端へ」（設計書どおり。Task 1 の修正で直した）
 it('家が画面の中心より左なら右へ、右なら左へ出かける', () => {
   const right = new TripController(t0);
   expect(run(right, t0, t0 + OUT_MS + 1000, env)).toMatchObject({ state: 'walkOut', facing: 2 });
@@ -95,7 +96,7 @@ it('出かけている途中で画面が狭くなっても、x は出た側の�
 - [ ] **Step 2: Run `npx vitest run tests/unit/features/mascot/trip.test.ts`。Expected: 新しいテストが FAIL（型エラーまたは期待値の違い）**
 
 - [ ] **Step 3: `trip.ts` を実装する**
-  - `walkOut` に入るときに向き `dir: 1 | -1` を決める（`home.x + size / 2 < viewportW / 2` なら右 `1`、そうでなければ左 `-1`。中心がちょうど同じなら右）。流れの間は変えない
+  - `walkOut` に入るときに向き `dir: 1 | -1` を決める（近いほうの端。`home.x + size / 2 < viewportW / 2` なら左 `-1`、そうでなければ右 `1`。中心がちょうど同じなら右）。流れの間は変えない
   - 外の位置: 右 `viewportW − home.x`、左 `−(home.x + size)`。覗く位置: 右 `viewportW − reveal − home.x`、左 `−(home.x + size − reveal)`。今の `EDGE` を使った式はこの形に置き換える
   - 覗く高さ: `min(PEEK_Y, max(viewportH − size − home.y, 0))`
   - `LOOKS` の `facing` は右へ出かけるときの値として持ち、`dir` を掛けて返す
@@ -139,7 +140,7 @@ it('家（20, 20）に置き、家にいるときも transform を translate(20p
 it('onTrip の位置に家を足し、setBase(20, 20) を呼ぶ', ...);
 ```
 
-e2e（`mascot.spec.ts`）の「操作が止まると出かけて右の端から覗き、右下で休んで寝転ぶ」を「…右の端から覗き、家へ帰って寝転ぶ」に変え、休憩の位置の確かめを「家（左下）の位置で `data-pose="lie"`」にする。
+e2e（`mascot.spec.ts`）の「操作が止まると出かけて右の端から覗き、右下で休んで寝転ぶ」を「…左の端から覗き（既定の家は左寄りなので近い左の端へ出る）、家へ帰って寝転ぶ」に変え、休憩の位置の確かめを「家（左下）の位置で `data-pose="lie"`」にする。
 
 - [ ] **Step 2: Run `npx vitest run tests/unit/features/mascot`。Expected: 新しいテストが FAIL**
 
