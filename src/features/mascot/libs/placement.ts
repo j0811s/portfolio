@@ -1,7 +1,10 @@
 /** 画面の左下を原点にした位置（CSS px）。家ではキャンバスの左端・下端までの距離 */
 export type Point = { x: number; y: number };
 
-/** 画面の大きさ（CSS px） */
+/**
+ * マスコットが動ける画面の大きさ（CSS px）。
+ * h は画面の高さから上端のヘッダーに覆われた分（`headerInset`）を除いた高さ
+ */
 export type Viewport = { w: number; h: number };
 
 /** 保存する家。横は画面の幅が変わっても同じ側に残るよう、動ける幅に対する割合で持つ */
@@ -25,6 +28,20 @@ const PAGE_TOP_FAR = 76;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+/**
+ * 画面の上端からヘッダー（sticky で常に上端にある）に覆われている高さ。
+ * マスコットはヘッダーより下の重なり順（z-index）なので、ここに入ると裏に隠れる。
+ * z-index を上げるとヘッダーのボタンを体が覆う（WCAG 2.4.11）ため、動ける範囲から外す。
+ * ヘッダーが無ければ 0。小数は切り上げ、0〜画面の高さに収める
+ *
+ * @param headerBottom ヘッダーの下端（getBoundingClientRect().bottom）。無ければ null
+ * @param viewportH 画面の高さ（innerHeight）
+ */
+export function headerInset(headerBottom: number | null, viewportH: number): number {
+  if (headerBottom === null || !Number.isFinite(headerBottom)) return 0;
+  return clamp(Math.ceil(headerBottom), 0, Math.max(0, viewportH));
 }
 
 /**

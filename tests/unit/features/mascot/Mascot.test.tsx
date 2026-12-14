@@ -923,6 +923,32 @@ describe('Mascot', () => {
         expect(wrapper.dataset.trip).toBe('dizzy');
       });
 
+      it('上へ投げても、滑っている間もヘッダーの裏に入らず、ヘッダーの下端で跳ね返る', () => {
+        const header = document.createElement('header');
+        header.setAttribute('data-global-header', '');
+        header.getBoundingClientRect = () => ({ bottom: 72 }) as DOMRect;
+        document.body.append(header);
+        try {
+          const { wrapper, hit } = parts();
+          // 上へ 3000px/秒（上限）で払う。上端（800 − 72 − 80 = 648）に強くぶつかる
+          fling(hit, [50, 740], 0, -200);
+          expect(throwSpy).toHaveBeenCalledTimes(1);
+
+          const ys: number[] = [];
+          for (let i = 0; i < 1000 && place.mock.calls.length === 0; i += 1) {
+            now += 16;
+            flushFrames();
+            ys.push(-translateOf(wrapper).y);
+          }
+
+          expect(Math.max(...ys)).toBeLessThanOrEqual(648);
+          expect(optionsOf().home().y).toBeLessThanOrEqual(648);
+          expect(place).toHaveBeenCalledWith(expect.any(Number), { dizzy: true });
+        } finally {
+          header.remove();
+        }
+      });
+
       it('端にぶつからずに止まると、目を回さない', () => {
         const { wrapper, hit } = parts();
         // 右へ 320px/秒（約 100px 滑る）
@@ -1114,6 +1140,142 @@ describe('Mascot', () => {
       expect(renderer.setSize).toHaveBeenLastCalledWith(60);
 
       expect(setItem).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('ヘッダーとの重なり', () => {
+    let header: HTMLElement;
+    let headerBottom: number;
+    let observers: { cb: ResizeObserverCallback; targets: Element[]; disconnect: () => void }[];
+
+    beforeEach(() => {
+      headerBottom = 72;
+      header = document.createElement('header');
+      header.setAttribute('data-global-header', '');
+      header.getBoundingClientRect = () => ({ bottom: headerBottom }) as DOMRect;
+      document.body.append(header);
+      observers = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          entry: (typeof observers)[number];
+          constructor(cb: ResizeObserverCallback) {
+            this.entry = { cb, targets: [], disconnect: vi.fn() };
+            observers.push(this.entry);
+          }
+          observe(target: Element) {
+            this.entry.targets.push(target);
+          }
+          disconnect() {
+            this.entry.disconnect();
+          }
+        }
+      );
+    });
+
+    afterEach(() => {
+      header.remove();
+    });
+
+    const headerObserver = () => {
+      const found = observers.find((o) => o.targets.includes(header));
+      if (!found) throw new Error('header observer not found');
+      return found;
+    };
+
+    it('保存した家がヘッダーの裏なら、ヘッダーの下端まで下げる', () => {
+      // 画面の高さ 800 − ヘッダー 72 − 大きさ 80 = 648 が上限
+      localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 760 }));
+      renderMascot();
+
+      expect(optionsOf().home()).toEqual({ x: 600, y: 648 });
+    });
+
+    it('出かける流れには、ヘッダーに覆われた分を除いた高さを渡す', () => {
+      renderMascot();
+
+      expect(optionsOf().viewportH()).toBe(728);
+    });
+
+    it('ヘッダーの高さが変わったら（ResizeObserver）、家を収め直し、アンマウントで見張りをやめる', () => {
+      localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 648 }));
+      const { unmount } = renderMascot();
+      expect(optionsOf().home()).toEqual({ x: 600, y: 648 });
+
+      headerBottom = 120;
+      act(() => headerObserver().cb([], {} as ResizeObserver));
+
+      expect(optionsOf().home()).toEqual({ x: 600, y: 600 });
+      expect(optionsOf().viewportH()).toBe(680);
+      unmount();
+      expect(headerObserver().disconnect).toHaveBeenCalled();
+    });
+
+    it('ヘッダーの裏で離すと、ヘッダーの下端に家を置く', () => {
+      let now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      vi.stubGlobal('devicePixelRatio', 1);
+      vi.stubGlobal('requestAnimationFrame', () => 0);
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+      const { container } = renderMascot();
+      const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
+
+      // 家 (20, 20) から上へ 750px → (20, 770)。ゆっくり置く（離す直前 100ms に動きが無い）
+      fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 50, clientY: 740 });
+      fireEvent.pointerMove(hit, { pointerId: 1, buttons: 1, clientX: 50, clientY: -10 });
+      now += 200;
+      fireEvent.pointerUp(hit, { pointerId: 1, clientX: 50, clientY: -10 });
+
+      expect(optionsOf().home()).toEqual({ x: 20, y: 648 });
+    });
+
+    it('画面の大きさが変わったら（resize）、ヘッダーの高さを測り直して家を収め直す', () => {
+      localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 648 }));
+      renderMascot();
+
+      // ResizeObserver を呼ばずに resize だけを送る
+      headerBottom = 120;
+      fireEvent(window, new Event('resize'));
+
+      expect(optionsOf().home()).toEqual({ x: 600, y: 600 });
+      expect(optionsOf().viewportH()).toBe(680);
+    });
+
+    it('つままれている間にヘッダーの高さが変わっても家を決め直さず、離したときに新しい下端で収める', () => {
+      let now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      vi.stubGlobal('devicePixelRatio', 1);
+      vi.stubGlobal('requestAnimationFrame', () => 0);
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+      const { container } = renderMascot();
+      const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
+
+      fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 50, clientY: 740 });
+      fireEvent.pointerMove(hit, { pointerId: 1, buttons: 1, clientX: 50, clientY: -10 });
+      headerBottom = 120;
+      act(() => headerObserver().cb([], {} as ResizeObserver));
+      // つままれている間の家は元のまま
+      expect(optionsOf().home()).toEqual({ x: 20, y: 20 });
+
+      now += 200;
+      fireEvent.pointerUp(hit, { pointerId: 1, clientX: 50, clientY: -10 });
+
+      // 800 − 120 − 80
+      expect(optionsOf().home()).toEqual({ x: 20, y: 600 });
+    });
+
+    it('WebGL が使えないときは、ヘッダーの見張りをすぐにやめる', () => {
+      create.mockReturnValue(null);
+      renderMascot();
+
+      expect(headerObserver().disconnect).toHaveBeenCalled();
+    });
+
+    it('ヘッダーが無いページでは、画面の上端まで使える', () => {
+      header.remove();
+      renderMascot();
+
+      expect(optionsOf().viewportH()).toBe(800);
     });
   });
 

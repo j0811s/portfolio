@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { bindBodyDrag } from '@/src/features/mascot/components/bodyDrag';
+import { watchHeaderInset } from '@/src/features/mascot/components/headerInset';
 import { useMascotFaces } from '@/src/features/mascot/hooks/useMascotFaces';
 import { DragController } from '@/src/features/mascot/libs/drag';
 import { footerLift } from '@/src/features/mascot/libs/footerLift';
@@ -33,12 +34,6 @@ const initialTheme = (): Theme =>
 /** CSS px を整数のデバイスピクセルに丸める（ドットが画面のピクセルからずれてにじまないように） */
 const toDevicePx = (css: number, dpr: number): number => Math.round(css * dpr) / dpr;
 
-/** 家を決める画面の大きさ。幅は RobotRenderer と同じく、スクロールバーの溝を除いた html の offsetWidth */
-const currentViewport = (): Viewport => ({
-  w: document.documentElement.offsetWidth,
-  h: window.innerHeight,
-});
-
 /** 保存した家を読む。localStorage が使えない（例外）ときも、保存が無いものとして表示を止めない */
 const loadStoredHome = (): StoredHome | null => {
   try {
@@ -67,8 +62,11 @@ const positiveOr = (value: number | undefined, fallback: number): number =>
  * 置いた位置を画面の内側・PageTop の外に収めて家にし、保存する。
  * 保存した値（画面の大きさが変わったときに家を決め直す元）も返す
  */
-const placeHome = (at: Point, size: number): { home: Point; stored: StoredHome | null } => {
-  const viewport = currentViewport();
+const placeHome = (
+  at: Point,
+  size: number,
+  viewport: Viewport
+): { home: Point; stored: StoredHome | null } => {
   const home = resolveHome(at, viewport, size);
   const value = serializeHome(home, viewport, size);
   saveHome(value);
@@ -107,6 +105,13 @@ export function Mascot({ lost = false }: MascotProps) {
     const wide = window.matchMedia(WIDE_QUERY);
     const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
     let size: MascotSize = sizeForViewport(wide.matches);
+    // ヘッダーに覆われた分を除いた画面の大きさ。ヘッダーの大きさが変わったら家と持ち上げを決め直す（つままれている・滑っている間は離したときに収める。通知は非同期なので updateHome・updateLift は定義済み）
+    const header = watchHeaderInset(() => {
+      if (free) return;
+      updateHome();
+      updateLift();
+    });
+    const currentViewport = header.viewport;
 
     // 保存した家（読めなければ null で既定の家）。画面の大きさが変わったら、これから家を決め直す（保存はし直さない）
     let stored = loadStoredHome();
@@ -156,6 +161,7 @@ export function Mascot({ lost = false }: MascotProps) {
       faces,
       trip,
       home: () => home,
+      viewportH: () => currentViewport().h,
       onFaceChange: (face) => {
         wrapper.dataset.face = face;
       },
@@ -174,6 +180,7 @@ export function Mascot({ lost = false }: MascotProps) {
     });
     if (!renderer) {
       wrapper.dataset.state = 'unsupported';
+      header.disconnect();
       return;
     }
     rendererRef.current = renderer;
@@ -297,7 +304,7 @@ export function Mascot({ lost = false }: MascotProps) {
       },
       onPlace: (at, now, { dizzy }) => {
         free = null;
-        ({ home, stored } = placeHome(at, canvasSize()));
+        ({ home, stored } = placeHome(at, canvasSize(), currentViewport()));
         trip.place(now, { dizzy });
         // 次の描画を待たずに held・thrown をやめる（grabbing のカーソルが残らないように）
         wrapper.dataset.trip = dizzy ? 'dizzy' : 'home';
@@ -330,6 +337,7 @@ export function Mascot({ lost = false }: MascotProps) {
     window.addEventListener('keydown', markActive);
     document.addEventListener('visibilitychange', handleVisibility);
     const handleResize = () => {
+      header.remeasure();
       updateHome();
       updateLift();
     };
@@ -351,6 +359,7 @@ export function Mascot({ lost = false }: MascotProps) {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('resize', handleResize);
       bodyObserver?.disconnect();
+      header.disconnect();
       unbindDrag();
       document.removeEventListener('click', handleClick, { capture: true });
       if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
