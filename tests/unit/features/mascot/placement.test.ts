@@ -18,7 +18,7 @@ describe('resolveHome', () => {
 
   it('画面の外の家を内側に収める', () => {
     expect(resolveHome({ x: -50, y: 900 }, PC, 80)).toEqual({ x: 0, y: 720 });
-    expect(resolveHome({ x: 5000, y: -10 }, PC, 80).y).toBeGreaterThanOrEqual(0);
+    expect(resolveHome({ x: 5000, y: -10 }, PC, 80)).toEqual({ x: 1124, y: 0 });
   });
 
   it('PageTop に重なると、左へ出すのと上へ出すのとで近いほうへ出る', () => {
@@ -33,6 +33,18 @@ describe('resolveHome', () => {
   it('左へ出すと x が負になるときは上へ出る', () => {
     const r = resolveHome({ x: 0, y: 20 }, { w: 100, h: 800 }, 80);
     expect(r).toEqual({ x: 0, y: 76 });
+  });
+
+  it('背の低い画面では上へ出せないので左へ出る', () => {
+    expect(resolveHome({ x: 1200, y: 20 }, { w: 1280, h: 140 }, 80)).toEqual({ x: 1124, y: 20 });
+  });
+
+  it('左にも上にも出せない小さい画面では画面の内側にとどまる', () => {
+    const r = resolveHome({ x: 40, y: 20 }, { w: 100, h: 100 }, 80);
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.x).toBeLessThanOrEqual(20);
+    expect(r.y).toBeGreaterThanOrEqual(0);
+    expect(r.y).toBeLessThanOrEqual(20);
   });
 
   it('PageTop と接するだけなら動かさない', () => {
@@ -93,6 +105,13 @@ describe('homeFromStored / serializeHome', () => {
       v: 1,
       xRate: 0,
       y: 5,
+    });
+  });
+
+  it('負の y は 0 にして保存し、読み戻せる', () => {
+    expect(parseStoredHome(serializeHome({ x: 10, y: -5 }, PC, 80))).toEqual({
+      xRate: 10 / 1200,
+      y: 0,
     });
   });
 

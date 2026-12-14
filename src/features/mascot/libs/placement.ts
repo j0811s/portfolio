@@ -30,8 +30,8 @@ function clamp(value: number, min: number, max: number): number {
 /**
  * 家を画面の内側に収め、PageTop に重なるときは重ならない位置へずらす。
  * 画面の大きさが変わっても、ボタンの上に家が残らないようにするため。
- * ずらす向きは左か上のうち移動量が小さいほう。同じなら左。左へ出すと画面の外
- * （x < 0）になるときは上へ出す
+ * ずらす向きは左か上のうち移動量が小さいほう。同じなら左。画面の外になる向き
+ * （左で x < 0、上で y > h − size）は選ばない。どちらも外になるときは重なったままにする
  *
  * @param home 家の位置（左・下からの距離）
  * @param viewport 画面の大きさ
@@ -49,12 +49,17 @@ export function resolveHome(home: Point, viewport: Viewport, size: number): Poin
     x + size > zoneLeft && x < zoneRight && y + size > PAGE_TOP_NEAR && y < PAGE_TOP_FAR;
   if (!overlaps) return { x, y };
 
+  // 画面の内側に収まる候補だけを使う（背の低い画面で上へ出すと画面の外になるため）
   const leftX = zoneLeft - size;
+  const canLeft = leftX >= 0;
+  const canUp = PAGE_TOP_FAR <= viewport.h - size;
   const moveLeft = x - leftX;
   const moveUp = PAGE_TOP_FAR - y;
 
-  if (leftX >= 0 && moveLeft <= moveUp) return { x: leftX, y };
-  return { x, y: PAGE_TOP_FAR };
+  if (canLeft && (!canUp || moveLeft <= moveUp)) return { x: leftX, y };
+  if (canUp) return { x, y: PAGE_TOP_FAR };
+  // どちらも画面の外になる極端に小さい画面では、PageTop に重なっても画面の内側を優先する
+  return { x, y };
 }
 
 /**
@@ -81,7 +86,8 @@ export function parseStoredHome(raw: string | null): StoredHome | null {
 /**
  * 保存された家を今の画面の位置にする。保存が無ければ既定の家。
  * 横は割合から戻すので、画面の幅が変わっても右寄り・左寄りが保たれる。
- * 最後に `resolveHome` で画面の内側・PageTop の外へ収める
+ * 最後に `resolveHome` で画面の内側・PageTop の外へ収める。
+ * x は小数になりうるので、transform に書くときは呼び出し側でデバイスピクセルに丸める
  */
 export function homeFromStored(stored: StoredHome | null, viewport: Viewport, size: number): Point {
   if (stored === null) return resolveHome(DEFAULT_HOME, viewport, size);
@@ -96,5 +102,5 @@ export function homeFromStored(stored: StoredHome | null, viewport: Viewport, si
 export function serializeHome(home: Point, viewport: Viewport, size: number): string {
   const range = viewport.w - size;
   const xRate = range <= 0 ? 0 : clamp(home.x / range, 0, 1);
-  return JSON.stringify({ v: STORAGE_VERSION, xRate, y: home.y });
+  return JSON.stringify({ v: STORAGE_VERSION, xRate, y: Math.max(0, home.y) });
 }
