@@ -3,8 +3,10 @@ import { DOT_CSS_PX, type MascotSize } from './grid';
 
 /** 最後の操作からこの時間（ミリ秒）が経つと、マスコットは家から出かける */
 export const OUT_MS = 10_000;
-/** 最後の操作からこの時間（ミリ秒）が経つと、家か右下の休憩の場所で眠る */
+/** 最後の操作からこの時間（ミリ秒）が経つと、家で眠る */
 export const SLEEP_MS = 25_000;
+/** 自分で帰ってきたあと、眠るまでの最短（ミリ秒）。着いた瞬間には寝転ばない */
+export const SETTLE_MS = 5000;
 /** キャンバスの中心からポインターまでの距離がこれ未満なら、覗いているところを見つかったとみなす（CSS px） */
 export const CAUGHT_PX = 180;
 /** 404 ページで、家で ? を出して見回す長さ（ms） */
@@ -22,10 +24,6 @@ const PEEK_Y = 80;
  * 半分（60px で 30px）ではその絵が切れるため、両目と絵がすべて見える量にしている
  */
 const PEEK_REVEAL_RATE = 5 / 8;
-/** 画面の端とキャンバスのあいだの余白（家の left / bottom と同じ） */
-const EDGE = 20;
-/** 休憩の場所で、キャンバスの右端が画面の右から離れる距離（20 + PageTop 48 + 24） */
-const REST_GAP = 92;
 /** 覗いている時間 */
 const PEEK_MS = 3500;
 /** びっくりして止まっている時間 */
@@ -49,26 +47,27 @@ export type TripState =
   | 'caught'
   | 'wink'
   | 'peekOut'
-  | 'toRest'
-  | 'rest'
   | 'wake'
   | 'walkHome';
 
 export type TripEnv = {
   viewportW: number;
+  viewportH: number;
   size: MascotSize;
   reduced: boolean;
+  /** 家（キャンバスの左下）の位置。画面の左・下からの距離（CSS px） */
+  home: { x: number; y: number };
 };
 
 export type TripPose = {
   state: TripState;
-  /** 家（left: 20px; bottom: 20px）からのずれ。CSS px、右・上が正。2 の倍数 */
+  /** 家からのずれ。CSS px、右・上が正（左へ出かけると x は負）。2 の倍数 */
   x: number;
   y: number;
-  /** 体の向きの段階。null ならポインターの方を向く（家と右下の休憩だけ） */
+  /** 体の向きの段階。null ならポインターの方を向く（家だけ） */
   facing: -2 | 0 | 2 | null;
   walking: boolean;
-  /** 眠っている（家か右下で、最後の操作から SLEEP_MS 以上） */
+  /** 眠っている（家で、最後の操作から SLEEP_MS 以上） */
   asleep: boolean;
   /** 寝転ぶ（asleep かつ reduced でない） */
   lying: boolean;
@@ -81,6 +80,7 @@ export type TripPose = {
 /** 状態ごとの見た目（asleep のときは update が face・mark を null にする） */
 type Look = Pick<TripPose, 'facing' | 'walking' | 'face' | 'mark'>;
 
+/** facing は右へ出かけるときの値。左へ出かけるときは向きを反転して返す */
 const LOOKS: Record<Exclude<TripState, 'wake'>, Look> = {
   lost: { facing: null, walking: false, face: null, mark: 'question' },
   home: { facing: null, walking: false, face: null, mark: null },
@@ -91,12 +91,10 @@ const LOOKS: Record<Exclude<TripState, 'wake'>, Look> = {
   caught: { facing: -2, walking: false, face: 'surprise', mark: 'bang' },
   wink: { facing: -2, walking: false, face: 'wink', mark: null },
   peekOut: { facing: -2, walking: false, face: null, mark: null },
-  toRest: { facing: -2, walking: true, face: 'smile', mark: 'note' },
-  rest: { facing: null, walking: false, face: null, mark: null },
   walkHome: { facing: -2, walking: true, face: 'shy', mark: 'sweat' },
 };
 
-/** 1 ドット（2 の倍数）に丸める。max を超えないよう、max 以下の最大の 2 の倍数までに収める */
+/** 1 ドット（2 の倍数）に丸める。max を超えないよう、max 以下の最大の 2 の倍数までに収める（value・max は 0 以上） */
 function snapToDot(value: number, max: number): number {
   const snapped = Math.round(value / DOT_CSS_PX) * DOT_CSS_PX;
   return Math.min(snapped, Math.floor(max / DOT_CSS_PX) * DOT_CSS_PX);
@@ -105,8 +103,8 @@ function snapToDot(value: number, max: number): number {
 /**
  * 出かける流れの状態機械。
  *
- * 家（左下）で待ち、最後の操作から OUT_MS 経つと右へ歩いて画面の外へ出て、右の端から覗き、
- * 右下で休んで眠る。操作があると、その時の様子に応じて驚く・ウインクする・家へ帰る。
+ * 家で待ち、最後の操作から OUT_MS 経つと、家が画面の中心より左なら右へ、右なら左へ歩いて画面の外へ出て、
+ * その端から覗き、家へ歩いて帰って眠る。操作があると、その時の様子に応じて驚く・ウインクする・家へ帰る。
  * DOM・時計・乱数を持たない純粋な計算で、時刻と環境は呼び出し側から渡す。
  */
 export class TripController {
@@ -114,14 +112,16 @@ export class TripController {
   private enteredAt: number;
   private lastActive: number;
   private lastUpdate: number;
-  /** 丸める前の x。遅いフレームでも少しずつ進めるために持つ */
+  /** 丸める前の、家から出た側へ進んだ距離（0 以上）。遅いフレームでも少しずつ進めるために持つ */
   private x = 0;
   private y = 0;
-  /** wake の前にいた場所（home なら家に戻り、rest なら家へ歩いて帰る） */
-  private wakeFrom: 'home' | 'rest' = 'home';
-  /** ウインクのあとの引っ込みか（着いたら休憩ではなく家へ帰る） */
-  private fromWink = false;
-  /** 直近の update の環境。activity が右の外の位置を知るために持つ */
+  /** 出かける向き（1 が右、-1 が左）。walkOut に入るときに決め、流れの間は変えない */
+  private dir: 1 | -1 = 1;
+  /** 覗き終わって引っ込んでいる流れか（操作があると false に戻る） */
+  private leaving = false;
+  /** 覗き終わった流れで自分から帰ってきた（次の操作まで出かけない） */
+  private selfReturned = false;
+  /** 直近の update の環境。activity が外の位置を知るために持つ */
   private env: TripEnv | null = null;
 
   /** lost: 404 ページ用。家で ? を出して LOST_MS 見回してから、いつもどおり家で待つ */
@@ -136,19 +136,14 @@ export class TripController {
   activity(now: number, pointerDistance: number | null): void {
     const asleep = this.isAsleep(now);
     this.lastActive = now;
+    this.leaving = false;
+    this.selfReturned = false;
 
     switch (this.state) {
       case 'home':
-      case 'rest':
-        if (asleep) {
-          this.wakeFrom = this.state;
-          this.enter('wake', now);
-        } else if (this.state === 'rest') {
-          this.enter('walkHome', now);
-        }
+        if (asleep) this.enter('wake', now);
         break;
       case 'walkOut':
-      case 'toRest':
         this.enter('walkHome', now);
         break;
       case 'peekIn':
@@ -156,7 +151,6 @@ export class TripController {
         if (pointerDistance !== null && pointerDistance < CAUGHT_PX) {
           this.enter('caught', now);
         } else {
-          this.fromWink = true;
           this.enter('wink', now);
         }
         break;
@@ -178,20 +172,17 @@ export class TripController {
     const dt = Math.min(Math.max(now - this.lastUpdate, 0), MAX_DT_MS) / 1000;
     this.lastUpdate = now;
 
-    const resting =
-      this.state === 'home' ||
-      this.state === 'lost' ||
-      (this.state === 'wake' && this.wakeFrom === 'home');
+    const resting = this.state === 'home' || this.state === 'lost' || this.state === 'wake';
     if (env.reduced && !resting) {
       this.x = 0;
       this.y = 0;
+      this.leaving = false;
       this.enter('home', now);
     }
 
     this.advance(now, dt, env);
 
-    const out = this.outsideX();
-    this.x = Math.min(Math.max(this.x, 0), out);
+    this.x = Math.min(Math.max(this.x, 0), this.outsideX());
 
     return this.pose(now, env);
   }
@@ -201,22 +192,29 @@ export class TripController {
     this.enteredAt = now;
   }
 
+  /** 画面の外（キャンバスが完全に出る位置）までの、家からの距離 */
   private outsideX(): number {
-    return Math.max((this.env?.viewportW ?? EDGE) - EDGE, 0);
+    const env = this.env;
+    if (!env) return 0;
+    const out = this.dir === 1 ? env.viewportW - env.home.x : env.home.x + env.size;
+    return Math.max(out, 0);
   }
 
   private isAsleep(now: number): boolean {
-    if (this.state === 'rest') return now - this.lastActive >= SLEEP_MS;
-    // 家では、歩いて帰ってきたなら着いた時刻から数える（着いた瞬間に寝転ばない）
-    if (this.state === 'home') return now - Math.max(this.lastActive, this.enteredAt) >= SLEEP_MS;
-    return false;
+    if (this.state !== 'home') return false;
+    // 自分で帰ってきたなら、最後の操作から SLEEP_MS 経っていても、着いてから SETTLE_MS は眠らない
+    if (this.selfReturned) {
+      return now >= Math.max(this.lastActive + SLEEP_MS, this.enteredAt + SETTLE_MS);
+    }
+    // 歩いて帰ってきたなら着いた時刻から数える（着いた瞬間に寝転ばない）
+    return now - Math.max(this.lastActive, this.enteredAt) >= SLEEP_MS;
   }
 
   private advance(now: number, dt: number, env: TripEnv): void {
     const out = this.outsideX();
     const reveal = Math.round((env.size * PEEK_REVEAL_RATE) / DOT_CSS_PX) * DOT_CSS_PX;
-    const peekX = Math.max(env.viewportW - reveal - EDGE, 0);
-    const restX = Math.max(env.viewportW - REST_GAP - env.size - EDGE, 0);
+    const peekX = Math.max(out - reveal, 0);
+    const peekY = Math.min(PEEK_Y, Math.max(env.viewportH - env.size - env.home.y, 0));
     const step = SPEED * dt;
     const elapsed = now - this.enteredAt;
 
@@ -233,9 +231,11 @@ export class TripController {
         // 歩いて帰ってきたときは、最後の操作が何十秒も前でも、着いてから OUT_MS は出かけない（enteredAt が着いた時刻）
         if (
           !env.reduced &&
+          !this.selfReturned &&
           !this.isAsleep(now) &&
           now - Math.max(this.lastActive, this.enteredAt) >= OUT_MS
         ) {
+          this.dir = env.home.x + env.size / 2 < env.viewportW / 2 ? 1 : -1;
           this.enter('walkOut', now);
         }
         break;
@@ -243,7 +243,7 @@ export class TripController {
         this.x += step;
         if (this.x >= out) {
           this.x = out;
-          this.y = PEEK_Y;
+          this.y = peekY;
           this.enter('exit', now);
         }
         break;
@@ -261,7 +261,7 @@ export class TripController {
       case 'peeking':
         this.x = peekX;
         if (elapsed >= PEEK_MS) {
-          this.fromWink = false;
+          this.leaving = true;
           this.enter('peekOut', now);
         }
         break;
@@ -285,29 +285,19 @@ export class TripController {
         if (this.x >= out) {
           this.x = out;
           this.y = 0;
-          this.enter(this.fromWink ? 'walkHome' : 'toRest', now);
+          this.enter('walkHome', now);
         }
-        break;
-      case 'toRest':
-        this.x -= step;
-        if (this.x <= restX) {
-          this.x = restX;
-          this.enter('rest', now);
-        }
-        break;
-      case 'rest':
-        this.x = restX;
         break;
       case 'wake':
-        if (elapsed >= WAKE_MS) {
-          this.enter(this.wakeFrom === 'home' ? 'home' : 'walkHome', now);
-        }
+        if (elapsed >= WAKE_MS) this.enter('home', now);
         break;
       case 'walkHome':
         this.x -= step;
         if (this.x <= 0) {
           this.x = 0;
           this.y = 0;
+          this.selfReturned = this.leaving;
+          this.leaving = false;
           this.enter('home', now);
         }
         break;
@@ -325,14 +315,17 @@ export class TripController {
         mark: now - this.enteredAt >= QUESTION_MS ? 'question' : null,
       };
     } else {
-      look = LOOKS[this.state];
+      const base = LOOKS[this.state];
+      const facing = base.facing === null ? null : ((base.facing * this.dir) as -2 | 2);
+      look = { ...base, facing };
     }
     if (asleep) {
       look = { ...look, face: null, mark: null };
     }
     return {
       state: this.state,
-      x: snapToDot(this.x, this.outsideX()),
+      // 左へ出かけているあいだは負。-0 にしない
+      x: this.dir * snapToDot(this.x, this.outsideX()) + 0,
       y: this.y,
       ...look,
       asleep,

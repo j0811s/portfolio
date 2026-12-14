@@ -485,8 +485,11 @@ export class RobotRenderer {
 
     const pose = this.trip.update(now, {
       viewportW: this.viewportW,
+      viewportH: window.innerHeight,
       size: this.size,
       reduced,
+      // 仮の値（次のタスクで、ドロップした家の位置に置き換える）
+      home: { x: 20, y: 20 },
     });
     this.tripOffset = { x: pose.x, y: pose.y };
     this.onTrip(pose);

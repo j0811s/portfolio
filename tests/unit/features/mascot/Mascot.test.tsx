@@ -214,8 +214,8 @@ describe('Mascot', () => {
     const { container } = renderMascot();
     const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
 
-    act(() => optionsOf().onTrip({ ...homePose, state: 'rest', asleep: true, lying: true }));
-    expect(wrapper.dataset.trip).toBe('rest');
+    act(() => optionsOf().onTrip({ ...homePose, state: 'home', asleep: true, lying: true }));
+    expect(wrapper.dataset.trip).toBe('home');
     expect(wrapper.dataset.pose).toBe('lie');
 
     act(() => optionsOf().onTrip({ ...homePose, state: 'walkOut', walking: true }));

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LOST_MS,
   OUT_MS,
+  SETTLE_MS,
   SLEEP_MS,
   TripController,
   type TripEnv,
@@ -10,7 +11,13 @@ import {
 
 const t0 = 1000;
 const FRAME = 1000 / 15;
-const env: TripEnv = { viewportW: 1280, size: 80, reduced: false };
+const env: TripEnv = {
+  viewportW: 1280,
+  viewportH: 800,
+  size: 80,
+  reduced: false,
+  home: { x: 20, y: 20 },
+};
 
 /** from〜to を 1/15 秒刻みで update し、最後（to ちょうど）の姿を返す */
 function run(
@@ -40,6 +47,20 @@ function peekingAt() {
   return { c, now };
 }
 
+/** 覗き終わって歩いて帰り、家に着いた最初のフレームまで進める（controller・着いた時刻・その姿） */
+function selfReturnedAt() {
+  const c = new TripController(t0);
+  let now = t0;
+  let pose = c.update(now, env);
+  let sawWalkHome = false;
+  while (!(sawWalkHome && pose.state === 'home')) {
+    now += FRAME;
+    pose = c.update(now, env);
+    sawWalkHome ||= pose.state === 'walkHome';
+  }
+  return { c, arrived: now, pose };
+}
+
 describe('TripController', () => {
   it('最後の操作から 10 秒たつまでは家にいる', () => {
     const c = new TripController(t0);
@@ -66,7 +87,7 @@ describe('TripController', () => {
     expect(p.x % 2).toBe(0);
   });
 
-  it('右の外へ出て、右の端からキャンバスの 5/8 だけ覗き、3.5 秒で引っ込んで右下で休む', () => {
+  it('右の外へ出て、右の端からキャンバスの 5/8 だけ覗き、3.5 秒で引っ込んで家へ歩いて帰る', () => {
     const c = new TripController(t0);
     const walk = ((1280 - 20) / 60) * 1000;
     let p = run(c, t0, t0 + OUT_MS + walk + 1500, env);
@@ -77,60 +98,79 @@ describe('TripController', () => {
       facing: -2,
       lookAround: true,
     });
-    p = run(c, t0 + OUT_MS + walk + 1500, t0 + OUT_MS + walk + 1500 + 3500 + 2000 + 20000, env);
-    expect(p).toMatchObject({ state: 'rest', x: 1280 - 92 - 80 - 20, y: 0 });
+    p = run(c, t0 + OUT_MS + walk + 1500, t0 + OUT_MS + walk + 1500 + 3500 + 2000, env);
+    expect(p).toMatchObject({ state: 'walkHome', facing: -2, y: 0 });
   });
 
-  it('最後の操作から 25 秒で眠り、右下では寝転ぶ', () => {
+  it('家が画面の中心より左なら右へ、右なら左へ出かける', () => {
+    const right = new TripController(t0);
+    expect(run(right, t0, t0 + OUT_MS + 1000, env)).toMatchObject({ state: 'walkOut', facing: 2 });
+    const leftEnv = { ...env, home: { x: 1100, y: 20 } };
+    const left = new TripController(t0);
+    const p = run(left, t0, t0 + OUT_MS + 1000, leftEnv);
+    expect(p).toMatchObject({ state: 'walkOut', facing: -2 });
+    expect(p.x).toBeLessThan(0);
+  });
+
+  it('左の端から出たら、キャンバスの 5/8 だけ出して右を向いて覗く', () => {
+    const e = { ...env, home: { x: 1100, y: 300 } };
     const c = new TripController(t0);
-    const p = run(c, t0, t0 + OUT_MS + 60_000, env);
-    expect(p).toMatchObject({
-      state: 'rest',
+    const p = run(c, t0, t0 + OUT_MS + ((1100 + 80) / 60) * 1000 + 1500, e);
+    expect(p).toMatchObject({ state: 'peeking', facing: 2, y: 80 });
+    expect(e.home.x + p.x).toBe(-(80 - 50)); // キャンバスの左端が −30px（50px が見える）
+  });
+
+  it('上に 80px の余地が無いときは、画面に収まる一番上で覗く', () => {
+    const e = { ...env, home: { x: 20, y: 800 - 80 - 30 } }; // 上に 30px
+    const c = new TripController(t0);
+    const p = run(c, t0, t0 + OUT_MS + ((1280 - 20) / 60) * 1000 + 1500, e);
+    expect(p).toMatchObject({ state: 'peeking', y: 30 });
+  });
+
+  it('覗き終わると家へ歩いて帰り、次の操作まで出かけず、最後の操作から 25 秒（着いてから 5 秒以上）で家で寝転ぶ', () => {
+    const { c, arrived, pose } = selfReturnedAt();
+    // 25 秒をとうに過ぎているが、着いた瞬間には寝転ばない
+    expect(arrived - t0).toBeGreaterThan(SLEEP_MS);
+    expect(pose).toMatchObject({ asleep: false, lying: false });
+    // 着いてから OUT_MS を過ぎても出かけない
+    run(c, arrived, arrived + OUT_MS + 1000, env, (p) => {
+      expect(p.state).toBe('home');
+    });
+    expect(c.update(arrived + SETTLE_MS - 1, env)).toMatchObject({ state: 'home', asleep: false });
+    expect(c.update(arrived + SETTLE_MS, env)).toMatchObject({
+      state: 'home',
       asleep: true,
       lying: true,
       face: null,
       mark: null,
     });
+    expect(c.update(arrived + 60_000, env).state).toBe('home');
   });
 
-  it('右下に着く前に 25 秒になったら、着いてから眠る', () => {
-    const wide = { ...env, viewportW: 2560 };
-    const c = new TripController(t0);
-    // 25 秒を越えた時点（歩き中）では眠らない
-    const walking = run(c, t0, t0 + SLEEP_MS + 5000, wide);
-    expect(walking).toMatchObject({ state: 'walkOut', asleep: false });
-    const rested = run(c, t0 + SLEEP_MS + 5000, t0 + 120_000, wide);
-    expect(rested).toMatchObject({
-      state: 'rest',
-      asleep: true,
-      lying: true,
-    });
+  it('自分で帰ってきたあとでも、操作があれば普通の家に戻り、操作から 10 秒で出かける', () => {
+    const { c, arrived } = selfReturnedAt();
+    const now = arrived + 1000;
+    c.activity(now, 500);
+    expect(c.update(now, env)).toMatchObject({ state: 'home', asleep: false });
+    expect(run(c, now, now + OUT_MS - 1, env).state).toBe('home');
+    expect(run(c, now + OUT_MS - 1, now + OUT_MS + FRAME, env).state).toBe('walkOut');
   });
 
-  it('長く歩いて帰っても、着いた瞬間には寝転ばず、着いてから OUT_MS 後に起きたまま出かける', () => {
-    const wide = { ...env, viewportW: 1920 };
+  it('眠っているときの操作で寝ぼけ、0.6 秒後に ? を出し、1.7 秒後に家へ戻る', () => {
+    const reduced = { ...env, reduced: true };
     const c = new TripController(t0);
-    const restAt = t0 + 120_000;
-    expect(run(c, t0, restAt, wide)).toMatchObject({ state: 'rest', asleep: true });
-    // 寝ているところへ操作（寝ぼけてから家へ歩いて帰る。歩きは 25 秒を超える）
-    c.activity(restAt, null);
-    let now = restAt;
-    let pose = c.update(now, wide);
-    let wasLying = false;
-    while (pose.state !== 'home') {
-      now += FRAME;
-      pose = c.update(now, wide);
-      wasLying ||= pose.lying;
-    }
-    expect(now - restAt).toBeGreaterThan(SLEEP_MS);
-    expect(wasLying).toBe(false);
-    const arrived = now;
-    expect(pose).toMatchObject({ asleep: false, lying: false });
-    // 着いてから OUT_MS までは家で起きている
-    run(c, arrived, arrived + OUT_MS - 1, wide, (p) => {
-      expect(p).toMatchObject({ state: 'home', asleep: false, lying: false });
+    const now = t0 + SLEEP_MS + 1000;
+    run(c, t0, now, reduced);
+    c.activity(now, null);
+    expect(c.update(now, reduced)).toMatchObject({
+      state: 'wake',
+      face: 'sleepy',
+      mark: null,
+      facing: 0,
+      asleep: false,
     });
-    expect(run(c, arrived + OUT_MS - 1, arrived + OUT_MS + FRAME, wide).state).toBe('walkOut');
+    expect(run(c, now, now + 700, reduced)).toMatchObject({ state: 'wake', mark: 'question' });
+    expect(run(c, now + 700, now + 1800, reduced).state).toBe('home');
   });
 
   it('覗いているときにポインターが 180px 未満なら、びっくりして引っ込み、照れて帰る', () => {
@@ -169,12 +209,12 @@ describe('TripController', () => {
     });
     // 0.9 秒後に引っ込み始める
     expect(run(c, now, now + 1000, env).state).toBe('peekOut');
-    // 外に着くと、休憩ではなく家へ帰る
+    // 外に着くと、家へ帰る
     const p = run(c, now + 1000, now + 2500, env);
     expect(p).toMatchObject({ state: 'walkHome', y: 0, face: 'shy' });
   });
 
-  it('歩いて出かける途中・休憩中の操作では、その場から家へ歩いて帰る', () => {
+  it('歩いて出かける途中の操作では、その場から家へ歩いて帰る', () => {
     const c = new TripController(t0);
     const out = run(c, t0, t0 + OUT_MS + 2000, env);
     expect(out.state).toBe('walkOut');
@@ -183,49 +223,19 @@ describe('TripController', () => {
     expect(back).toMatchObject({ state: 'walkHome', x: out.x, y: 0 });
   });
 
-  it('眠っているときの操作で寝ぼけ、0.6 秒後に ? を出し、1.7 秒後に帰り始める', () => {
+  it('左へ出かけているときも、操作でその場から家へ歩いて帰り、x は 0 より右へ行かない', () => {
+    const leftEnv = { ...env, home: { x: 1100, y: 20 } };
     const c = new TripController(t0);
-    const restAt = t0 + OUT_MS + 60_000;
-    run(c, t0, restAt, env);
-    c.activity(restAt, null);
-    expect(c.update(restAt, env)).toMatchObject({
-      state: 'wake',
-      face: 'sleepy',
-      mark: null,
-      facing: 0,
-      asleep: false,
+    const start = t0 + OUT_MS + 2000;
+    const out = run(c, t0, start, leftEnv);
+    c.activity(start, 100);
+    expect(c.update(start, leftEnv)).toMatchObject({ state: 'walkHome', x: out.x, facing: 2 });
+    let maxX = Number.NEGATIVE_INFINITY;
+    const p = run(c, start, start + 5000, leftEnv, (pose) => {
+      maxX = Math.max(maxX, pose.x);
     });
-    expect(run(c, restAt, restAt + 700, env)).toMatchObject({
-      state: 'wake',
-      mark: 'question',
-    });
-    expect(run(c, restAt + 700, restAt + 1800, env).state).toBe('walkHome');
-  });
-
-  it('起きている休憩中の操作では、眠らずにその場から家へ歩いて帰る', () => {
-    // 幅の狭い画面なら、25 秒より前に右下へ着く
-    const small: TripEnv = { viewportW: 400, size: 60, reduced: false };
-    const c = new TripController(t0);
-    let now = t0;
-    let pose = c.update(now, small);
-    while (pose.state !== 'rest') {
-      now += FRAME;
-      pose = c.update(now, small);
-    }
-    expect(now - t0).toBeLessThan(SLEEP_MS);
-    expect(pose).toMatchObject({ asleep: false, lying: false, facing: null });
-    // 最後の操作（t0）から SLEEP_MS ちょうどで眠る
-    expect(c.update(t0 + SLEEP_MS - 1, small).asleep).toBe(false);
-    expect(c.update(t0 + SLEEP_MS, small)).toMatchObject({
-      state: 'rest',
-      asleep: true,
-    });
-    c.activity(now, 100);
-    expect(c.update(now, small)).toMatchObject({
-      state: 'walkHome',
-      x: pose.x,
-      y: 0,
-    });
+    expect(maxX).toBeLessThanOrEqual(0);
+    expect(p).toMatchObject({ state: 'home', x: 0, y: 0 });
   });
 
   it('家で眠っているときに起こされたら、帰らずに家にいる', () => {
@@ -280,7 +290,7 @@ describe('TripController', () => {
     expect(p).toMatchObject({ state: 'home', x: 0, y: 0 });
   });
 
-  it('家に帰り着いたら、着いてから 10 秒は出かけない', () => {
+  it('操作で途中から帰ってきたときは、着いてから 10 秒で出かけられる', () => {
     const c = new TripController(t0);
     // 歩いて出かけている途中で操作して、家へ帰る。帰るのに 10 秒以上かかり、最後の操作は着いたときには 10 秒より前になる
     const start = t0 + OUT_MS + 20_000;
@@ -301,16 +311,27 @@ describe('TripController', () => {
 
   it('出かけているときに画面の幅が狭くなっても、x は画面の右の外を越えない', () => {
     const { c, now } = peekingAt();
-    const narrow: TripEnv = { viewportW: 375, size: 60, reduced: false };
+    const narrow: TripEnv = { ...env, viewportW: 375, size: 60 };
     const p = c.update(now + FRAME, narrow);
     // 375 - 38 - 20 = 317 を 1 ドット（2px）に丸めた値
     expect(p).toMatchObject({ state: 'peeking', x: 318 });
 
-    // 歩いて出かける途中でも、右の外（W - 20）を越えない
+    // 歩いて出かける途中でも、右の外（W − home.x）を越えない
     const c2 = new TripController(t0);
     run(c2, t0, t0 + OUT_MS + 15_000, env);
     const q = c2.update(t0 + OUT_MS + 15_000 + FRAME, narrow);
     expect(q.x).toBeLessThanOrEqual(375 - 20);
+  });
+
+  it('左へ出かけている途中で家の位置が変わっても、x は左の外（−(home.x + size)）を越えない', () => {
+    const leftEnv = { ...env, home: { x: 1100, y: 20 } };
+    const c = new TripController(t0);
+    const start = t0 + OUT_MS + 15_000;
+    const out = run(c, t0, start, leftEnv);
+    expect(out.x).toBeLessThan(-600);
+    const moved = { ...leftEnv, home: { x: 100, y: 20 } };
+    const p = c.update(start + FRAME, moved);
+    expect(p.x).toBeGreaterThanOrEqual(-(100 + 80));
   });
 
   it('操作が続くあいだは家から出ない', () => {
@@ -344,8 +365,8 @@ describe('TripController', () => {
     expect(next.x).toBeGreaterThanOrEqual(pose.x);
   });
   it.each([
-    ['80px', { viewportW: 1280, size: 80, reduced: false }, 1280 - 50 - 20],
-    ['60px', { viewportW: 390, size: 60, reduced: false }, 390 - 38 - 20],
+    ['80px', { ...env, viewportW: 1280, size: 80 }, 1280 - 50 - 20],
+    ['60px', { ...env, viewportW: 390, size: 60 }, 390 - 38 - 20],
   ] as const)(
     '%s: 覗き始めは行き過ぎず、最初の peeking のフレームから覗く位置ちょうどにいる',
     (_n, e, peekX) => {
@@ -399,9 +420,9 @@ describe('TripController（404 の迷子）', () => {
     const c = new TripController(t0, { lost: true });
     run(c, t0, t0 + LOST_MS + FRAME, env);
     expect(run(c, t0 + LOST_MS + FRAME, t0 + LOST_MS + OUT_MS - FRAME, env).state).toBe('home');
-    expect(run(c, t0 + LOST_MS + OUT_MS - FRAME, t0 + LOST_MS + OUT_MS + 2 * FRAME, env).state).toBe(
-      'walkOut'
-    );
+    expect(
+      run(c, t0 + LOST_MS + OUT_MS - FRAME, t0 + LOST_MS + OUT_MS + 2 * FRAME, env).state
+    ).toBe('walkOut');
   });
 
   it('動きを減らす設定では、? は出すが見回さない', () => {
