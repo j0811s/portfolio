@@ -8,7 +8,8 @@ export type DragResult = { kind: 'tap' } | { kind: 'place'; at: Point };
 /**
  * マスコットのタップとドラッグを区別する純粋な計算。
  * DOM・時計・タイマーを持たず、座標はすべて左下基準（x は左から、y は下から。CSS px）。
- * クライアント座標からの変換は呼び出し側（Mascot）が行う。
+ * クライアント座標からの変換は呼び出し側（bindBodyDrag）が行う。
+ * 使っていない `_now` 引数は、投げ（PR 3）で速さを測るために残している。
  * 位置を画面に収める処理は持たない（収めるのは `resolveHome`）。
  */
 export class DragController {
@@ -72,7 +73,10 @@ export class DragController {
     return result;
   }
 
-  /** `pointercancel` など。`up` と同じ結果を返す（4px 未満ならタップ） */
+  /**
+   * `pointercancel` など。`up` と同じ結果を返す（4px 未満なら tap）。
+   * 呼び出し側（`bindBodyDrag`）は、取り消しの tap をタップとして扱わず何もしない（取り消された操作でジャンプしない）
+   */
   cancel(now: number): DragResult {
     return this.up(now);
   }

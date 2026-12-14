@@ -32,6 +32,7 @@ import {
 import { paletteFor } from '@/src/features/mascot/libs/palette';
 import { readSilhouette, type Silhouette, boltX } from '@/src/features/mascot/libs/silhouette';
 import type { TripController, TripPose } from '@/src/features/mascot/libs/trip';
+import { warnOnce } from '@/src/features/mascot/libs/warnOnce';
 import type { Theme } from '@/src/features/theme';
 
 /** RobotRenderer に渡す設定 */
@@ -99,12 +100,8 @@ const ZZZ_RISE = 6;
 /** 寝転んだときの Z の左端（キャンバスの幅に対する割合。見本の値） */
 const ZZZ_X_RATE = 0.66;
 
-let warned = false;
-function warnOnce(message: string): void {
-  if (warned) return;
-  warned = true;
-  console.warn(`[mascot] ${message}`);
-}
+/** 表示しない理由は 1 種類として 1 回だけ出す（以前の 1 つのフラグと同じ） */
+const warnRenderer = (message: string): void => warnOnce('renderer', message);
 
 /**
  * ドット絵のロボットを描くレンダラー。
@@ -224,7 +221,7 @@ export class RobotRenderer {
     const lieCanvas = document.createElement('canvas');
     const lieCtx = lieCanvas.getContext('2d');
     if (!ctx || !lieCtx) {
-      warnOnce('2D キャンバスが使えないため表示しません');
+      warnRenderer('2D キャンバスが使えないため表示しません');
       return null;
     }
     // three は WebGL2 だけに対応する。作成に失敗すると three が console.error を出すため、先に自分で確かめる
@@ -235,7 +232,7 @@ export class RobotRenderer {
       preserveDrawingBuffer: false,
     });
     if (!gl) {
-      warnOnce('WebGL2 が使えないため表示しません');
+      warnRenderer('WebGL2 が使えないため表示しません');
       return null;
     }
     try {
@@ -248,7 +245,7 @@ export class RobotRenderer {
       });
       return new RobotRenderer(canvas, ctx, lieCanvas, lieCtx, glCanvas, gl, renderer, options);
     } catch (error) {
-      warnOnce(`WebGL の初期化に失敗したため表示しません: ${String(error)}`);
+      warnRenderer(`WebGL の初期化に失敗したため表示しません: ${String(error)}`);
       return null;
     }
   }
@@ -258,7 +255,9 @@ export class RobotRenderer {
    * 小数の dpr では名目の大きさ（80 / 60）と違う（dpr 1.25 では 96 / 72）。家を画面に収める計算に使う
    */
   cssSize(): number {
-    return (this.cells * this.pxPerDot) / this.dpr;
+    const css = (this.cells * this.pxPerDot) / this.dpr;
+    // 大きさを決める前などで有限の正の数にならなければ、名目の大きさにする
+    return Number.isFinite(css) && css > 0 ? css : this.size;
   }
 
   /** 表示用キャンバスの大きさと、体を描く粗い描画バッファを作り直す */

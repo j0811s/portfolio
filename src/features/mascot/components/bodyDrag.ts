@@ -12,7 +12,14 @@ export type BodyDragHandlers = {
   onTap: (now: number) => void;
   /** ドラッグして離した・取り消された。at は収める前の位置 */
   onPlace: (at: Point, now: number) => void;
+  /** ドラッグの途中で見張りをやめた（アンマウント・effect の再実行）。家は決めない */
+  onAbort: (now: number) => void;
 };
+
+/** setPointerCapture が「今はつかめない」と断ったときの例外（押されていない・見つからない pointerId） */
+const isCaptureRefusal = (error: unknown): boolean =>
+  error instanceof DOMException &&
+  (error.name === 'InvalidStateError' || error.name === 'NotFoundError');
 
 /**
  * 体（.hit）のポインター操作を DragController に伝え、タップ・ドラッグ・置いたことを知らせる。
@@ -56,17 +63,25 @@ export function bindBodyDrag(
     // 押した点から文字の選択やテキストのドラッグが始まらないように（クリックは今どおり起きる）
     event.preventDefault();
     pressedId = event.pointerId;
-    try {
-      hit.setPointerCapture?.(event.pointerId);
-    } catch {
-      // 押されていない pointerId などで投げることがある。つかめなくても window で move・up を受ける
-    }
     drag.down(performance.now(), fromBottomLeft(event), handlers.canvasAt());
     listenWindow();
+    try {
+      hit.setPointerCapture?.(event.pointerId);
+    } catch (error) {
+      // 押されていない pointerId などで DOMException を投げることがある。つかめなくても window で move・up を受ける。
+      // それ以外の例外はバグなので握らない（押している状態と window の見張りは済ませてあるので、離せば終わる）
+      if (!isCaptureRefusal(error)) throw error;
+    }
   };
 
   function handleMove(event: PointerEvent) {
     if (event.pointerId !== pressedId) return;
+    // ボタンが押されていない move（ウィンドウの外で離した・Cmd/Alt+Tab などで up を取りこぼした）は、離したものとして終える。
+    // 終えないと、ボタンを離したままポインターに付いてきて、次のクリックの場所に置かれてしまう
+    if (event.buttons === 0) {
+      finish(event, true);
+      return;
+    }
     const now = performance.now();
     if (drag.move(now, fromBottomLeft(event))) {
       // 押してから 4px 動くまでに、マスコットが自分で動いている（window の pointerdown で覗くのをやめて引っ込むなど）
@@ -105,6 +120,12 @@ export function bindBodyDrag(
   hit.addEventListener('lostpointercapture', handleCancel);
 
   return () => {
+    if (drag.isDragging()) {
+      const now = performance.now();
+      drag.cancel(now);
+      handlers.onAbort(now);
+    }
+    pressedId = null;
     hit.removeEventListener('pointerdown', handleDown);
     hit.removeEventListener('lostpointercapture', handleCancel);
     unlistenWindow();

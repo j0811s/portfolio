@@ -350,6 +350,7 @@ export class TripController {
       };
     } else {
       const base = LOOKS[this.state];
+      // + 0 は -0（0 × −1）を 0 にする（toEqual や表示で -0 が出ないように）
       const facing = base.facing === null ? null : ((base.facing * this.dir + 0) as -2 | 0 | 2);
       look = { ...base, facing };
     }
