@@ -102,7 +102,8 @@ export function bindBodyDrag(
     }
     const now = performance.now();
     const result = cancelled ? drag.cancel(now) : drag.up(now);
-    if (result.kind === 'place') {
+    // 投げは Task 9 が滑らせるまで、離した位置に置く
+    if (result.kind === 'place' || result.kind === 'throw') {
       handlers.onPlace(result.at, now);
       return;
     }
