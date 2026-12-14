@@ -8,7 +8,8 @@ export type FaceName =
   | 'heart'
   | 'wink'
   | 'sleepy'
-  | 'shy';
+  | 'shy'
+  | 'dizzy';
 
 /** 固定の表情のビットマップ。'#' が点く。 */
 export const FACE_BITMAPS: Record<Exclude<FaceName, 'eyes' | 'loading'>, readonly string[]> = {
@@ -18,6 +19,7 @@ export const FACE_BITMAPS: Record<Exclude<FaceName, 'eyes' | 'loading'>, readonl
   check: ['......#', '.....#.', '#...#..', '.#.#...', '..#....'],
   wink: ['##.......', '##...###.', '##.......'],
   sleepy: ['###...###', '.#.....#.'],
+  dizzy: ['#.#...#.#', '.#.....#.', '#.#...#.#'],
   shy: ['#.......#', '.#.....#.', '#.......#'],
 };
 

@@ -32,6 +32,7 @@ import {
 import { paletteFor } from '@/src/features/mascot/libs/palette';
 import { readSilhouette, type Silhouette, boltX } from '@/src/features/mascot/libs/silhouette';
 import type { TripController, TripPose } from '@/src/features/mascot/libs/trip';
+import { warnOnce } from '@/src/features/mascot/libs/warnOnce';
 import type { Theme } from '@/src/features/theme';
 
 /** RobotRenderer に渡す設定 */
@@ -41,6 +42,8 @@ export type RobotRendererOptions = {
   reducedMotion: boolean;
   faces: FaceController;
   trip: TripController;
+  /** 毎回の描画で、今の家（画面の左下からキャンバスの左下までの CSS px）を渡す */
+  home: () => { x: number; y: number };
   onFaceChange: (face: FaceName | 'sleep') => void;
   /** 毎回の描画で、出かける流れの今の姿を渡す */
   onTrip: (pose: TripPose) => void;
@@ -71,6 +74,8 @@ const SLEEP_NY = 0.3;
 const SLEEP_EYE_DROP = 0.04;
 /** 歩くとき、左右の足を交互に上げる間隔 */
 const WALK_STEP_S = 0.2;
+/** つままれてジタバタするときの、足を交互に上げる間隔（秒） */
+const STRUGGLE_STEP_S = 0.08;
 /** 覗いているとき、目の位置を変える間隔 */
 const LOOK_STEP_S = 1;
 /** 覗いているときの視線（見本の値。ny は正が下） */
@@ -97,12 +102,8 @@ const ZZZ_RISE = 6;
 /** 寝転んだときの Z の左端（キャンバスの幅に対する割合。見本の値） */
 const ZZZ_X_RATE = 0.66;
 
-let warned = false;
-function warnOnce(message: string): void {
-  if (warned) return;
-  warned = true;
-  console.warn(`[mascot] ${message}`);
-}
+/** 表示しない理由は 1 種類として 1 回だけ出す（以前の 1 つのフラグと同じ） */
+const warnRenderer = (message: string): void => warnOnce('renderer', message);
 
 /**
  * ドット絵のロボットを描くレンダラー。
@@ -156,6 +157,9 @@ export class RobotRenderer {
    * innerWidth や html の clientWidth は溝を含むが、fixed の要素（入れ物・PageTop）は溝を除いた幅に置かれるため、html の offsetWidth を使う
    */
   private viewportW = 0;
+  private readonly getHome: () => { x: number; y: number };
+  /** 入れ物を左下からずらしている量のうち、出かけている分とフッターの持ち上げを除いたもの（家。CSS px、右・上が正） */
+  private base = { x: 0, y: 0 };
   /** 直近の描画で onTrip に渡した姿の、家からのずれ（CSS px、右・上が正） */
   private tripOffset = { x: 0, y: 0 };
   /** ジャンプでキャンバス要素を上へ動かしている量（CSS px） */
@@ -186,6 +190,7 @@ export class RobotRenderer {
     this.renderer = renderer;
     this.faces = options.faces;
     this.trip = options.trip;
+    this.getHome = options.home;
     this.onFaceChange = options.onFaceChange;
     this.onTrip = options.onTrip;
     this.reducedMotion = options.reducedMotion;
@@ -218,7 +223,7 @@ export class RobotRenderer {
     const lieCanvas = document.createElement('canvas');
     const lieCtx = lieCanvas.getContext('2d');
     if (!ctx || !lieCtx) {
-      warnOnce('2D キャンバスが使えないため表示しません');
+      warnRenderer('2D キャンバスが使えないため表示しません');
       return null;
     }
     // three は WebGL2 だけに対応する。作成に失敗すると three が console.error を出すため、先に自分で確かめる
@@ -229,7 +234,7 @@ export class RobotRenderer {
       preserveDrawingBuffer: false,
     });
     if (!gl) {
-      warnOnce('WebGL2 が使えないため表示しません');
+      warnRenderer('WebGL2 が使えないため表示しません');
       return null;
     }
     try {
@@ -242,9 +247,19 @@ export class RobotRenderer {
       });
       return new RobotRenderer(canvas, ctx, lieCanvas, lieCtx, glCanvas, gl, renderer, options);
     } catch (error) {
-      warnOnce(`WebGL の初期化に失敗したため表示しません: ${String(error)}`);
+      warnRenderer(`WebGL の初期化に失敗したため表示しません: ${String(error)}`);
       return null;
     }
+  }
+
+  /**
+   * 表示用キャンバスの CSS の大きさ（px）。1 ドットを整数のデバイスピクセルにするため、
+   * 小数の dpr では名目の大きさ（80 / 60）と違う（dpr 1.25 では 96 / 72）。家を画面に収める計算に使う
+   */
+  cssSize(): number {
+    const css = (this.cells * this.pxPerDot) / this.dpr;
+    // 大きさを決める前などで有限の正の数にならなければ、名目の大きさにする
+    return Number.isFinite(css) && css > 0 ? css : this.size;
   }
 
   /** 表示用キャンバスの大きさと、体を描く粗い描画バッファを作り直す */
@@ -336,6 +351,19 @@ export class RobotRenderer {
   /** 今のキャンバスの中心（クライアント座標）。出かけている分のずれを含み、ジャンプは含まない */
   centerOnScreen(): { cx: number; cy: number } {
     return { cx: this.center.cx + this.tripOffset.x, cy: this.center.cy - this.tripOffset.y };
+  }
+
+  /**
+   * 入れ物の家の位置を伝える。Mascot が transform を書くのと同じ呼び出しで呼ぶ。
+   * 測ってある中心は前の家の位置の入れ物から測ったものなので、動いた分だけずらす
+   * （測り直さなくても、家を動かした直後から centerOnScreen が合う）
+   */
+  setBase(x: number, y: number): void {
+    this.center = {
+      cx: this.center.cx + (x - this.base.x),
+      cy: this.center.cy - (y - this.base.y),
+    };
+    this.base = { x, y };
   }
 
   /** キャンバスの位置を測り直す（マスコットの置き場所を外から動かしたときに呼ぶ） */
@@ -485,8 +513,11 @@ export class RobotRenderer {
 
     const pose = this.trip.update(now, {
       viewportW: this.viewportW,
-      size: this.size,
+      viewportH: window.innerHeight,
+      // 名目の大きさではなく実際のキャンバスの大きさ（小数の dpr でも外へ出きり、覗く量も 5/8 にそろう）
+      size: this.cssSize(),
       reduced,
+      home: this.getHome(),
     });
     this.tripOffset = { x: pose.x, y: pose.y };
     this.onTrip(pose);
@@ -515,7 +546,8 @@ export class RobotRenderer {
     let bodyOff = jumpSin > 0 || lying ? 0 : bob;
     let feetOff: readonly [number, number] = [0, 0];
     if (walking) {
-      const leftUp = Math.floor(t / WALK_STEP_S) % 2 === 1;
+      const leftUp =
+        Math.floor(t / (pose.state === 'held' ? STRUGGLE_STEP_S : WALK_STEP_S)) % 2 === 1;
       bodyOff = -1;
       feetOff = leftUp ? [-2, -1] : [-1, -2];
     }
