@@ -253,6 +253,14 @@ export class RobotRenderer {
     }
   }
 
+  /**
+   * 表示用キャンバスの CSS の大きさ（px）。1 ドットを整数のデバイスピクセルにするため、
+   * 小数の dpr では名目の大きさ（80 / 60）と違う（dpr 1.25 では 96 / 72）。家を画面に収める計算に使う
+   */
+  cssSize(): number {
+    return (this.cells * this.pxPerDot) / this.dpr;
+  }
+
   /** 表示用キャンバスの大きさと、体を描く粗い描画バッファを作り直す */
   setSize(size: MascotSize): void {
     if (this.disposed) return;

@@ -126,6 +126,15 @@ export function Mascot({ lost = false }: MascotProps) {
       // 中心の測り直しの前提がずれないよう、transform を書くのと同じ呼び出しで伝える
       baseTarget?.setBase(home.x, home.y);
     };
+    // 家を収める計算に使うキャンバスの大きさ。小数の dpr では名目の 80 / 60 と違う（dpr 1.25 では 96 / 72）ため、
+    // レンダラーを作ったあとは実際の CSS の大きさを使う（名目の大きさで収めると、右・上の端からはみ出し、PageTop との重なりも見落とす）
+    const canvasSize = (): number => baseTarget?.cssSize() ?? size;
+    // 画面の大きさ・キャンバスの大きさ（60/80px・dpr）が変わったら、保存した値から家を決め直す（保存はしない。
+    // 元の大きさに戻ったときに元の位置へ戻れるように）
+    const updateHome = () => {
+      home = homeFromStored(stored, currentViewport(), canvasSize());
+      applyTransform();
+    };
 
     const renderer = RobotRenderer.create(canvas, {
       size,
@@ -156,16 +165,10 @@ export function Mascot({ lost = false }: MascotProps) {
     }
     rendererRef.current = renderer;
     baseTarget = renderer;
-    // 家にいるときも家の位置へ置く（CSS は左下の隅にある）
-    applyTransform();
+    // 実際のキャンバスの大きさで家を決め直し、家にいるときも家の位置へ置く（CSS は左下の隅にある）
+    updateHome();
     renderer.start();
 
-    // 画面の大きさ・マスコットの大きさ（60/80px）が変わったら、保存した値から家を決め直す（保存はしない。
-    // 元の大きさに戻ったときに元の位置へ戻れるように）
-    const updateHome = () => {
-      home = homeFromStored(stored, currentViewport(), size);
-      applyTransform();
-    };
     const handleWide = () => {
       size = sizeForViewport(wide.matches);
       renderer.setSize(size);
@@ -181,6 +184,9 @@ export function Mascot({ lost = false }: MascotProps) {
       dprQuery.removeEventListener('change', handleDpr);
       dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
       dprQuery.addEventListener('change', handleDpr);
+      // キャンバスの CSS の大きさが変わりうるので、家を収め直す
+      updateHome();
+      updateLift();
     };
 
     // 操作を伝える。距離は今のキャンバスの中心から最後のポインターまで（覗いているところを見つかったかの判定に使う）
@@ -259,11 +265,14 @@ export function Mascot({ lost = false }: MascotProps) {
       // 置いた位置を画面の内側・PageTop の外に収めて家にし、保存する
       onPlace: (at, now) => {
         const viewport = currentViewport();
-        home = resolveHome(at, viewport, size);
-        const value = serializeHome(home, viewport, size);
+        const placeSize = canvasSize();
+        home = resolveHome(at, viewport, placeSize);
+        const value = serializeHome(home, viewport, placeSize);
         stored = parseStoredHome(value);
         saveHome(value);
         trip.place(now);
+        // 次の描画を待たずに held をやめる（grabbing のカーソルが残らないように）
+        wrapper.dataset.trip = 'home';
         // 次の描画を待たずに、置いた家の位置へ書く（held の姿の出かけている分は 0）
         tripX = 0;
         tripY = 0;

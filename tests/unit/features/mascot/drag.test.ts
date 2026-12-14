@@ -47,6 +47,24 @@ describe('DragController', () => {
     expect(drag.position()).toEqual({ x: 50, y: -10 });
   });
 
+  it('rebase すると、つまんだときの位置を at に置き直し、押した点からの動きを足す', () => {
+    const drag = pressed();
+    drag.move(10, { x: START.x + 5, y: START.y });
+    // 押してからドラッグが始まるまでに、マスコットが (300, 40) へ動いていた
+    drag.rebase({ x: 300, y: 40 });
+    expect(drag.position()).toEqual({ x: 305, y: 40 });
+    drag.move(20, { x: START.x + 15, y: START.y + 10 });
+    expect(drag.position()).toEqual({ x: 315, y: 50 });
+    expect(drag.isDragging()).toBe(true);
+  });
+
+  it('押していないときの rebase は何もしない', () => {
+    const drag = new DragController();
+    drag.rebase({ x: 300, y: 40 });
+    expect(drag.isDragging()).toBe(false);
+    expect(drag.up(0)).toEqual({ kind: 'tap' });
+  });
+
   it('画面の外まで動かしても position は制限しない', () => {
     const drag = pressed();
     drag.move(10, { x: -500, y: 5000 });

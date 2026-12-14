@@ -32,6 +32,7 @@ const fakeRenderer = () => ({
   jump: vi.fn(),
   remeasure: vi.fn(),
   setBase: vi.fn(),
+  cssSize: vi.fn(() => 80),
   centerOnScreen: vi.fn(() => ({ cx: 0, cy: 0 })),
   start: vi.fn(),
   stop: vi.fn(),
@@ -497,14 +498,98 @@ describe('Mascot', () => {
       expect(renderer.jump).not.toHaveBeenCalled();
     });
 
-    it('ドラッグ中は描画の onTrip で位置を上書きしない', () => {
+    it('ドラッグ中は描画の onTrip で位置を上書きしない（書くのはドラッグの rAF だけ）', () => {
       const { wrapper, hit } = parts();
       grabAndMove(hit, [50, 740], 100, -100);
+
+      // rAF の前に描画が来ても、位置は書かない
+      act(() => optionsOf().onTrip({ ...homePose, state: 'held', x: 500, y: 30 }));
+      expect(wrapper.style.transform).toBe('translate(20px, -20px)');
+
       flushFrames();
-
-      act(() => optionsOf().onTrip({ ...homePose, state: 'held' }));
-
       expect(wrapper.style.transform).toBe('translate(120px, -120px)');
+    });
+
+    it('押してから 4px 動くまでにマスコットが動いたら、ドラッグの始まりで今の位置からつまみ直す', () => {
+      const { wrapper, hit } = parts();
+      act(() => optionsOf().onTrip({ ...homePose, state: 'peeking', x: 1210 }));
+      fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 1250, clientY: 740 });
+      // 押した操作で引っ込み始めた（家 20 + 1000）
+      act(() => optionsOf().onTrip({ ...homePose, state: 'caught', x: 1000 }));
+
+      fireEvent.pointerMove(hit, { pointerId: 1, clientX: 1150, clientY: 740 });
+      flushFrames();
+      // 押したときの位置（1230）ではなく、今見えている位置（1020）から動いた分（−100）だけ動く
+      expect(wrapper.style.transform).toBe('translate(920px, -20px)');
+
+      fireEvent.pointerMove(hit, { pointerId: 1, clientX: 1100, clientY: 740 });
+      flushFrames();
+      expect(wrapper.style.transform).toBe('translate(870px, -20px)');
+    });
+
+    it('体をつかめなくても（setPointerCapture が投げる）、体の外で離せば家が決まる', () => {
+      const { wrapper, hit } = parts();
+      hit.setPointerCapture = () => {
+        throw new DOMException('not active', 'InvalidStateError');
+      };
+      grabAndMove(hit, [50, 740], 100, -100);
+
+      fireEvent.pointerMove(window, { pointerId: 1, clientX: 250, clientY: 540 });
+      fireEvent.pointerUp(window, { pointerId: 1, clientX: 250, clientY: 540 });
+
+      expect(place).toHaveBeenCalledTimes(1);
+      expect(optionsOf().home()).toEqual({ x: 220, y: 220 });
+      expect(wrapper.dataset.trip).toBe('home');
+    });
+
+    it('離したらすぐに data-trip を home にする（held のカーソルを残さない）', () => {
+      const { wrapper, hit } = parts();
+      grabAndMove(hit, [50, 740], 100, -100);
+      expect(wrapper.dataset.trip).toBe('held');
+
+      fireEvent.pointerUp(hit, { pointerId: 1, clientX: 150, clientY: 640 });
+
+      expect(wrapper.dataset.trip).toBe('home');
+    });
+
+    it('キャンバスの CSS の大きさが名目と違う（dpr 1.25 で 96px）ときは、その大きさで画面と PageTop の内側に収める', () => {
+      renderer.cssSize.mockReturnValue(96);
+      localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 1, y: 20 }));
+      const { hit } = parts();
+      const fits = ({ x, y }: { x: number; y: number }) => {
+        expect(x + 96).toBeLessThanOrEqual(1280);
+        // PageTop（右・下から 12〜76px）に重ならない
+        const overlaps = x + 96 > 1280 - 76 && x < 1280 - 12 && y + 96 > 12 && y < 76;
+        expect(overlaps).toBe(false);
+      };
+
+      // 右端に保存した家: 1 × (1280 − 96) = 1184 で、PageTop の上へ押し出す
+      expect(optionsOf().home()).toEqual({ x: 1184, y: 76 });
+      fits(optionsOf().home());
+
+      // 右下の隅へ置いても同じ
+      grabAndMove(hit, [1220, 680], 60, 100);
+      fireEvent.pointerUp(hit, { pointerId: 1, clientX: 1280, clientY: 780 });
+      // 隅 (1184, 0) は左へ 76px・上へ 76px で同じなので左へ（1204 − 96）
+      expect(optionsOf().home()).toEqual({ x: 1108, y: 0 });
+      fits(optionsOf().home());
+    });
+
+    it('devicePixelRatio が変わると、新しいキャンバスの大きさで家を収め直す', () => {
+      localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 100 }));
+      parts();
+      expect(optionsOf().home()).toEqual({ x: 600, y: 100 });
+
+      renderer.cssSize.mockReturnValue(96);
+      const matchMedia = window.matchMedia as unknown as ReturnType<typeof vi.fn>;
+      const dpr = matchMedia.mock.results
+        .map((r) => r.value as ReturnType<typeof mediaQuery>)
+        .find((q) => q.media.startsWith('(resolution:'));
+      if (!dpr) throw new Error('dpr query not found');
+      act(() => (dpr.addEventListener.mock.calls[0][1] as () => void)());
+
+      // 0.5 × (1280 − 96)
+      expect(optionsOf().home()).toEqual({ x: 592, y: 100 });
     });
 
     it('離すと、画面に収めた位置が家になって保存し、place を呼ぶ', () => {
@@ -655,6 +740,7 @@ describe('Mascot', () => {
         .find((q) => q.media === '(min-width: 768px)');
       if (!wide) throw new Error('wide query not found');
       wide.matches = false;
+      renderer.cssSize.mockReturnValue(60);
       const handleWide = wide.addEventListener.mock.calls[0][1] as () => void;
       act(() => handleWide());
       // 0.5 × (880 − 60)

@@ -39,6 +39,16 @@ export class DragController {
     return true;
   }
 
+  /**
+   * つまんだときのキャンバスの左下を at に置き直す（押した点からの動きはそのまま足す）。
+   * 押してからドラッグが始まるまでのあいだに、マスコットが自分で動いた（覗いていて引っ込んだなど）とき、
+   * 始まった瞬間に押したときの位置へ飛ばないよう、今見えている位置を渡す。押していなければ何もしない
+   */
+  rebase(at: Point): void {
+    if (!this.pressed) return;
+    this.pressed = { pointer: this.pressed.pointer, canvasAt: at };
+  }
+
   isDragging(): boolean {
     return this.dragging;
   }
