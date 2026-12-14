@@ -1,0 +1,100 @@
+/** 画面の左下を原点にした位置（CSS px）。家ではキャンバスの左端・下端までの距離 */
+export type Point = { x: number; y: number };
+
+/** 画面の大きさ（CSS px） */
+export type Viewport = { w: number; h: number };
+
+/** 保存する家。横は画面の幅が変わっても同じ側に残るよう、動ける幅に対する割合で持つ */
+export type StoredHome = { xRate: number; y: number };
+
+/** 家の初期位置（左下） */
+export const DEFAULT_HOME: Point = { x: 20, y: 20 };
+
+/** 家を保存する localStorage のキー */
+export const HOME_STORAGE_KEY = 'mascot-home';
+
+const STORAGE_VERSION = 1;
+
+/**
+ * PageTop（右下の固定ボタン）の範囲。画面の右端・下端から測る。
+ * 右端から 12〜76px、下端から 12〜76px（ボタン 48px + 余白）。
+ * 家をここに置くとボタンを覆ってしまう（WCAG 2.4.11）ため避ける
+ */
+const PAGE_TOP_NEAR = 12;
+const PAGE_TOP_FAR = 76;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+/**
+ * 家を画面の内側に収め、PageTop に重なるときは重ならない位置へずらす。
+ * 画面の大きさが変わっても、ボタンの上に家が残らないようにするため。
+ * ずらす向きは左か上のうち移動量が小さいほう。同じなら左。左へ出すと画面の外
+ * （x < 0）になるときは上へ出す
+ *
+ * @param home 家の位置（左・下からの距離）
+ * @param viewport 画面の大きさ
+ * @param size マスコットのキャンバスの大きさ
+ */
+export function resolveHome(home: Point, viewport: Viewport, size: number): Point {
+  const x = clamp(home.x, 0, Math.max(0, viewport.w - size));
+  const y = clamp(home.y, 0, Math.max(0, viewport.h - size));
+
+  const zoneLeft = viewport.w - PAGE_TOP_FAR;
+  const zoneRight = viewport.w - PAGE_TOP_NEAR;
+
+  // 接するだけ（端が同じ値）は重なりに数えない
+  const overlaps =
+    x + size > zoneLeft && x < zoneRight && y + size > PAGE_TOP_NEAR && y < PAGE_TOP_FAR;
+  if (!overlaps) return { x, y };
+
+  const leftX = zoneLeft - size;
+  const moveLeft = x - leftX;
+  const moveUp = PAGE_TOP_FAR - y;
+
+  if (leftX >= 0 && moveLeft <= moveUp) return { x: leftX, y };
+  return { x, y: PAGE_TOP_FAR };
+}
+
+/**
+ * localStorage の文字列を保存形式として読む。
+ * 壊れた JSON・版の違い・範囲外や有限でない値は、保存が無いものとして null にする
+ */
+export function parseStoredHome(raw: string | null): StoredHome | null {
+  if (raw === null) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof data !== 'object' || data === null) return null;
+  const { v, xRate, y } = data as Record<string, unknown>;
+  if (v !== STORAGE_VERSION) return null;
+  if (typeof xRate !== 'number' || !Number.isFinite(xRate)) return null;
+  if (xRate < 0 || xRate > 1) return null;
+  if (typeof y !== 'number' || !Number.isFinite(y) || y < 0) return null;
+  return { xRate, y };
+}
+
+/**
+ * 保存された家を今の画面の位置にする。保存が無ければ既定の家。
+ * 横は割合から戻すので、画面の幅が変わっても右寄り・左寄りが保たれる。
+ * 最後に `resolveHome` で画面の内側・PageTop の外へ収める
+ */
+export function homeFromStored(stored: StoredHome | null, viewport: Viewport, size: number): Point {
+  if (stored === null) return resolveHome(DEFAULT_HOME, viewport, size);
+  const x = stored.xRate * Math.max(0, viewport.w - size);
+  return resolveHome({ x, y: stored.y }, viewport, size);
+}
+
+/**
+ * 家を localStorage に入れる文字列にする。
+ * 横は動ける幅（画面の幅 − size）に対する割合。動ける幅が無ければ 0
+ */
+export function serializeHome(home: Point, viewport: Viewport, size: number): string {
+  const range = viewport.w - size;
+  const xRate = range <= 0 ? 0 : clamp(home.x / range, 0, 1);
+  return JSON.stringify({ v: STORAGE_VERSION, xRate, y: home.y });
+}
