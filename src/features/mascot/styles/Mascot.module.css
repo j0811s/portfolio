@@ -8,7 +8,8 @@
     position: fixed;
     left: 0;
     bottom: 0;
-    /* 既定の家（20, 20）。Mascot の effect が transform を書くまでの最初の描画で、左下の隅に出ないようにする */
+    /* 既定の家（libs/placement.ts の DEFAULT_HOME = (20, 20)。変えたら合わせて直す）。
+       Mascot の effect が transform（保存した家）を書くまでの最初の描画で、左下の隅に出ないようにする */
     transform: translate(20px, -20px);
     z-index: 9990;
     /* キャンバスの透明な部分は、下のリンクなどへクリックを通す（受けるのは .hit だけ） */
@@ -28,8 +29,16 @@
     position: absolute;
     inset: 28% 12% 10%;
     pointer-events: auto;
-    cursor: pointer;
-    touch-action: manipulation;
+    /* つまんで動かせる。体の上から始めたスワイプはスクロールにせずドラッグにする（体の外からは今どおりスクロールする） */
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* つままれている間（Mascot が data-trip="held" を書く） */
+  .container[data-trip="held"] .hit {
+    cursor: grabbing;
   }
 
   /* 寝転んだ姿の体の範囲。立ち姿の体を −90 度回し、倒した絵の下端を立ち姿の足の下端にそろえた範囲
