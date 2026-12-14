@@ -70,7 +70,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 
 ## テーマシステム
 
-ダーク/ライトテーマは Cookie（`theme=light|dark`）に保存する。FOUC を防ぐため、`src/app/layout.tsx` のインラインスクリプト（中身は `src/libs/theme/themeInitScript.ts` の `themeInitScript`。テストのため切り出している。#96）が React ハイドレーション前に Cookie を読み取り `<html>` の `data-theme` をセットする（`light` / `dark` 以外なら `prefers-color-scheme` に従い、例外は握って表示を止めない）。ハイドレーション後は `ThemeProvider`（`src/features/theme/`）が Jotai の `themeAtom` と Cookie・DOM を同期する。初期テーマはインラインスクリプトが決めた `data-theme` を読むだけで、Cookie と `prefers-color-scheme` の判定は二重に持たない（`data-theme` が無いときだけ OS の設定に従う。#113）。
+ダーク/ライトテーマは Cookie（`theme=light|dark`）に保存する。FOUC を防ぐため、`src/app/layout.tsx` のインラインスクリプト（中身は `src/libs/theme/themeInitScript.ts` の `themeInitScript`。テストのため切り出している。#96）が React ハイドレーション前に Cookie を読み取り `<html>` の `data-theme` をセットする（`light` / `dark` 以外なら `prefers-color-scheme` に従い、例外は握って表示を止めない）。ハイドレーション後は `ThemeProvider`（`src/features/theme/`）が Jotai の `themeAtom` と Cookie・DOM を同期する。初期テーマはインラインスクリプトが決めた `data-theme` を読むだけで、Cookie と `prefers-color-scheme` の判定は二重に持たない（`data-theme` が無いときだけ OS の設定に従う。#113）。初期化が済んだかは `useRef` で持ち、初期化の effect のクリーンアップで false に戻す。開発時の StrictMode が effect を再実行するとき、ref が true のまま残ると、同期の effect が最初の描画の古い atom（既定の `light`）で `data-theme` と Cookie を上書きし、開発サーバーではテーマが `light` に戻っていた（本番では再実行されないため起きない。#139）。
 
 色は `src/styles/index.css` の CSS 変数で、ライト・ダーク（`data-theme` と `prefers-color-scheme` の両方）ごとに定義する。文字色は WCAG AA（4.5:1）を満たすよう、控えめな文字は `opacity` で薄くせず `--text-secondary` を、ブランドカラー（`--theme-primary`）の背景に載せる文字は `--text-on-theme-primary` を使う。
 
