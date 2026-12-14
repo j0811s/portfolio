@@ -6,7 +6,8 @@ import { ThemeProvider, ThemeSwitch } from '@/src/features/theme';
 
 export default function GlobalHeader() {
   return (
-    <header className={styles.header}>
+    // data-global-header: マスコットがこのヘッダーの裏に入らないよう高さを読む目印
+    <header className={styles.header} data-global-header>
       <div className={styles.headerInner}>
         <DrawerOpenButton />
         <Logo />

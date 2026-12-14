@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_HOME,
   HOME_STORAGE_KEY,
+  headerInset,
   homeFromStored,
   parseStoredHome,
   resolveHome,
@@ -10,6 +11,23 @@ import {
 
 const PC = { w: 1280, h: 800 };
 const SP = { w: 375, h: 700 };
+
+describe('headerInset', () => {
+  it('ヘッダーの下端を、覆われている高さにする（小数は切り上げ）', () => {
+    expect(headerInset(72, 800)).toBe(72);
+    expect(headerInset(72.4, 800)).toBe(73);
+  });
+
+  it('ヘッダーが無い・値が数でないときは 0', () => {
+    expect(headerInset(null, 800)).toBe(0);
+    expect(headerInset(Number.NaN, 800)).toBe(0);
+  });
+
+  it('0〜画面の高さに収める', () => {
+    expect(headerInset(-10, 800)).toBe(0);
+    expect(headerInset(900, 800)).toBe(800);
+  });
+});
 
 describe('resolveHome', () => {
   it('画面の内側ならそのまま返す', () => {

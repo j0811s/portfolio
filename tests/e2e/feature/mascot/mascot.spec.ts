@@ -400,6 +400,22 @@ test.describe('ドラッグ', () => {
     expect(box.x + box.width).toBeLessThanOrEqual(w + 1);
   });
 
+  test('ヘッダーの裏で離すと、ヘッダーの下端に置かれる', async ({ page }) => {
+    const before = await containerBox(page);
+    // キャンバスの上端を画面の上端より上へ出す（ヘッダーの裏）
+    await dragBy(page, 0, -before.y - 40);
+    await expect(mascot(page)).toHaveAttribute('data-trip', 'home');
+
+    const header = await page.locator('[data-global-header]').boundingBox();
+    expect(header).not.toBeNull();
+    const { y: headerTop, height: headerHeight } = header as NonNullable<typeof header>;
+    const headerBottom = headerTop + headerHeight;
+    const box = await containerBox(page);
+    // ヘッダーの下端にぴったり置く（ずっと下に落とさない）
+    expect(box.y).toBeGreaterThanOrEqual(headerBottom - 1);
+    expect(box.y).toBeLessThanOrEqual(headerBottom + 1);
+  });
+
   test('家を右寄りに置くと、時間がたつと右の端から覗く', async ({ page }) => {
     const before = await containerBox(page);
     const { w } = await layoutViewport(page);

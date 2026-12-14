@@ -44,6 +44,8 @@ export type RobotRendererOptions = {
   trip: TripController;
   /** 毎回の描画で、今の家（画面の左下からキャンバスの左下までの CSS px）を渡す */
   home: () => { x: number; y: number };
+  /** 毎回の描画で、マスコットが動ける画面の高さ（ヘッダーに覆われた分を除く。覗く高さの上限に使う）を渡す */
+  viewportH: () => number;
   onFaceChange: (face: FaceName | 'sleep') => void;
   /** 毎回の描画で、出かける流れの今の姿を渡す */
   onTrip: (pose: TripPose) => void;
@@ -158,6 +160,7 @@ export class RobotRenderer {
    */
   private viewportW = 0;
   private readonly getHome: () => { x: number; y: number };
+  private readonly getViewportH: () => number;
   /** 入れ物を左下からずらしている量のうち、出かけている分とフッターの持ち上げを除いたもの（家。CSS px、右・上が正） */
   private base = { x: 0, y: 0 };
   /** 直近の描画で onTrip に渡した姿の、家からのずれ（CSS px、右・上が正） */
@@ -191,6 +194,7 @@ export class RobotRenderer {
     this.faces = options.faces;
     this.trip = options.trip;
     this.getHome = options.home;
+    this.getViewportH = options.viewportH;
     this.onFaceChange = options.onFaceChange;
     this.onTrip = options.onTrip;
     this.reducedMotion = options.reducedMotion;
@@ -513,7 +517,7 @@ export class RobotRenderer {
 
     const pose = this.trip.update(now, {
       viewportW: this.viewportW,
-      viewportH: window.innerHeight,
+      viewportH: this.getViewportH(),
       // 名目の大きさではなく実際のキャンバスの大きさ（小数の dpr でも外へ出きり、覗く量も 5/8 にそろう）
       size: this.cssSize(),
       reduced,
