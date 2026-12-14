@@ -166,6 +166,24 @@ describe('Mascot', () => {
     expect(renderer.setTheme).not.toHaveBeenCalledWith('light');
   });
 
+  it('data-theme が無く atom が dark のままマウントすると、dark で描き、びっくりしない（StrictMode でも）', () => {
+    const store = createStore();
+    store.set(themeAtom, 'dark');
+    render(
+      <StrictMode>
+        <Provider store={store}>
+          <Mascot />
+        </Provider>
+      </StrictMode>
+    );
+
+    // 最後に作ったレンダラーが dark で始まり、light にされていない
+    const last = create.mock.calls.at(-1)?.[1] as RobotRendererOptions;
+    expect(last.theme).toBe('dark');
+    expect(renderer.setTheme).not.toHaveBeenCalledWith('light');
+    expect(eventsRequested(request)).not.toContain('theme');
+  });
+
   it('サイト内のリンクで navStart を 1 回だけ、パスが変わると navEnd', () => {
     const { container, rerenderMascot } = renderMascot();
     const link = document.createElement('a');
@@ -894,9 +912,10 @@ describe('Mascot', () => {
       });
 
       it('端に強くぶつかってから止まると、目を回す（place に dizzy: true）', () => {
+        // 家 (600, 100) から左へ速く払う: 400px の位置から 3000px/秒で滑り、左の端に約 1800px/秒でぶつかる
+        localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 100 }));
         const { wrapper, hit } = parts();
-        // 家 (20, 20) から左へ速く払う: 左の端に 3000px/秒でぶつかる
-        fling(hit, [50, 740], -200, 0);
+        fling(hit, [640, 660], -200, 0);
 
         slideUntilPlaced();
 
@@ -1009,6 +1028,61 @@ describe('Mascot', () => {
         expect(place).toHaveBeenCalledTimes(1);
         expect(setItem).not.toHaveBeenCalled();
         expect(cancel).toHaveBeenCalled();
+      });
+
+      it('滑っている途中で動きを減らす設定になると、その場で止めて家にし、目を回さない', () => {
+        // 左の端へ強くぶつかる投げ（そのままなら目を回す）
+        localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 100 }));
+        const { wrapper, hit } = parts();
+        fling(hit, [640, 660], -200, 0);
+        now += 16;
+        flushFrames();
+        const sliding = translateOf(wrapper);
+
+        const matchMedia = window.matchMedia as unknown as ReturnType<typeof vi.fn>;
+        const reduced = matchMedia.mock.results
+          .map((r) => r.value as ReturnType<typeof mediaQuery>)
+          .find((q) => q.media === '(prefers-reduced-motion: reduce)');
+        if (!reduced) throw new Error('reduced-motion query not found');
+        reduced.matches = true;
+        now += 16;
+        flushFrames();
+
+        expect(place).toHaveBeenCalledTimes(1);
+        expect(place).toHaveBeenCalledWith(expect.any(Number), { dizzy: false });
+        expect(wrapper.dataset.trip).toBe('home');
+        expect(translateOf(wrapper)).toEqual(sliding);
+        expect(frames.size).toBe(0);
+      });
+
+      it('滑っている最中につかみ直してから外れると、place を 1 回だけ呼び、保存せず、あとの pointerup も何もしない', () => {
+        const setItem = vi.spyOn(Storage.prototype, 'setItem');
+        const { container, unmount } = renderMascot();
+        const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
+        fling(hit, [50, 740], 200, -100);
+        now += 16;
+        flushFrames();
+        fireEvent.pointerDown(hit, { button: 0, pointerId: 2, clientX: 400, clientY: 400 });
+        place.mockClear();
+
+        unmount();
+        fireEvent.pointerUp(window, { pointerId: 2, clientX: 400, clientY: 400 });
+        flushFrames();
+
+        expect(place).toHaveBeenCalledTimes(1);
+        expect(setItem).not.toHaveBeenCalled();
+        expect(renderer.jump).not.toHaveBeenCalled();
+      });
+
+      it('置いたら data-pose を stand に戻す', () => {
+        const { wrapper, hit } = parts();
+        fling(hit, [50, 740], 200, -100);
+        fireEvent.pointerDown(hit, { button: 0, pointerId: 2, clientX: 400, clientY: 400 });
+        expect(wrapper.dataset.pose).toBe('walk');
+
+        fireEvent.pointerUp(hit, { pointerId: 2, clientX: 400, clientY: 400 });
+
+        expect(wrapper.dataset.pose).toBe('stand');
       });
     });
 

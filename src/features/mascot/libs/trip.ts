@@ -1,5 +1,5 @@
 import type { MarkName } from './faces';
-import { DOT_CSS_PX, type MascotSize } from './grid';
+import { DOT_CSS_PX } from './grid';
 
 /** 最後の操作からこの時間（ミリ秒）が経つと、マスコットは家から出かける */
 export const OUT_MS = 10_000;
@@ -61,7 +61,11 @@ export type TripState =
 export type TripEnv = {
   viewportW: number;
   viewportH: number;
-  size: MascotSize;
+  /**
+   * キャンバスの実際の CSS の大きさ（RobotRenderer.cssSize()）。小数の dpr では名目の 80 / 60 と違う（dpr 1.25 では 96 / 72）。
+   * 名目の大きさで計算すると、画面の外へ出たときに体の端が残り、覗くときに 5/8 より多く見えるため
+   */
+  size: number;
   reduced: boolean;
   /** 家（キャンバスの左下）の位置。画面の左・下からの距離（CSS px） */
   home: { x: number; y: number };

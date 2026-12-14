@@ -58,6 +58,18 @@ describe('DragController', () => {
     expect(drag.isDragging()).toBe(true);
   });
 
+  it('rebase の前に自分で動いた分は、離したときの速さに入れない', () => {
+    const drag = pressed();
+    // 押した直後に 2px だけ動かす（まだドラッグではない）
+    drag.move(10, { x: START.x + 2, y: START.y });
+    // その間にマスコットが自分で 300px 右へ引っ込んでいた
+    drag.rebase({ x: CANVAS.x + 300, y: CANVAS.y });
+    // ポインターは 10ms で 4px 目まで動いてドラッグが始まり、すぐ離す（ポインターの速さは遅い）
+    drag.move(50, { x: START.x + 4, y: START.y });
+    // 自分で動いた 300px を速さに入れると 300 / 0.05 = 6000px/秒で投げになる
+    expect(drag.up(60)).toEqual({ kind: 'place', at: { x: CANVAS.x + 304, y: CANVAS.y } });
+  });
+
   it('押していないときの rebase は何もしない', () => {
     const drag = new DragController();
     drag.rebase({ x: 300, y: 40 });
@@ -203,6 +215,48 @@ describe('DragController', () => {
       for (let t = 132; t <= 600; t += 16) ra = a.step(t, far);
       for (let t = 116; t <= 600; t += 8) rb = b.step(t, far);
       expect(ra.at.x).toBeCloseTo(rb.at.x, 3);
+    });
+
+    it('範囲の外で離すと、最初の step で端に寄せ、反対側へ飛ばず、強くぶつかった扱いにもしない', () => {
+      const drag = new DragController();
+      // 左の端の外（x = −200）で、下へ速く払って離す
+      drag.down(0, { x: 0, y: 300 }, { x: -200, y: 300 });
+      drag.move(50, { x: 0, y: 250 });
+      drag.move(100, { x: 0, y: 200 });
+      expect(drag.up(100).kind).toBe('throw');
+
+      const first = drag.step(116, BOUNDS);
+      // 折り返すと x = 200 へ飛んでいた。端の 0 に寄せるだけ
+      expect(first.at.x).toBe(0);
+      // y は 1 刻み分（1000px/秒 × 約 16ms）だけ進む
+      expect(200 - first.at.y).toBeGreaterThan(10);
+      expect(200 - first.at.y).toBeLessThan(20);
+      expect(first.hitHard).toBe(false);
+    });
+
+    it('外へ向かって範囲の外にいるときは、外向きの速さを 0 にして端に沿って滑る', () => {
+      const drag = new DragController();
+      // 右の端の外（x = 700 > maxX 600）で、さらに右へ 3000px/秒で払う
+      drag.down(0, { x: 0, y: 0 }, { x: 400, y: 200 });
+      drag.move(100, { x: 300, y: 0 });
+      expect(drag.up(100).kind).toBe('throw');
+
+      const r = drag.step(116, BOUNDS);
+      expect(r.at).toEqual({ x: 600, y: 200 });
+      expect(r.hitHard).toBe(false);
+      // 横の速さは 0 なので、すぐ止まる
+      expect(r.done).toBe(true);
+    });
+
+    it('滑っている間に範囲が縮むと、飛ばずに新しい端に寄る', () => {
+      const { drag } = flingRight(150);
+      let at = drag.step(116, BOUNDS).at;
+      for (let t = 132; t <= 300; t += 16) at = drag.step(t, BOUNDS).at;
+      expect(at.x).toBeGreaterThan(300);
+      // 画面が狭くなった（maxX 600 → 200）
+      const shrunk = drag.step(316, { maxX: 200, maxY: 400 });
+      expect(shrunk.at.x).toBe(200);
+      expect(shrunk.hitHard).toBe(false);
     });
 
     it('滑りの最中に grab すると、その位置から down と同じ', () => {

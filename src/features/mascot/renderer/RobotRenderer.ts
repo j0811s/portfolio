@@ -514,7 +514,8 @@ export class RobotRenderer {
     const pose = this.trip.update(now, {
       viewportW: this.viewportW,
       viewportH: window.innerHeight,
-      size: this.size,
+      // 名目の大きさではなく実際のキャンバスの大きさ（小数の dpr でも外へ出きり、覗く量も 5/8 にそろう）
+      size: this.cssSize(),
       reduced,
       home: this.getHome(),
     });

@@ -73,6 +73,14 @@ export function bindBodyDrag(
   const handleGlide = () => {
     raf = null;
     const now = performance.now();
+    // 滑っている途中で動きを減らす設定になったら、進めずにその場で止めて家にする（目は回さない）
+    if (handlers.reduced() && glideAt) {
+      const stoppedAt = glideAt;
+      glideAt = null;
+      drag.cancel(now);
+      handlers.onPlace(stoppedAt, now, { dizzy: false });
+      return;
+    }
     const { at, done, hitHard } = drag.step(now, handlers.bounds());
     if (done) {
       // done のあとに step を呼ぶとポインターの座標を返すので、ここで滑りを終える

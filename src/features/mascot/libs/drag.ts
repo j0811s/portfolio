@@ -47,6 +47,14 @@ function reflect(pos: number, max: number): { pos: number; bounces: number } {
   return { pos: Math.min(Math.max(p, 0), max), bounces };
 }
 
+/** 0〜max の外にいる位置を端へ寄せ、外へ向かう速さを 0 にする（跳ね返りではないので速さは減らさない） */
+function clampAxis(pos: number, v: number, max: number): { pos: number; v: number } {
+  const limit = Math.max(max, 0);
+  if (pos < 0) return { pos: 0, v: Math.max(v, 0) };
+  if (pos > limit) return { pos: limit, v: Math.min(v, 0) };
+  return { pos, v };
+}
+
 /**
  * マスコットのタップとドラッグ、投げを扱う純粋な計算。
  * DOM・時計・タイマーを持たず、座標はすべて左下基準（x は左から、y は下から。CSS px）。
@@ -97,11 +105,18 @@ export class DragController {
   /**
    * つまんだときのキャンバスの左下を at に置き直す（押した点からの動きはそのまま足す）。
    * 押してからドラッグが始まるまでのあいだに、マスコットが自分で動いた（覗いていて引っ込んだなど）とき、
-   * 始まった瞬間に押したときの位置へ飛ばないよう、今見えている位置を渡す。押していなければ何もしない
+   * 始まった瞬間に押したときの位置へ飛ばないよう、今見えている位置を渡す。押していなければ何もしない。
+   * 速さの記録も同じだけずらす（自分で動いた分を、離したときの速さに入れない。入れると引っ込む速さなどで誤って投げになる）
    */
   rebase(at: Point): void {
     if (!this.pressed) return;
+    const dx = at.x - this.pressed.canvasAt.x;
+    const dy = at.y - this.pressed.canvasAt.y;
     this.pressed = { pointer: this.pressed.pointer, canvasAt: at };
+    this.samples = this.samples.map((sample) => ({
+      t: sample.t,
+      at: { x: sample.at.x + dx, y: sample.at.y + dy },
+    }));
   }
 
   isDragging(): boolean {
@@ -161,6 +176,7 @@ export class DragController {
    * 投げたあとを `now` まで進める。刻みは最大 250ms（それ以上空いても 250ms 分だけ進む）。
    * 速さは指数的に減り（`THROW_FRICTION`）、0〜maxX・0〜maxY の端で跳ね返って 0.6 倍になる。
    * 端にぶつかったときの速さが 600px/秒以上なら、その投げの間 `hitHard` が true のまま。
+   * 範囲の外にいるときは、進める前に端へ寄せる（跳ね返りではない。外へ向かう速さだけ 0 にする）。
    * 20px/秒未満で `done`。滑っていなければ、位置は今の位置で `done` を返す。
    * 時計に依存せず、`now` の列だけで結果が決まる
    */
@@ -169,6 +185,14 @@ export class DragController {
     if (!glide) return { at: this.position(), done: true, hitHard: false };
     const dt = Math.min(Math.max(now - glide.lastT, 0), STEP_MAX_DT_MS) / 1000;
     glide.lastT = now;
+    // 範囲の外から滑り始めた（画面の端の外で離した）・滑っている間に範囲が縮んだ（画面の大きさの変化・回転）ときは、
+    // 先に端へ寄せる。折り返すと外にいた分だけ反対側へ瞬間移動し、強くぶつかった扱い（目を回す）にもなるため。
+    // 寄せるのは跳ね返りではないので、速さは減らさず hitHard にもしない。外へ向かう速さだけ 0 にする（端に張り付いて滑る）
+    const cx = clampAxis(glide.at.x, glide.vx, bounds.maxX);
+    const cy = clampAxis(glide.at.y, glide.vy, bounds.maxY);
+    glide.at = { x: cx.pos, y: cy.pos };
+    glide.vx = cx.v;
+    glide.vy = cy.v;
     const decay = Math.exp(-THROW_FRICTION * dt);
     // 速さ v0 * exp(-k t) を t=0〜dt で積分した距離。刻みの大きさによらず同じ軌跡になる
     const travel = (1 - decay) / THROW_FRICTION;

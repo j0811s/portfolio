@@ -414,10 +414,16 @@ test.describe('ドラッグ', () => {
     expect(peek.x + peek.width).toBeGreaterThan(w);
   });
 
-  /** マウスで体をつまみ、(dx, dy) だけ速く払って、止めずに離す */
+  /**
+   * マウスで体をつまみ、(dx, dy) だけ速く払って、止めずに離す。
+   * 時計を止めてから払う（押す・動かす・離すが同じ時刻になり、速さは距離 ÷ 下限の 16ms で決まる）。
+   * 時計が実時間で進むままだと、遅い CI で動かしてから離すまでに 100ms 以上かかり、投げにならないことがある
+   */
   const flingBy = async (page: Page, dx: number, dy: number) => {
     const from = await bodyCenter(page);
     await page.mouse.move(from.x, from.y);
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + 100);
     await page.mouse.down();
     await page.mouse.move(from.x + dx, from.y + dy, { steps: 4 });
     await page.mouse.up();

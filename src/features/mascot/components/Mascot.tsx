@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { bindBodyDrag } from '@/src/features/mascot/components/bodyDrag';
-import { useMascotFaces } from '@/src/features/mascot/components/useMascotFaces';
+import { useMascotFaces } from '@/src/features/mascot/hooks/useMascotFaces';
 import { DragController } from '@/src/features/mascot/libs/drag';
 import { footerLift } from '@/src/features/mascot/libs/footerLift';
 import { type MascotSize, sizeForViewport } from '@/src/features/mascot/libs/grid';
@@ -94,7 +94,7 @@ export function Mascot({ lost = false }: MascotProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hitRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<RobotRenderer | null>(null);
-  const { faces, heartShownRef } = useMascotFaces(rendererRef);
+  const { faces, heartShownRef, syncedThemeRef } = useMascotFaces(rendererRef);
   const [trip] = useState(() => new TripController(performance.now(), { lost }));
 
   // レンダラーとブラウザのイベント
@@ -149,7 +149,9 @@ export function Mascot({ lost = false }: MascotProps) {
 
     const renderer = RobotRenderer.create(canvas, {
       size,
-      theme: initialTheme(),
+      // useMascotFaces のテーマの effect はこの effect より先に動き、そのときはまだレンダラーが無いので、
+      // 同期済みのテーマ（同期前なら data-theme）で始める
+      theme: syncedThemeRef.current ?? initialTheme(),
       reducedMotion: reducedMotion.matches,
       faces,
       trip,
@@ -203,6 +205,9 @@ export function Mascot({ lost = false }: MascotProps) {
     // 操作を伝える。距離は今のキャンバスの中心から最後のポインターまで（覗いているところを見つかったかの判定に使う）
     let pointer: { x: number; y: number } | null = null;
     const markActive = () => {
+      // つままれている・滑っている間は、ポインター・スクロール・キー・タブの表示のどれも操作として数えない
+      // （出かける流れは held・thrown のまま止める）
+      if (free) return;
       let distance: number | null = null;
       if (pointer) {
         const { cx, cy } = renderer.centerOnScreen();
@@ -213,8 +218,7 @@ export function Mascot({ lost = false }: MascotProps) {
     const handlePointer = (event: PointerEvent) => {
       pointer = { x: event.clientX, y: event.clientY };
       renderer.setPointer(event.clientX, event.clientY);
-      // つままれている・滑っている間は操作として数えない（出かける流れは held・thrown のまま止める）
-      if (!free) markActive();
+      markActive();
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') markActive();
@@ -297,6 +301,7 @@ export function Mascot({ lost = false }: MascotProps) {
         trip.place(now, { dizzy });
         // 次の描画を待たずに held・thrown をやめる（grabbing のカーソルが残らないように）
         wrapper.dataset.trip = dizzy ? 'dizzy' : 'home';
+        wrapper.dataset.pose = 'stand';
         // 次の描画を待たずに、置いた家の位置へ書く（held・thrown の姿の出かけている分は 0）
         tripX = 0;
         tripY = 0;
@@ -356,7 +361,7 @@ export function Mascot({ lost = false }: MascotProps) {
       delete wrapper.dataset.trip;
       delete wrapper.dataset.pose;
     };
-  }, [faces, trip, heartShownRef]);
+  }, [faces, trip, heartShownRef, syncedThemeRef]);
 
   return (
     <div

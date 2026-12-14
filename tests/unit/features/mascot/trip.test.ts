@@ -87,6 +87,16 @@ function selfReturnedAt(e: TripEnv) {
 }
 
 describe('TripController', () => {
+  it('キャンバスが 96px（dpr 1.25）なら、左の外へ出きり、覗くときは 60px（5/8）を出す', () => {
+    const e: TripEnv = { ...leftEnv, size: 96 };
+    const c = new TripController(t0);
+    const exit = advanceUntil(c, e, t0, (p) => p.state === 'exit');
+    // キャンバスの右端（家 20 + ずれ + 96）が画面の左端より左
+    expect(20 + exit.pose.x + 96).toBeLessThanOrEqual(0);
+    const peek = advanceUntil(c, e, exit.now, (p) => p.state === 'peeking');
+    expect(20 + peek.pose.x + 96).toBe(60);
+  });
+
   it('最後の操作から 10 秒たつまでは家にいる', () => {
     const c = new TripController(t0);
     expect(run(c, t0, t0 + OUT_MS - 1, env)).toMatchObject({
