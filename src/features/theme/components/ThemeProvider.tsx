@@ -42,6 +42,11 @@ export default function ThemeProvider() {
     persistTheme(initial);
     setTheme(initial);
     initialized.current = true;
+    // 開発時の StrictMode は effect を片付けてから再実行する。ref は残るため、戻さないと再実行された上の effect が
+    // 最初の描画の古い theme（atom の既定値 light）で data-theme と Cookie を上書きしていた（#139）
+    return () => {
+      initialized.current = false;
+    };
   }, [setTheme]);
 
   return null;

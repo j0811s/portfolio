@@ -1,5 +1,6 @@
 import { act, render } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
+import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ThemeProvider from '@/src/features/theme/components/ThemeProvider';
 import { themeAtom } from '@/src/features/theme/stores/atoms';
@@ -45,6 +46,28 @@ describe('ThemeProvider', () => {
     expect(store.get(themeAtom)).toBe('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(document.cookie).toContain('theme=dark');
+  });
+
+  it('StrictMode（開発時の effect の再実行）でも data-theme と Cookie を atom の既定値（light）で上書きしない', () => {
+    document.documentElement.dataset.theme = 'dark';
+    const store = createStore();
+    render(
+      <StrictMode>
+        <Provider store={store}>
+          <ThemeProvider />
+        </Provider>
+      </StrictMode>
+    );
+
+    expect(store.get(themeAtom)).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.cookie).toContain('theme=dark');
+
+    // 再実行の後も同期が止まっていない（テーマの切り替えが data-theme と Cookie に反映される）
+    act(() => store.set(themeAtom, 'light'));
+
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.cookie).toContain('theme=light');
   });
 
   it('マウント後に atom が変わると data-theme と Cookie を更新する', () => {
