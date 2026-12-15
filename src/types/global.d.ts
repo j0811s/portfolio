@@ -49,6 +49,8 @@ declare global {
     contents: unknown[];
     name: string;
     length: number;
+    // 関連記事（複数コンテンツ参照 → blog）。フィールドを追加する前の記事にはキーが無く、未選択なら []。どちらも何も出さない
+    related?: BlogPost[];
   } & MicroCMSDate &
     MicroCMSImage;
 
