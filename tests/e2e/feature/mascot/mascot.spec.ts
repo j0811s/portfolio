@@ -192,6 +192,19 @@ const startRecording = (page: Page) =>
     }).observe(el, { attributes: true, attributeFilter: ['data-trip', 'data-pose', 'data-face'] });
   });
 
+/** 少しだけスクロールし、scroll イベントが届くまで待つ（マスコットの listener が先に登録されているので、先に受け取る） */
+const scrollOnce = async (page: Page) => {
+  const before = await page.evaluate(() => window.scrollY);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        window.addEventListener('scroll', () => resolve(), { once: true });
+        window.scrollBy(0, 200);
+      })
+  );
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+};
+
 const recorded = (page: Page) =>
   page.evaluate(
     () => (window as unknown as { __mascotLog: { key: string; t: number }[] }).__mascotLog
@@ -294,6 +307,42 @@ test.describe('出かける流れ', () => {
     const viewportHeight = page.viewportSize()?.height ?? 0;
     expect(Math.abs(box.x - 20)).toBeLessThanOrEqual(1);
     expect(Math.abs(viewportHeight - (box.y + box.height) - 20)).toBeLessThanOrEqual(1);
+  });
+
+  test('スクロールすると家でその場で足踏みし、止めると立ち止まる', async ({ page }) => {
+    const m = mascot(page);
+    await expect(m).toHaveAttribute('data-trip', 'home');
+    await expect(m).toHaveAttribute('data-pose', 'stand');
+    await startRecording(page);
+
+    await scrollOnce(page);
+    // 足踏みは 300ms と短く、時計は実時間でも進むため、値を直接見ずに記録で確かめる
+    await page.clock.runFor(1000);
+    await expect(m).toHaveAttribute('data-pose', 'stand');
+
+    // 出かけずに、家のまま足踏みしてから立ち止まった
+    const keys = (await recorded(page)).map((entry) => entry.key);
+    expect(keys.filter((key) => key.startsWith('data-pose:'))).toEqual([
+      'data-pose:walk',
+      'data-pose:stand',
+    ]);
+    expect(keys.filter((key) => key.startsWith('data-trip:'))).toEqual([]);
+    const home = await containerBox(page);
+    expect(Math.abs(home.x - 20)).toBeLessThanOrEqual(1);
+  });
+
+  test('動きを減らす設定では、スクロールしても足踏みしない', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await waitForMascot(page);
+    await startRecording(page);
+
+    await scrollOnce(page);
+    await page.clock.runFor(1500);
+
+    const keys = (await recorded(page)).map((entry) => entry.key);
+    expect(keys).not.toContain('data-pose:walk');
+    await expect(mascot(page)).toHaveAttribute('data-pose', 'stand');
   });
 
   test('動きを減らす設定では出かけない', async ({ page }) => {

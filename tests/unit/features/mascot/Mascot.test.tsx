@@ -288,6 +288,15 @@ describe('Mascot', () => {
     expect(activity).toHaveBeenLastCalledWith(expect.any(Number), null);
   });
 
+  it('スクロールを TripController に伝える（足踏みのため）', () => {
+    const scroll = vi.spyOn(TripController.prototype, 'scroll');
+    renderMascot();
+
+    fireEvent.scroll(window);
+
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
   it('ポインターのあとのスクロールでは、最後のポインターと今の中心の距離を渡す', () => {
     renderMascot();
     renderer.centerOnScreen.mockReturnValue({ cx: 0, cy: 0 });

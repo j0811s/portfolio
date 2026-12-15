@@ -17,7 +17,7 @@ import {
   serializeHome,
   type Viewport,
 } from '@/src/features/mascot/libs/placement';
-import { isInternalNavigationClick, shouldShowHeart } from '@/src/features/mascot/libs/triggers';
+import { isInternalNavigationClick } from '@/src/features/mascot/libs/triggers';
 import { TripController, type TripPose } from '@/src/features/mascot/libs/trip';
 import { warnOnce } from '@/src/features/mascot/libs/warnOnce';
 import { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
@@ -92,7 +92,7 @@ export function Mascot({ lost = false }: MascotProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hitRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<RobotRenderer | null>(null);
-  const { faces, heartShownRef, syncedThemeRef } = useMascotFaces(rendererRef);
+  const { faces, syncedThemeRef } = useMascotFaces(rendererRef);
   const [trip] = useState(() => new TripController(performance.now(), { lost }));
 
   // レンダラーとブラウザのイベント
@@ -251,24 +251,12 @@ export function Mascot({ lost = false }: MascotProps) {
     };
     updateLift();
 
-    let scrollRaf: number | null = null;
+    // 一番下まで読んだときのハートは useMascotFaces が受け持つ
     const handleScroll = () => {
       markActive();
+      trip.scroll(performance.now());
       // 持ち上げはスクロールと同じフレームで行う（次のフレームまで待つと、一瞬フッターに重なって見える）
       updateLift();
-      if (scrollRaf !== null) return;
-      scrollRaf = requestAnimationFrame(() => {
-        scrollRaf = null;
-        const show = shouldShowHeart({
-          scrollY: window.scrollY,
-          innerHeight: window.innerHeight,
-          scrollHeight: document.documentElement.scrollHeight,
-          alreadyShown: heartShownRef.current,
-        });
-        if (!show) return;
-        heartShownRef.current = true;
-        faces.request('readEnd', performance.now());
-      });
     };
 
     // 体のタップ・ドラッグ・投げ
@@ -362,7 +350,6 @@ export function Mascot({ lost = false }: MascotProps) {
       header.disconnect();
       unbindDrag();
       document.removeEventListener('click', handleClick, { capture: true });
-      if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
       renderer.dispose();
       rendererRef.current = null;
       // 再マウント（StrictMode・Fast Refresh）で新しいレンダラーが、ずれたままの位置を測らないように戻す
@@ -370,7 +357,7 @@ export function Mascot({ lost = false }: MascotProps) {
       delete wrapper.dataset.trip;
       delete wrapper.dataset.pose;
     };
-  }, [faces, trip, heartShownRef, syncedThemeRef]);
+  }, [faces, trip, syncedThemeRef]);
 
   return (
     <div

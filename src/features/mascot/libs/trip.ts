@@ -36,6 +36,11 @@ const QUESTION_MS = 600;
 const WAKE_MS = 1700;
 /** 投げられて止まったあと、目を回している時間 */
 export const DIZZY_MS = 1500;
+/**
+ * 最後のスクロールからこの時間（ms）は、家でその場で足踏みする（歩く姿）。
+ * スクロールには終わりのイベントが無いため時間で決める。歩く足の入れ替え（0.2 秒）が 1 回は見える長さ
+ */
+export const SCROLL_WALK_MS = 300;
 /** 1 回の update で進める時間の上限。タブが隠れていたあとに瞬間移動させない */
 const MAX_DT_MS = 250;
 
@@ -136,6 +141,8 @@ export class TripController {
   private leaving = false;
   /** 覗き終わった流れで自分から帰ってきた（次の操作まで出かけない） */
   private selfReturned = false;
+  /** 最後にスクロールした時刻。家で起きているあいだ、ここから SCROLL_WALK_MS は足踏みする */
+  private scrolledAt = Number.NEGATIVE_INFINITY;
   /** 直近の update の環境。activity が外の位置を知るために持つ */
   private env: TripEnv | null = null;
 
@@ -179,6 +186,14 @@ export class TripController {
         // lost・caught・wink・wake・walkHome・held・thrown・dizzy は今の状態を続ける
         break;
     }
+  }
+
+  /**
+   * スクロールした。家にいるときだけ記録し、起きていれば SCROLL_WALK_MS のあいだ足踏みする（操作として数えるのは activity）。
+   * つままれている・滑っている間のスクロールは記録しない（置いた直後に足踏みしないように）
+   */
+  scroll(now: number): void {
+    if (this.state === 'home') this.scrolledAt = now;
   }
 
   /** つままれた。どの状態からでも held に入り、ずれを 0 にする（つまんでいる間の位置は呼び出し側が持つ） */
@@ -392,6 +407,8 @@ export class TripController {
     }
     if (asleep) {
       look = { ...look, face: null, mark: null };
+    } else if (this.state === 'home' && !env.reduced && now - this.scrolledAt < SCROLL_WALK_MS) {
+      look = { ...look, walking: true };
     }
     return {
       state: this.state,

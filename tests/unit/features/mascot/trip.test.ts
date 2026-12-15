@@ -3,6 +3,7 @@ import {
   DIZZY_MS,
   LOST_MS,
   OUT_MS,
+  SCROLL_WALK_MS,
   SETTLE_MS,
   SLEEP_MS,
   TripController,
@@ -665,5 +666,84 @@ describe('TripController（投げられる・目を回す）', () => {
     const c = new TripController(t0);
     c.place(t0);
     expect(c.update(t0, env).state).toBe('home');
+  });
+});
+
+describe('TripController（スクロール中の足踏み）', () => {
+  /** Mascot の handleScroll と同じ順（操作を伝えてからスクロールを伝える） */
+  const scrollAt = (c: TripController, now: number) => {
+    c.activity(now, null);
+    c.scroll(now);
+  };
+  const reducedEnv: TripEnv = { ...env, reduced: true };
+
+  it('家で起きているときにスクロールすると、SCROLL_WALK_MS のあいだその場で歩く姿になる', () => {
+    const c = new TripController(t0);
+    expect(c.update(t0, env)).toMatchObject({ state: 'home', walking: false });
+    scrollAt(c, t0 + 1000);
+    expect(c.update(t0 + 1000, env)).toMatchObject({ state: 'home', walking: true, x: 0, y: 0 });
+    expect(c.update(t0 + 1000 + SCROLL_WALK_MS - 1, env)).toMatchObject({ walking: true });
+    expect(c.update(t0 + 1000 + SCROLL_WALK_MS, env)).toMatchObject({
+      state: 'home',
+      walking: false,
+    });
+  });
+
+  it('スクロールし続けると歩き続け、止めると立ち止まる', () => {
+    const c = new TripController(t0);
+    for (let t = t0; t <= t0 + 2000; t += 100) {
+      scrollAt(c, t);
+      expect(c.update(t + FRAME, env).walking).toBe(true);
+    }
+    expect(c.update(t0 + 2000 + SCROLL_WALK_MS, env).walking).toBe(false);
+  });
+
+  it('スクロールで出かける時刻は、ほかの操作と同じだけ延びる', () => {
+    const c = new TripController(t0);
+    scrollAt(c, t0 + 5000);
+    expect(run(c, t0, t0 + 5000 + OUT_MS - FRAME, env).state).toBe('home');
+    expect(c.update(t0 + 5000 + OUT_MS, env).state).toBe('walkOut');
+  });
+
+  it('眠っているときのスクロールは寝ぼけになり、足踏みしない', () => {
+    const c = new TripController(t0);
+    const asleepAt = t0 + SLEEP_MS;
+    expect(c.update(asleepAt, reducedEnv)).toMatchObject({ asleep: true });
+    scrollAt(c, asleepAt);
+    expect(c.update(asleepAt + FRAME, env)).toMatchObject({ state: 'wake', walking: false });
+  });
+
+  it('眠っているときは、スクロールだけを伝えても足踏みしない', () => {
+    const c = new TripController(t0);
+    const asleepAt = t0 + SLEEP_MS;
+    // 動きを減らす設定にして、出かけずに家で眠らせる
+    expect(c.update(asleepAt, reducedEnv)).toMatchObject({ asleep: true });
+    c.scroll(asleepAt);
+    expect(c.update(asleepAt + FRAME, env)).toMatchObject({ asleep: true, walking: false });
+  });
+
+  it('動きを減らす設定では足踏みしない', () => {
+    const c = new TripController(t0);
+    scrollAt(c, t0 + 1000);
+    expect(c.update(t0 + 1000, reducedEnv)).toMatchObject({ state: 'home', walking: false });
+  });
+
+  it('覗いているときのスクロールは、今までどおりウインクにする（足踏みしない）', () => {
+    const { c, now } = peekingAt();
+    scrollAt(c, now);
+    expect(c.update(now + FRAME, env)).toMatchObject({ state: 'wink', walking: false });
+  });
+
+  it('つままれている・滑っているあいだのスクロールでは、置いた直後に足踏みしない', () => {
+    const c = new TripController(t0);
+    c.hold(t0);
+    c.scroll(t0 + 100);
+    c.place(t0 + 150);
+    expect(c.update(t0 + 150, env)).toMatchObject({ state: 'home', walking: false });
+
+    c.throw(t0 + 200);
+    c.scroll(t0 + 250);
+    c.place(t0 + 300);
+    expect(c.update(t0 + 300, env)).toMatchObject({ state: 'home', walking: false });
   });
 });
