@@ -2,6 +2,7 @@ import { useAtomValue } from 'jotai';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { FaceController } from '@/src/features/mascot/libs/faceController';
+import { shouldShowHeart } from '@/src/features/mascot/libs/triggers';
 import type { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
 import { type Theme, themeAtom } from '@/src/features/theme';
 
@@ -11,18 +12,17 @@ import { type Theme, themeAtom } from '@/src/features/theme';
  * - テーマ: 色をレンダラーに伝え、切り替えでびっくりする。最初の同期（ThemeProvider が data-theme を atom に移す）では
  *   びっくりしない。同期前の atom は古い値のことがあるため、data-theme と一致するまでは色も変えない
  *   （「最初の 1 回」で判定すると、StrictMode の再実行で古い atom がびっくりを起こす）
- * - ページの移動が終わったら、読み込み中をチェックに変え、ハートをまた出せるようにする（heartShownRef を false に戻す）
+ * - ページの移動が終わったら、読み込み中をチェックに変え、ハートをまた出せるようにする
+ * - 長いページを一番下までスクロールしたら、ハートを出す（ページごとに 1 回）
  *
  * この hook の effect は、呼び出し側（Mascot）のレンダラーを作る effect より先に動く（hook の呼び出しが先のため）。
  * 最初の同期ではまだレンダラーが無く setTheme が届かないので、同期したテーマを syncedThemeRef に残し、
  * レンダラーを作るときにその色で始めてもらう
  *
- * @returns 表情の FaceController、このページでハートを出したかの ref（スクロールで一番下まで読んだときに使う）、
- *   同期済みのテーマ（同期前は null）
+ * @returns 表情の FaceController と、同期済みのテーマ（同期前は null）
  */
 export function useMascotFaces(rendererRef: RefObject<RobotRenderer | null>): {
   faces: FaceController;
-  heartShownRef: RefObject<boolean>;
   syncedThemeRef: RefObject<Theme | null>;
 } {
   const [faces] = useState(() => new FaceController());
@@ -58,5 +58,30 @@ export function useMascotFaces(rendererRef: RefObject<RobotRenderer | null>): {
     faces.request('navEnd', performance.now());
   }, [pathname, search, faces]);
 
-  return { faces, heartShownRef, syncedThemeRef };
+  // 長いページを一番下まで読んだらハートを出す（ページごとに 1 回）。判定はスクロールの次のフレームにまとめる
+  useEffect(() => {
+    let raf: number | null = null;
+    const handleScroll = () => {
+      if (raf !== null) return;
+      raf = requestAnimationFrame(() => {
+        raf = null;
+        const show = shouldShowHeart({
+          scrollY: window.scrollY,
+          innerHeight: window.innerHeight,
+          scrollHeight: document.documentElement.scrollHeight,
+          alreadyShown: heartShownRef.current,
+        });
+        if (!show) return;
+        heartShownRef.current = true;
+        faces.request('readEnd', performance.now());
+      });
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (raf !== null) cancelAnimationFrame(raf);
+    };
+  }, [faces]);
+
+  return { faces, syncedThemeRef };
 }
