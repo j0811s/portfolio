@@ -62,7 +62,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 
 目次（ToC）は `src/libs/blog/extractToc.ts` で生の HTML から正規表現により `id` 属性を持つ `<h2>`〜`<h3>` タグを抽出して生成する。
 
-関連記事は、microCMS の `blog` API に追加する複数コンテンツ参照のフィールド（フィールド ID は `related`、参照先は `blog` 自身）で記事ごとに選び、`ArticleDetail` が本文と「一覧へ戻る」の間に `RelatedArticles` で出す（見出しは「関連記事」の `h2`、カードは一覧と同じ `ArticleCardList`）。新しい取得はしない。`fetchBlogDetail` は `depth` を指定しないため、既定の `depth=1` で選んだ記事の全項目が返る（その記事の `related` は `{ id }` だけ）。フィールドを追加する前の記事には `related` のキーが無く、未選択なら `[]` で、どちらも何も出さない。編集者が記事自身を選んでいても、その記事は出さない。見出しは本文の HTML の外にあるため、目次には入らない。agent view（Markdown）には出さない。
+関連記事は、microCMS の `blog` API に追加する複数コンテンツ参照のフィールド（フィールド ID は `related`、参照先は `blog` 自身）で記事ごとに選び、`ArticleDetail` が本文と「一覧へ戻る」の間に `RelatedArticles` で出す（見出しは「関連記事」の `h2`、カードは一覧と同じ `ArticleCardList`）。新しい取得はしない。`fetchBlogDetail` は `depth` を指定しないため、既定の `depth=1` で選んだ記事の全項目が返る。ただし、その記事の中の参照フィールド（`category`・`tag`・`related`）は `{ id }` だけで、型（`BlogPost`）にある `name` などは入っていない（実データで確認済み。カードにカテゴリーやタグを出すなら、`depth` を上げるか別に取得する）。フィールドを追加する前の記事には `related` のキーが無く、未選択なら `[]` で、どちらも何も出さない。編集者が記事自身を選んでいても、その記事は出さない。見出しは本文の HTML の外にあるため、目次には入らない。agent view（Markdown）には出さない。
 
 公開日・更新日は `src/libs/date/formatJstDate.ts`（`Intl.DateTimeFormat` の `timeZone: 'Asia/Tokyo'`）で日本時間の日付にする。人間向けページ（`DateTime`・`PublishDate` の「更新日を出すか」の判定）と Markdown（`blogPostToMarkdown`）の両方がこれを使う。Vercel のサーバーは UTC で動くため、タイムゾーンを指定しない整形（以前の dayjs）では日本時間の 0:00〜8:59 の記事が前日になり、Client Component の `SearchExperience` 配下ではブラウザ（JST）と食い違っていた（#113）。日付を表示するときはこの関数を使い、`new Date().toLocale…` や環境のタイムゾーンに依存する整形を使わない。年別アーカイブの年も日本時間で決める（#115。「MicroCMS データ取得」の節）。
 

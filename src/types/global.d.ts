@@ -50,6 +50,7 @@ declare global {
     name: string;
     length: number;
     // 関連記事（複数コンテンツ参照 → blog）。フィールドを追加する前の記事にはキーが無く、未選択なら []。どちらも何も出さない
+    // depth=1 で取得するため、関連記事の中の参照（category・tag・related）は { id } だけで、型にある name などは入っていない
     related?: BlogPost[];
   } & MicroCMSDate &
     MicroCMSImage;
