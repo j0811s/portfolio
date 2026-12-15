@@ -5,6 +5,7 @@ import parse, { type HTMLReactParserOptions, Element, type Text } from 'html-rea
 import hljs, { type AutoHighlightResult } from 'highlight.js';
 import { CtaLinkButton } from '@/src/components';
 import { Eyecatch, PublishDate, TableOfContents, Tag } from '@/src/features/blog';
+import RelatedArticles from '@/src/features/blog/components/RelatedArticles';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCode } from '@fortawesome/free-solid-svg-icons';
 import type { ResultPostData } from '@/src/libs/blog/getTotalCount';
@@ -95,6 +96,7 @@ async function ArticleDetail({ post }: { post: Blog }) {
       </div>
       <TableOfContents content={post?.content} />
       <PostContentElement content={post?.content} parseOptions={parseOptions} />
+      <RelatedArticles posts={post.related} currentId={post.id} />
       <div className={styles.backToLink}>
         <CtaLinkButton href="/blog/" prevIcon={true}>
           一覧へ戻る
