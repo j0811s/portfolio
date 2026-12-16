@@ -14,12 +14,18 @@ const waitForMascot = async (page: Page) => {
   });
 };
 
+/** WebGL2 が使えないブラウザでは skip する。Chromium では使えるはずなので、skip せずに落とす */
+const skipUnlessWebGL = async (page: Page, browserName: string) => {
+  const state = await mascot(page).getAttribute('data-state');
+  if (browserName === 'chromium') expect(state).toBe('ready');
+  test.skip(state === 'unsupported', 'WebGL が使えないブラウザ');
+};
+
 test.describe('基本', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, browserName }) => {
     await page.goto('/');
     await waitForMascot(page);
-    const state = await mascot(page).getAttribute('data-state');
-    test.skip(state === 'unsupported', 'WebGL が使えないブラウザ');
+    await skipUnlessWebGL(page, browserName);
   });
 
   test('aria-hidden で左下に表示される', async ({ page }) => {
@@ -27,18 +33,20 @@ test.describe('基本', () => {
     await expect(m).toHaveAttribute('aria-hidden', 'true');
     await expect(m).toBeVisible();
 
-    // 1 ドットを整数のデバイスピクセルにするため、幅は 80px（768px 未満は 60px）を dpr で丸めた大きさになる
-    // （dpr 1・1.5・2・3 ではちょうど 80 / 60。Pixel 7 の 2.625 では少し小さくなる）
-    const { size, dpr, expected } = await page.evaluate(() => {
-      const size = window.innerWidth >= 768 ? 80 : 60;
-      const dpr = window.devicePixelRatio || 1;
-      return { size, dpr, expected: ((size / 2) * Math.max(1, Math.round(2 * dpr))) / dpr };
-    });
-    if ([1, 1.5, 2, 3].includes(dpr)) expect(expected).toBe(size);
+    // 幅は 80px（768px 未満は 60px）で、1 ドット（名目 2px）が整数のデバイスピクセルになる。
+    // dpr 1・1.5・2・3 ではちょうど 80 / 60 で、それ以外（Pixel 7 の 2.625 など）は少しずれる
+    const { size, dpr } = await page.evaluate(() => ({
+      size: window.innerWidth >= 768 ? 80 : 60,
+      dpr: window.devicePixelRatio || 1,
+    }));
     const box = await m.boundingBox();
     expect(box).not.toBeNull();
+    const width = box?.width ?? 0;
     expect(box?.x).toBeLessThanOrEqual(24);
-    expect(box?.width).toBeCloseTo(expected, 1);
+    if ([1, 1.5, 2, 3].includes(dpr)) expect(width).toBeCloseTo(size, 1);
+    const devicePxPerDot = (width * dpr) / (size / 2);
+    expect(devicePxPerDot).toBeCloseTo(Math.round(devicePxPerDot), 1);
+    expect(Math.abs(width - size)).toBeLessThan(size / 4);
     const viewport = page.viewportSize();
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan((viewport?.height ?? 0) - 40);
   });
@@ -211,12 +219,11 @@ const recorded = (page: Page) =>
   );
 
 test.describe('出かける流れ', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, browserName }) => {
     await page.clock.install();
     await page.goto('/');
     await waitForMascot(page);
-    const state = await mascot(page).getAttribute('data-state');
-    test.skip(state === 'unsupported', 'WebGL が使えないブラウザ');
+    await skipUnlessWebGL(page, browserName);
   });
 
   test('操作が止まると出かけて左の端から覗き、家へ帰って寝転ぶ', async ({ page }) => {
@@ -361,12 +368,11 @@ test.describe('出かける流れ', () => {
 
 // ドラッグして置いた場所が家になる。位置は入れ物の getBoundingClientRect で確かめ、画素は読まない
 test.describe('ドラッグ', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, browserName }) => {
     await page.clock.install();
     await page.goto('/');
     await waitForMascot(page);
-    const state = await mascot(page).getAttribute('data-state');
-    test.skip(state === 'unsupported', 'WebGL が使えないブラウザ');
+    await skipUnlessWebGL(page, browserName);
   });
 
   /** 体の真ん中（.hit の中心）のクライアント座標 */
