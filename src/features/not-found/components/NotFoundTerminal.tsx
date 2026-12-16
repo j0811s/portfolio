@@ -24,8 +24,9 @@ const FILES: Record<string, string> = {
   '/home/user/README.md': `# Portfolio\n\nWelcome! This page does not exist.\n\nAvailable scripts:\n${commandLines(false).join('\n')}\n`,
   '/home/user/top.sh': '#!/bin/bash\necho "[OK] Redirecting To /"\necho WTERM_NAV:/\n',
   '/home/user/blog.sh': '#!/bin/bash\necho "[OK] Redirecting To /blog/"\necho WTERM_NAV:/blog/\n',
+  // 検索語は jq の @uri でエンコードしてから渡す（そのままだと + は空白に、# 以降はハッシュになる）
   '/home/user/search.sh':
-    '#!/bin/bash\nif [ -z "$1" ]; then\n  echo "usage: bash search.sh <word>"\n  exit 1\nfi\necho "[OK] Searching Blog For: $*"\necho WTERM_NAV:/blog/?q=$*\n',
+    '#!/bin/bash\nif [ -z "$1" ]; then\n  echo "usage: bash search.sh <word>"\n  exit 1\nfi\necho "[OK] Searching Blog For: $*"\necho "WTERM_NAV:/blog/?q=$(jq -rn --arg q "$*" \'$q|@uri\')"\n',
   '/home/user/resume.sh':
     '#!/bin/bash\necho "[OK] Redirecting To /resume/"\necho WTERM_NAV:/resume/\n',
   '/home/user/contact.sh':
