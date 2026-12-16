@@ -11,9 +11,8 @@ const GUEST_SPECS = /e2e\/(auth\/page|guest\/[^/]+)\.spec\.ts$/;
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  reporter: [
-    ['html', { open: 'on-failure' }],
-  ],
+  forbidOnly: !!process.env.CI,
+  reporter: process.env.CI ? [['github'], ['list']] : [['html', { open: 'on-failure' }]],
   // 開発サーバーは初回アクセス時のコンパイル待ちで page.goto がタイムアウトしやすいため、
   // 本番ビルドを e2e 専用ポートで毎回起動する（手元の開発サーバーを再利用しない）
   webServer: [
@@ -43,8 +42,9 @@ export default defineConfig({
     serviceWorkers: 'block',
     headless: true,
     // retries を使わないため、失敗したテストのトレースを残す（on-first-retry では記録されない）
-    trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
+    // CI では残さない（.github/workflows/e2e.yml の理由と同じ。トレースにパスワードと Cookie が入る）
+    trace: process.env.CI ? 'off' : 'retain-on-failure',
+    screenshot: process.env.CI ? 'off' : 'only-on-failure',
     // video: 'retain-on-failure',
   },
   projects: [

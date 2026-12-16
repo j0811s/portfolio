@@ -230,11 +230,11 @@ Biome（`biome.json`）で lint とフォーマットを一元管理する。ESL
 ## テスト構成
 
 - **ユニットテスト**: Vitest + jsdom。`tests/unit/` 以下に配置。セットアップファイルは `tests/unit/setup.ts`。`vitest.config.mts` でタイムゾーンを本番（Vercel）と同じ UTC に固定している（日本時間のマシンでも、環境のタイムゾーンに依存する日付の整形を検出できるように。#113）。
-- **e2e テスト**: Playwright。`tests/e2e/` 以下に配置。`.env.local` から `AUTH_USERNAME` / `AUTH_PASSWORD` を読み込む。
+- **e2e テスト**: Playwright。`tests/e2e/` 以下に配置。手元では `.env.local` から `AUTH_USERNAME` / `AUTH_PASSWORD` を読み込む。CI（`.github/workflows/e2e.yml`）では、ジョブが実行ごとに作った値を使う（「Claude Code 自動化」の CI の節）。
   - `auth.setup.ts` でログインし、ストレージ状態を `playwright/.auth/storageState.json` に保存する。
   - ほとんどのテストプロジェクトは `setup` に依存し、そのストレージ状態を使用する。
   - `guest` プロジェクトのみ認証状態なしで `auth/page.spec.ts` と `tests/e2e/guest/` 配下を実行する（`playwright.config.ts` の `GUEST_SPECS`。ログイン済みプロジェクトからは除外）。
   - テスト対象のサーバーは、毎回 `next build` した本番ビルドを e2e 専用ポート 3100 で `next start` する（`reuseExistingServer: false`）。開発サーバーは初回アクセス時のコンパイル待ちで `page.goto` がタイムアウトしやすいため使わない。`next dev` は `.next/dev` を使うので、開発サーバーを起動したままでも e2e を実行できる。
   - e2e 用サーバーの環境変数で `NODE_ENV=production`（dotenv で読み込んだ `.env.local` の値が引き継がれるとビルドが失敗するため）、`RESEND_API_KEY` を空（モックが外れても本物のメールを送らない）、`GA_ID`・`GTM_ID` を空（本番のアナリティクスにテストのページビューを送らない。外部スクリプトで load が遅れるのも防ぐ）、`NEXTAUTH_URL` を 3100 に上書きする。
   - `serviceWorkers: 'block'` を既定にしている。Service Worker がページを制御すると `page.route` のモックがすり抜け、実 API にリクエストが届くため（オフラインのテストのみ `test.use({ serviceWorkers: 'allow' })`）。
-  - retries は使わない（不安定さを隠さない）。失敗時は `trace: 'retain-on-failure'` でトレースを残す。
+  - retries は使わない（不安定さを隠さない）。手元では失敗時に `trace: 'retain-on-failure'` でトレースを残す。CI（`CI` 環境変数があるとき）はトレースとスクリーンショットを取らず（公開リポジトリのため）、レポーターは `github`（PR の注釈）と `list`、`forbidOnly` で `test.only` の取り残しを失敗にする。

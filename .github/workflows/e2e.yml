@@ -1,0 +1,78 @@
+name: E2E
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/e2e/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'next.config.js'
+      - 'tsconfig.json'
+      - 'playwright.config.ts'
+      - '.nvmrc'
+      - '.github/workflows/e2e.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    # fork からの PR には Secrets が渡らずビルドが失敗するため流さない
+    # （pull_request_target には変えない。fork のコードを Secrets 付きで実行してしまう）
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: true
+      EVENT_NAME: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Generate throwaway login credentials
+        run: |
+          for name in AUTH_USERNAME AUTH_PASSWORD AUTH_SECRET; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Install browsers
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install --with-deps chromium webkit
+          fi
+
+      # setup（ログイン）は Desktop Chrome の依存として自動で流れる。
+      # Secrets はこのステップだけに渡す（npm ci の install script などから見えないように）
+      - name: Run e2e
+        env:
+          MICROCMS_SERVICE_DOMAIN: ${{ secrets.MICROCMS_SERVICE_DOMAIN }}
+          MICROCMS_API_KEY: ${{ secrets.MICROCMS_API_KEY }}
+          MICROCMS_HISTORY_SERVICE_DOMAIN: ${{ secrets.MICROCMS_HISTORY_SERVICE_DOMAIN }}
+          MICROCMS_HISTORY_API_KEY: ${{ secrets.MICROCMS_HISTORY_API_KEY }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            npx playwright test --project=guest --project="Desktop Chrome"
+          else
+            npx playwright test
+          fi
+
+      # レポート・トレース・スクリーンショットは artifact に上げない。公開リポジトリの artifact は誰でも取得でき、
+      # トレースにはログインで入力したパスワードとセッションの Cookie が、画面にはログインが必要なページの中身が入るため。
+      # 失敗は github レポーターの注釈とログで追い、詳しくは手元で再現する
