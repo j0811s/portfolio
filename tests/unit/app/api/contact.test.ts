@@ -92,6 +92,10 @@ describe('POST /api/contact', () => {
         replyTo: 'yamada@example.com',
       })
     );
+    const { text } = send.mock.calls[0][0];
+    expect(text).toContain('山田');
+    expect(text).toContain('yamada@example.com');
+    expect(text).toContain('本文');
   });
 
   describe('入力バリデーション', () => {
