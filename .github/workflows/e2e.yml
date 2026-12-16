@@ -1,7 +1,7 @@
 name: E2E
 
 # 本番ビルドを e2e 専用ポートで起動して Playwright を流す（playwright.config.ts の webServer）。
-# ビルドで microCMS から記事を取得し、ログインもするため、リポジトリの Secrets を使う。
+# ビルドで microCMS から記事を取得するため、リポジトリの Secrets を使う。
 # PR では Desktop Chrome と未ログイン（guest）だけ、毎晩はすべてのプロジェクト（Safari・iPhone 15・Pixel 7 を含む）を流す。
 on:
   pull_request:
@@ -12,11 +12,12 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'next.config.js'
+      - 'tsconfig.json'
       - 'playwright.config.ts'
       - '.nvmrc'
       - '.github/workflows/e2e.yml'
   schedule:
-    # 毎日 3:00（日本時間）
+    # 毎日 3:00（日本時間）。公開リポジトリでは 60 日間コミットが無いと GitHub が定期実行を止める
     - cron: '0 18 * * *'
   workflow_dispatch:
 
@@ -24,19 +25,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  # 毎晩の実行と main での手動実行が、互いを取り消さないよう分ける
+  group: e2e-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   e2e:
+    # fork からの PR には Secrets が渡らずビルドが失敗するため流さない
+    # （pull_request_target には変えない。fork のコードを Secrets 付きで実行してしまう）
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       CI: true
-      MICROCMS_SERVICE_DOMAIN: ${{ secrets.MICROCMS_SERVICE_DOMAIN }}
-      MICROCMS_API_KEY: ${{ secrets.MICROCMS_API_KEY }}
-      MICROCMS_HISTORY_SERVICE_DOMAIN: ${{ secrets.MICROCMS_HISTORY_SERVICE_DOMAIN }}
-      MICROCMS_HISTORY_API_KEY: ${{ secrets.MICROCMS_HISTORY_API_KEY }}
+      EVENT_NAME: ${{ github.event_name }}
     steps:
       - uses: actions/checkout@v7
 
@@ -61,16 +63,22 @@ jobs:
       # PR は Chromium だけ、毎晩は WebKit（Safari・iPhone 15）も入れる
       - name: Install browsers
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ]; then
             npx playwright install --with-deps chromium
           else
             npx playwright install --with-deps chromium webkit
           fi
 
-      # setup（ログイン）は Desktop Chrome の依存として自動で流れる
+      # setup（ログイン）は Desktop Chrome の依存として自動で流れる。
+      # Secrets はこのステップだけに渡す（npm ci の install script などから見えないように）
       - name: Run e2e
+        env:
+          MICROCMS_SERVICE_DOMAIN: ${{ secrets.MICROCMS_SERVICE_DOMAIN }}
+          MICROCMS_API_KEY: ${{ secrets.MICROCMS_API_KEY }}
+          MICROCMS_HISTORY_SERVICE_DOMAIN: ${{ secrets.MICROCMS_HISTORY_SERVICE_DOMAIN }}
+          MICROCMS_HISTORY_API_KEY: ${{ secrets.MICROCMS_HISTORY_API_KEY }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ]; then
             npx playwright test --project=guest --project="Desktop Chrome"
           else
             npx playwright test

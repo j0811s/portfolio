@@ -13,10 +13,8 @@ export default defineConfig({
   testDir: 'tests/e2e',
   // CI に test.only が残っていたら、一部のテストだけ通った状態で緑にせず失敗させる
   forbidOnly: !!process.env.CI,
-  // CI ではブラウザで開けないため開かず、失敗を PR の注釈に出す（レポートは artifact に上げない）
-  reporter: process.env.CI
-    ? [['github'], ['html', { open: 'never' }]]
-    : [['html', { open: 'on-failure' }]],
+  // CI では失敗を PR の注釈に出し、経過をログに出す（HTML レポートは artifact に上げないため作らない）
+  reporter: process.env.CI ? [['github'], ['list']] : [['html', { open: 'on-failure' }]],
   // 開発サーバーは初回アクセス時のコンパイル待ちで page.goto がタイムアウトしやすいため、
   // 本番ビルドを e2e 専用ポートで毎回起動する（手元の開発サーバーを再利用しない）
   webServer: [
