@@ -168,7 +168,7 @@ test('bash blog.sh で「/blog/」に遷移する', async ({ page }) => {
 });
 
 // URL で意味を持つ + と # も、検索語のまま届く（以前は C++ が「C  」、c# が「c」になっていた）
-for (const word of ['next js', 'C++', 'c#']) {
+for (const word of ['next js', 'C++', 'c#', '日本語']) {
   test(`bash search.sh ${word} でブログの検索結果（/blog/?q=）に遷移する`, async ({ page }) => {
     const { terminal, input } = await openTerminal(page);
 
