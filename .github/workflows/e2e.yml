@@ -52,7 +52,7 @@ jobs:
       # 同じ環境変数を読むため、どんな値でもログインできる。本番の鍵を GitHub に置かずに済む
       - name: Generate test credentials
         run: |
-          for name in AUTH_USERNAME AUTH_PASSWORD NEXTAUTH_SECRET; do
+          for name in AUTH_USERNAME AUTH_PASSWORD AUTH_SECRET; do
             value=$(openssl rand -hex 32)
             echo "::add-mask::$value"
             echo "$name=$value" >> "$GITHUB_ENV"
