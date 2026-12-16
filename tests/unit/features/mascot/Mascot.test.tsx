@@ -74,6 +74,9 @@ const homePose: TripPose = {
 
 const optionsOf = (call = 0) => create.mock.calls[call][1] as RobotRendererOptions;
 
+/** 表情を求めた時刻と確かめる時刻をそろえる（表示時間より長く止まっても表情が切れないように） */
+const freezeClock = () => vi.spyOn(performance, 'now').mockReturnValue(1000);
+
 /** 最後に作ったレンダラーが今描く表情 */
 const faceNow = () => optionsOf(create.mock.calls.length - 1).faces.current(performance.now());
 
@@ -133,6 +136,7 @@ describe('Mascot', () => {
   });
 
   it('最初のテーマの同期ではびっくりせず、その後の切り替えでびっくりする', () => {
+    freezeClock();
     document.documentElement.dataset.theme = 'dark';
     const { store } = renderMascot('light');
 
@@ -146,6 +150,7 @@ describe('Mascot', () => {
   });
 
   it('data-theme が dark で atom がまだ light のままマウントしても、light の色にせず、びっくりしない（StrictMode でも）', () => {
+    freezeClock();
     document.documentElement.dataset.theme = 'dark';
     const store = createStore();
     store.set(themeAtom, 'light');
@@ -164,6 +169,7 @@ describe('Mascot', () => {
   });
 
   it('data-theme が無く atom が dark のままマウントすると、dark で描き、びっくりしない（StrictMode でも）', () => {
+    freezeClock();
     const store = createStore();
     store.set(themeAtom, 'dark');
     render(
@@ -182,6 +188,7 @@ describe('Mascot', () => {
   });
 
   it('サイト内のリンクで読み込み中の顔になり、パスが変わるとチェックの顔になる', () => {
+    freezeClock();
     const { container, rerenderMascot } = renderMascot();
     const link = document.createElement('a');
     link.href = '/resume/';
@@ -207,6 +214,7 @@ describe('Mascot', () => {
   });
 
   it('体の範囲（キャンバスではない要素）の主ボタンを押して 4px 未満で離すと、離したときにジャンプとにっこり', () => {
+    freezeClock();
     const { container } = renderMascot();
     const canvas = container.querySelector('canvas') as HTMLCanvasElement;
     const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
@@ -319,6 +327,7 @@ describe('Mascot', () => {
   });
 
   it('出かけている最中に体をクリックすると、ジャンプしてにっこりする', () => {
+    freezeClock();
     const { container } = renderMascot();
     const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
 
