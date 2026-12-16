@@ -10,7 +10,7 @@
 
 ## スキル（`.claude/skills/`）
 
-`.claude/` 配下と CLAUDE.md はこのリポジトリで管理する。共通スキル（playwright-cli / review-skill）と `.env` 書き込みブロックの hook は share-claude プラグイン（`share-claude@share-claude`）から提供される。
+`.claude/` 配下と CLAUDE.md はこのリポジトリで管理する。共通スキル（playwright-cli / review-skill）と `.env` 書き込みブロックの hook は share-claude プラグイン（`share-claude@share-claude`）から提供される。poteto-mode は pstack プラグイン（`pstack@cursor-plugins`）から提供される。どちらも `.claude/settings.json` の `extraKnownMarketplaces` と `enabledPlugins` に書いてあり、このリポジトリを開いたセッションで入る。
 
 | スキル | 提供元 | 用途 |
 |--------|--------|------|

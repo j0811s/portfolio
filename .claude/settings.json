@@ -35,9 +35,16 @@
         "source": "github",
         "repo": "j0811s/share-claude"
       }
+    },
+    "cursor-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "cursor/plugins"
+      }
     }
   },
   "enabledPlugins": {
-    "share-claude@share-claude": true
+    "share-claude@share-claude": true,
+    "pstack@cursor-plugins": true
   }
 }
