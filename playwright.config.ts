@@ -13,7 +13,7 @@ export default defineConfig({
   testDir: 'tests/e2e',
   // CI に test.only が残っていたら、一部のテストだけ通った状態で緑にせず失敗させる
   forbidOnly: !!process.env.CI,
-  // CI ではブラウザで開けないため開かず、失敗をアノテーションにも出す（レポートは artifact で残す）
+  // CI ではブラウザで開けないため開かず、失敗を PR の注釈に出す（レポートは artifact に上げない）
   reporter: process.env.CI
     ? [['github'], ['html', { open: 'never' }]]
     : [['html', { open: 'on-failure' }]],
@@ -46,8 +46,9 @@ export default defineConfig({
     serviceWorkers: 'block',
     headless: true,
     // retries を使わないため、失敗したテストのトレースを残す（on-first-retry では記録されない）
-    trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
+    // CI では残さない（.github/workflows/e2e.yml の理由と同じ。トレースにパスワードと Cookie が入る）
+    trace: process.env.CI ? 'off' : 'retain-on-failure',
+    screenshot: process.env.CI ? 'off' : 'only-on-failure',
     // video: 'retain-on-failure',
   },
   projects: [

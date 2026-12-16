@@ -20,6 +20,9 @@ on:
     - cron: '0 18 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: e2e-${{ github.ref }}
   cancel-in-progress: true
@@ -65,9 +68,6 @@ jobs:
             npx playwright test
           fi
 
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 14
+      # レポート・トレース・スクリーンショットは artifact に上げない。公開リポジトリの artifact は誰でも取得でき、
+      # トレースにはログインで入力したパスワードとセッションの Cookie が、画面にはログインが必要なページの中身が入るため。
+      # 失敗は github レポーターの注釈とログで追い、詳しくは手元で再現する
