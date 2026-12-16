@@ -1,9 +1,5 @@
 name: E2E
 
-# 本番ビルドを e2e 専用ポートで起動して Playwright を流す（playwright.config.ts の webServer）。
-# ビルドで microCMS から記事を取得するため、リポジトリの Secrets を使う。
-# PR では Desktop Chrome と未ログイン（guest）だけ、手動実行ではすべてのプロジェクト（Safari・iPhone 15・Pixel 7 を含む）を流す。
-# 定期実行はしない（すべてのプロジェクトは push の前に /pre-push が手元で流すため）。
 on:
   pull_request:
     paths:
@@ -46,10 +42,7 @@ jobs:
 
       - run: npm ci
 
-      # ログインの ID・パスワードと NextAuth の鍵は、本番の値を使わず実行ごとに作る。
-      # e2e のサーバーはこのジョブの中で起動し、照合する側（verifyCredentials）も入力する側（auth.setup.ts）も
-      # 同じ環境変数を読むため、どんな値でもログインできる。本番の鍵を GitHub に置かずに済む
-      - name: Generate test credentials
+      - name: Generate throwaway login credentials
         run: |
           for name in AUTH_USERNAME AUTH_PASSWORD AUTH_SECRET; do
             value=$(openssl rand -hex 32)
@@ -57,7 +50,6 @@ jobs:
             echo "$name=$value" >> "$GITHUB_ENV"
           done
 
-      # PR は Chromium だけ、手動実行では WebKit（Safari・iPhone 15）も入れる
       - name: Install browsers
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
