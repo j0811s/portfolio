@@ -2,7 +2,8 @@ name: E2E
 
 # 本番ビルドを e2e 専用ポートで起動して Playwright を流す（playwright.config.ts の webServer）。
 # ビルドで microCMS から記事を取得するため、リポジトリの Secrets を使う。
-# PR では Desktop Chrome と未ログイン（guest）だけ、毎晩はすべてのプロジェクト（Safari・iPhone 15・Pixel 7 を含む）を流す。
+# PR では Desktop Chrome と未ログイン（guest）だけ、手動実行ではすべてのプロジェクト（Safari・iPhone 15・Pixel 7 を含む）を流す。
+# 定期実行はしない（すべてのプロジェクトは push の前に /pre-push が手元で流すため）。
 on:
   pull_request:
     paths:
@@ -16,17 +17,13 @@ on:
       - 'playwright.config.ts'
       - '.nvmrc'
       - '.github/workflows/e2e.yml'
-  schedule:
-    # 毎日 3:00（日本時間）。公開リポジトリでは 60 日間コミットが無いと GitHub が定期実行を止める
-    - cron: '0 18 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # 毎晩の実行と main での手動実行が、互いを取り消さないよう分ける
-  group: e2e-${{ github.event_name }}-${{ github.ref }}
+  group: e2e-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -60,7 +57,7 @@ jobs:
             echo "$name=$value" >> "$GITHUB_ENV"
           done
 
-      # PR は Chromium だけ、毎晩は WebKit（Safari・iPhone 15）も入れる
+      # PR は Chromium だけ、手動実行では WebKit（Safari・iPhone 15）も入れる
       - name: Install browsers
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
