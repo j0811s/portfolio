@@ -167,16 +167,16 @@ test('bash blog.sh で「/blog/」に遷移する', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '投稿' })).toBeVisible();
 });
 
-test('bash search.sh <word> でブログの検索結果（/blog/?q=）に遷移する', async ({ page }) => {
-  const { terminal, input } = await openTerminal(page);
+for (const word of ['next js', 'C++', 'c#', '日本語']) {
+  test(`bash search.sh ${word} でブログの検索結果（/blog/?q=）に遷移する`, async ({ page }) => {
+    const { terminal, input } = await openTerminal(page);
 
-  await runCommand(input, 'bash search.sh next js');
+    await runCommand(input, `bash search.sh ${word}`);
 
-  await expect(terminal).toContainText('[OK] Searching Blog For: next js');
-  await page.waitForURL(
-    (url) => url.pathname === '/blog/' && url.searchParams.get('q') === 'next js'
-  );
-});
+    await expect(terminal).toContainText(`[OK] Searching Blog For: ${word}`);
+    await page.waitForURL((url) => url.pathname === '/blog/' && url.searchParams.get('q') === word);
+  });
+}
 
 test('bash search.sh を語なしで実行すると使い方を出し、遷移しない', async ({ page }) => {
   const { terminal, input } = await openTerminal(page);

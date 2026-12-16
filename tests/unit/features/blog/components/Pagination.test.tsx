@@ -38,34 +38,23 @@ describe('Pagination', () => {
     expect(page2.getAttribute('href')).toBe('/blog/?page=2');
   });
 
-  it('currentPage <= 3 の場合は先頭省略記号が表示されない', () => {
-    // totalCount=100, limit=10 -> 10ページ
-    // currentPage=3: firstPageNumber は空, lastPageNumber(3+2=5 < 10)は表示
-    render(<Pagination pager={{ totalCount: 100, limit: 10, currentPage: 3 }} />);
-    const omits = screen.getAllByText('...');
-    expect(omits.length).toBe(1); // 末尾のみ
-  });
-
-  it('currentPage > 3 の場合は先頭ページ+省略記号が表示される', () => {
-    // currentPage=5: firstPageNumber 表示, lastPageNumber(5+2=7 < 10)も表示
-    render(<Pagination pager={{ totalCount: 100, limit: 10, currentPage: 5 }} />);
-    const page1Link = screen.getByRole('link', { name: '1ページ目' });
-    expect(page1Link.getAttribute('href')).toBe('/blog/');
-    expect(screen.getAllByText('...').length).toBe(2);
-  });
-
-  it('currentPage + 2 < 全ページ数 の場合は末尾ページ+省略記号が表示される', () => {
-    // currentPage=5, 10ページ: 5+2=7 < 10 -> 表示
-    render(<Pagination pager={{ totalCount: 100, limit: 10, currentPage: 5 }} />);
-    const lastLink = screen.getByRole('link', { name: '10ページ目' });
-    expect(lastLink.getAttribute('href')).toBe('/blog/?page=10');
-  });
-
-  it('currentPage + 2 >= 全ページ数 の場合は末尾省略記号が表示されない', () => {
-    // currentPage=9, 10ページ: 9+2=11 >= 10 -> 非表示
-    render(<Pagination pager={{ totalCount: 100, limit: 10, currentPage: 9 }} />);
-    const omits = screen.getAllByText('...');
-    expect(omits.length).toBe(1); // 先頭のみ
+  it.each([
+    [1, '1 2 3 ... 10'],
+    [3, '1 2 3 4 5 ... 10'],
+    [4, '1 2 3 4 5 6 ... 10'],
+    [5, '1 ... 3 4 5 6 7 ... 10'],
+    [6, '1 ... 4 5 6 7 8 ... 10'],
+    [7, '1 ... 5 6 7 8 9 10'],
+    [8, '1 ... 6 7 8 9 10'],
+    [10, '1 ... 8 9 10'],
+  ])('10 ページ中の %i ページ目は「%s」と並ぶ', (currentPage, expected) => {
+    const { container } = render(
+      <Pagination pager={{ totalCount: 100, limit: 10, currentPage }} />
+    );
+    const items = Array.from(container.querySelectorAll('li'), (li) =>
+      li.textContent?.replace('ページ目', '')
+    );
+    expect(items.join(' ')).toBe(expected);
   });
 
   it('type.slug が指定された場合はカテゴリパスで URL が生成される', () => {
