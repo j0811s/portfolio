@@ -1,5 +1,4 @@
 import styles from '@/src/styles/pages/blog/layout.module.css';
-import { SITE_URL } from '@/src/constants/site';
 import { LIMIT } from '@/src/constants/blog';
 import { Breadcrumb } from '@/src/components';
 import { fetchBlogList } from '@/src/libs/microcms/blog';
@@ -58,7 +57,7 @@ export default async function Page({ searchParams }: Props) {
     <>
       <Breadcrumb
         data={[
-          { name: 'トップページ', url: SITE_URL },
+          { name: 'トップページ', url: '/' },
           { name: '投稿', url: '/blog/' },
         ]}
       />

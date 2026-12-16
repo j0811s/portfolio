@@ -1,6 +1,5 @@
 import { LIMIT } from '@/src/constants/blog';
 import { listPath, pagedListCanonical } from '@/src/libs/blog/listPath';
-import { SITE_URL } from '@/src/constants/site';
 import { fetchBlogList, fetchBlogSummaryAll } from '@/src/libs/microcms/blog';
 import { isPageInRange, pageNumbers, parsePageNumber } from '@/src/libs/blog/pagination';
 import { notFound } from 'next/navigation';
@@ -58,7 +57,7 @@ export default async function Page({ params }: Props) {
   const yearLabel = `${year}年`;
 
   const breadcrumb = [
-    { name: 'トップページ', url: SITE_URL },
+    { name: 'トップページ', url: '/' },
     { name: '投稿', url: `/blog/` },
     { name: `${yearLabel} | ${num}ページ`, url: listPath('archive', year, page) },
   ];

@@ -1,6 +1,5 @@
 import { LIMIT } from '@/src/constants/blog';
 import { listPath, pagedListCanonical } from '@/src/libs/blog/listPath';
-import { SITE_URL } from '@/src/constants/site';
 import {
   fetchBlogList,
   fetchBlogSummaryAll,
@@ -67,7 +66,7 @@ export default async function Page({ params }: Props) {
   const tagName = tagContent.name;
 
   const breadcrumb = [
-    { name: 'トップページ', url: SITE_URL },
+    { name: 'トップページ', url: '/' },
     { name: '投稿', url: `/blog/` },
     { name: `${tagName} | ${num}ページ`, url: listPath('tags', tagId, page) },
   ];
