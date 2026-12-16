@@ -371,7 +371,6 @@ describe('SearchExperience', () => {
   });
 
   it('連続入力時は、前の検索の応答が後から届いても新しい検索の結果のままで、失敗も表示しない', async () => {
-    // 本物の fetch と同じく、中断されたら AbortError で reject する
     let resolveFirst: (value: unknown) => void = () => {};
     mockFetch.mockImplementationOnce(
       (_url: string, { signal }: { signal: AbortSignal }) =>
@@ -532,7 +531,6 @@ describe('SearchExperience', () => {
     await flush();
 
     expect(mockFetch).toHaveBeenCalledWith('/api/blog?q=Hono&limit=12', expect.anything());
-    // 読み上げも 1 ページ目に戻る（3 ページ目のままだと「3ページ目・20件の記事」になる）
     expect(status?.textContent).toBe('20件の記事');
   });
 

@@ -38,7 +38,6 @@ describe('Pagination', () => {
     expect(page2.getAttribute('href')).toBe('/blog/?page=2');
   });
 
-  // 今のページの前後 2 ページと先頭・末尾を出し、間に抜けがあるときだけ ... を挟む
   it.each([
     [1, '1 2 3 ... 10'],
     [3, '1 2 3 4 5 ... 10'],

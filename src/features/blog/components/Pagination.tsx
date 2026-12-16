@@ -30,10 +30,6 @@ const pageLabel = (label: number) => (
 
 type PageItem = number | 'gapBefore' | 'gapAfter';
 
-/**
- * 並べる項目。今のページの前後 2 ページに、先頭・末尾のページを足す。
- * 省略記号は間に 1 ページ以上抜けがあるときだけ挟む（隣り合う番号の間には出さない）
- */
 const pageItems = (current: number, last: number): PageItem[] => {
   const from = Math.max(1, current - 2);
   const to = Math.min(last, current + 2);
