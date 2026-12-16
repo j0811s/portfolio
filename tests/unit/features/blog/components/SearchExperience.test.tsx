@@ -370,9 +370,26 @@ describe('SearchExperience', () => {
     });
   });
 
-  it('連続入力時は古いリクエストのAbortControllerがabortされる', async () => {
-    const abortSpy = vi.spyOn(AbortController.prototype, 'abort');
-    mockFetch.mockImplementationOnce(() => new Promise(() => {}));
+  it('連続入力時は、前の検索の応答が後から届いても新しい検索の結果のままで、失敗も表示しない', async () => {
+    // 本物の fetch と同じく、中断されたら AbortError で reject する
+    let resolveFirst: (value: unknown) => void = () => {};
+    mockFetch.mockImplementationOnce(
+      (_url: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((resolve, reject) => {
+          resolveFirst = resolve;
+          signal.addEventListener('abort', () =>
+            reject(new DOMException('The operation was aborted.', 'AbortError'))
+          );
+        })
+    );
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          contents: [createBlogPost({ id: 'new', title: '新しい結果' })],
+          totalCount: 1,
+        }),
+    });
     render(
       <SearchExperience
         initialKeyword=""
@@ -381,21 +398,26 @@ describe('SearchExperience', () => {
         initialTotalCount={0}
       />
     );
+    const input = screen.getByPlaceholderText('キーワードで検索');
 
-    fireEvent.change(screen.getByPlaceholderText('キーワードで検索'), {
-      target: { value: 'H' },
-    });
+    fireEvent.change(input, { target: { value: 'H' } });
     await flush();
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    expect(abortSpy).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByPlaceholderText('キーワードで検索'), {
-      target: { value: 'Ho' },
-    });
+    fireEvent.change(input, { target: { value: 'Ho' } });
     await flush();
 
-    expect(abortSpy).toHaveBeenCalledTimes(1);
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    resolveFirst({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          contents: [createBlogPost({ id: 'old', title: '古い結果' })],
+          totalCount: 1,
+        }),
+    });
+    await flush();
+
+    expect(screen.getByText('新しい結果')).toBeTruthy();
+    expect(screen.queryByText('古い結果')).toBeNull();
+    expect(screen.queryByText('検索に失敗しました。')).toBeNull();
   });
 
   it('リセットボタンをクリックするとキーワードがクリアされ一覧に戻る', async () => {
@@ -488,7 +510,11 @@ describe('SearchExperience', () => {
   });
 
   it('キーワード変更でページが1にリセットされる', async () => {
-    render(
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ contents: [createBlogPost()], totalCount: 20 }),
+    });
+    const { container } = render(
       <SearchExperience
         initialKeyword=""
         initialPage={3}
@@ -496,6 +522,8 @@ describe('SearchExperience', () => {
         initialTotalCount={40}
       />
     );
+    const status = container.querySelector('[aria-live="polite"]');
+    expect(status?.textContent).toBe('3ページ目・40件の記事');
 
     fireEvent.change(screen.getByPlaceholderText('キーワードで検索'), {
       target: { value: 'Hono' },
@@ -504,6 +532,8 @@ describe('SearchExperience', () => {
     await flush();
 
     expect(mockFetch).toHaveBeenCalledWith('/api/blog?q=Hono&limit=12', expect.anything());
+    // 読み上げも 1 ページ目に戻る（3 ページ目のままだと「3ページ目・20件の記事」になる）
+    expect(status?.textContent).toBe('20件の記事');
   });
 
   it('デバウンスの待ち時間中に前の検索結果が届いて再レンダーされても、次の検索は実行される', async () => {
