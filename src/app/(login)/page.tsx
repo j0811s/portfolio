@@ -1,6 +1,5 @@
 import styles from '@/src/styles/pages/top.module.css';
 import type { Metadata } from 'next';
-import { SITE_URL } from '@/src/constants/site';
 import { SITE_META } from '@/src/constants/site';
 import { fetchSkillAll } from '@/src/libs/microcms/skill';
 import { fetchBlogList } from '@/src/libs/microcms/blog';
@@ -31,7 +30,7 @@ export default async function Top() {
   return (
     <>
       <JsonLd data={createWebsiteJsonLd()} />
-      <JsonLd data={createBreadcrumbJsonLd([{ name: 'トップページ', url: SITE_URL }])} />
+      <JsonLd data={createBreadcrumbJsonLd([{ name: 'トップページ', url: '/' }])} />
       <Hero skills={allSkills} />
       <section className={styles.section}>
         <SectionTitle title="投稿" label="01" variant="editorial" level={2} />

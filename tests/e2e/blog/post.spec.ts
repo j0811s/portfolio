@@ -11,9 +11,21 @@ test('記事タイトル（h1）が表示される', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
 });
 
-test('パンくずリストが表示される', async ({ page }) => {
-  await expect(page.getByRole('link', { name: 'トップページ' }).first()).toBeVisible();
-  await expect(page.locator('nav').getByRole('link', { name: '投稿' }).first()).toBeVisible();
+test('パンくずリストは トップページ > 投稿 > 記事タイトル の順に並ぶ', async ({ page }) => {
+  const breadcrumb = page.getByRole('navigation', { name: 'パンくずリスト' });
+  const links = breadcrumb.getByRole('link');
+
+  await expect(links).toHaveText(['トップページ', '投稿']);
+  await expect(links.nth(1)).toHaveAttribute('href', '/blog/');
+  const title = await page.getByRole('heading', { level: 1 }).first().textContent();
+  await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText(title ?? '');
+});
+
+test('パンくずリストのトップページから、このサイトのトップへ移る', async ({ page }) => {
+  const breadcrumb = page.getByRole('navigation', { name: 'パンくずリスト' });
+  await breadcrumb.getByRole('link', { name: 'トップページ' }).click();
+
+  await expect(page).toHaveURL('/');
 });
 
 test('「一覧へ戻る」ボタンが表示され、クリックすると /blog/ へ遷移する', async ({ page }) => {

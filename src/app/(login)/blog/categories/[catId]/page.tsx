@@ -1,6 +1,5 @@
 import type { Metadata, ResolvingMetadata } from 'next';
 import { listPath } from '@/src/libs/blog/listPath';
-import { SITE_URL } from '@/src/constants/site';
 import { BlogListLayout } from '@/src/features/blog';
 import { fetchBlogList, fetchTaxonomy, fetchTaxonomyAll } from '@/src/libs/microcms/blog';
 import { LIMIT } from '@/src/constants/blog';
@@ -47,7 +46,7 @@ export default async function Page({ params }: Props) {
   const catName = categoryContent.name;
 
   const breadcrumb = [
-    { name: 'トップページ', url: SITE_URL },
+    { name: 'トップページ', url: '/' },
     { name: '投稿', url: `/blog/` },
     { name: catName, url: listPath('categories', catId) },
   ];

@@ -3,7 +3,6 @@ import { createStore, Provider } from 'jotai';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { Mascot } from '@/src/features/mascot/components/Mascot';
-import { FaceController } from '@/src/features/mascot/libs/faceController';
 import { HOME_STORAGE_KEY } from '@/src/features/mascot/libs/placement';
 import { TripController, type TripPose } from '@/src/features/mascot/libs/trip';
 import { resetWarnOnce } from '@/src/features/mascot/libs/warnOnce';
@@ -75,12 +74,14 @@ const homePose: TripPose = {
 
 const optionsOf = (call = 0) => create.mock.calls[call][1] as RobotRendererOptions;
 
-const eventsRequested = (spy: MockInstance<FaceController['request']>) =>
-  spy.mock.calls.map((call) => call[0]);
+/** 表情を求めた時刻と確かめる時刻をそろえる（表示時間より長く止まっても表情が切れないように） */
+const freezeClock = () => vi.spyOn(performance, 'now').mockReturnValue(1000);
+
+/** 最後に作ったレンダラーが今描く表情 */
+const faceNow = () => optionsOf(create.mock.calls.length - 1).faces.current(performance.now());
 
 describe('Mascot', () => {
   let renderer: ReturnType<typeof fakeRenderer>;
-  let request: MockInstance<FaceController['request']>;
   let activity: MockInstance<TripController['activity']>;
 
   beforeEach(() => {
@@ -89,7 +90,6 @@ describe('Mascot', () => {
     create.mockReturnValue(renderer);
     nav.pathname = '/';
     vi.stubGlobal('matchMedia', vi.fn(mediaQuery));
-    request = vi.spyOn(FaceController.prototype, 'request');
     activity = vi.spyOn(TripController.prototype, 'activity');
     // jsdom の offsetWidth は 0 なので、家を画面に収める計算のために画面の幅を決める
     Object.defineProperty(document.documentElement, 'offsetWidth', {
@@ -136,19 +136,21 @@ describe('Mascot', () => {
   });
 
   it('最初のテーマの同期ではびっくりせず、その後の切り替えでびっくりする', () => {
+    freezeClock();
     document.documentElement.dataset.theme = 'dark';
     const { store } = renderMascot('light');
 
     act(() => store.set(themeAtom, 'dark'));
-    expect(eventsRequested(request)).not.toContain('theme');
+    expect(faceNow()).toBe('eyes');
     expect(renderer.setTheme).toHaveBeenLastCalledWith('dark');
 
     act(() => store.set(themeAtom, 'light'));
-    expect(eventsRequested(request)).toContain('theme');
+    expect(faceNow()).toBe('surprise');
     expect(renderer.setTheme).toHaveBeenLastCalledWith('light');
   });
 
   it('data-theme が dark で atom がまだ light のままマウントしても、light の色にせず、びっくりしない（StrictMode でも）', () => {
+    freezeClock();
     document.documentElement.dataset.theme = 'dark';
     const store = createStore();
     store.set(themeAtom, 'light');
@@ -162,11 +164,12 @@ describe('Mascot', () => {
 
     act(() => store.set(themeAtom, 'dark'));
 
-    expect(eventsRequested(request)).not.toContain('theme');
+    expect(faceNow()).toBe('eyes');
     expect(renderer.setTheme).not.toHaveBeenCalledWith('light');
   });
 
   it('data-theme が無く atom が dark のままマウントすると、dark で描き、びっくりしない（StrictMode でも）', () => {
+    freezeClock();
     const store = createStore();
     store.set(themeAtom, 'dark');
     render(
@@ -181,10 +184,11 @@ describe('Mascot', () => {
     const last = create.mock.calls.at(-1)?.[1] as RobotRendererOptions;
     expect(last.theme).toBe('dark');
     expect(renderer.setTheme).not.toHaveBeenCalledWith('light');
-    expect(eventsRequested(request)).not.toContain('theme');
+    expect(faceNow()).toBe('eyes');
   });
 
-  it('サイト内のリンクで navStart を 1 回だけ、パスが変わると navEnd', () => {
+  it('サイト内のリンクで読み込み中の顔になり、パスが変わるとチェックの顔になる', () => {
+    freezeClock();
     const { container, rerenderMascot } = renderMascot();
     const link = document.createElement('a');
     link.href = '/resume/';
@@ -193,12 +197,11 @@ describe('Mascot', () => {
     container.append(link);
 
     fireEvent.click(link, { button: 0 });
-    expect(eventsRequested(request).filter((e) => e === 'navStart')).toHaveLength(1);
-    expect(eventsRequested(request)).not.toContain('navEnd');
+    expect(faceNow()).toBe('loading');
 
     nav.pathname = '/resume/';
     rerenderMascot();
-    expect(eventsRequested(request)).toContain('navEnd');
+    expect(faceNow()).toBe('check');
   });
 
   it('onFaceChange で data-face が変わる', () => {
@@ -211,6 +214,7 @@ describe('Mascot', () => {
   });
 
   it('体の範囲（キャンバスではない要素）の主ボタンを押して 4px 未満で離すと、離したときにジャンプとにっこり', () => {
+    freezeClock();
     const { container } = renderMascot();
     const canvas = container.querySelector('canvas') as HTMLCanvasElement;
     const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
@@ -230,7 +234,7 @@ describe('Mascot', () => {
     fireEvent.pointerMove(hit, { pointerId: 1, buttons: 1, clientX: 53, clientY: 740 });
     fireEvent.pointerUp(hit, { pointerId: 1, clientX: 53, clientY: 740 });
     expect(renderer.jump).toHaveBeenCalledTimes(1);
-    expect(eventsRequested(request)).toContain('click');
+    expect(faceNow()).toBe('smile');
 
     // 離したあとの lostpointercapture では、もう一度反応しない
     fireEvent(hit, new Event('lostpointercapture'));
@@ -323,6 +327,7 @@ describe('Mascot', () => {
   });
 
   it('出かけている最中に体をクリックすると、ジャンプしてにっこりする', () => {
+    freezeClock();
     const { container } = renderMascot();
     const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
 
@@ -331,7 +336,7 @@ describe('Mascot', () => {
     fireEvent.pointerUp(hit, { pointerId: 1, clientX: 230, clientY: 760 });
 
     expect(renderer.jump).toHaveBeenCalledTimes(1);
-    expect(eventsRequested(request)).toContain('click');
+    expect(faceNow()).toBe('smile');
     expect(activity).toHaveBeenCalled();
   });
 

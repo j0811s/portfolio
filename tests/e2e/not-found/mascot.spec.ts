@@ -3,7 +3,10 @@ import { test, expect, type Page } from '@playwright/test';
 const NOT_FOUND_PATH = '/this-page-does-not-exist/';
 const mascot = (page: Page) => page.locator('[data-mascot]');
 
-test('404 ではマスコットが迷子として ? を出して見回し、そのあと家に戻る', async ({ page }) => {
+test('404 ではマスコットが迷子として ? を出して見回し、そのあと家に戻る', async ({
+  page,
+  browserName,
+}) => {
   await page.goto(NOT_FOUND_PATH);
   await expect(mascot(page)).toBeAttached();
   // レンダラーの準備（キャンバスに大きさを書く）か、WebGL が使えないと分かるまで待つ
@@ -13,6 +16,8 @@ test('404 ではマスコットが迷子として ? を出して見回し、そ�
     return el?.dataset.state === 'unsupported' || (canvas?.style.width ?? '') !== '';
   });
   const state = await mascot(page).getAttribute('data-state');
+  // Chromium では WebGL2 が使えるはずなので、skip せずに落とす
+  if (browserName === 'chromium') expect(state).toBe('ready');
   test.skip(state === 'unsupported', 'WebGL が使えないブラウザ');
 
   await expect(mascot(page)).toHaveAttribute('aria-hidden', 'true');

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { listPath } from '@/src/libs/blog/listPath';
-import { SITE_URL } from '@/src/constants/site';
 import { BlogListLayout } from '@/src/features/blog';
 import { fetchBlogList, fetchTaxonomy, fetchTaxonomyAll } from '@/src/libs/microcms/blog';
 import { LIMIT } from '@/src/constants/blog';
@@ -42,7 +41,7 @@ export default async function Page({ params }: Props) {
   const tagName = tagContent.name;
 
   const breadcrumb = [
-    { name: 'トップページ', url: SITE_URL },
+    { name: 'トップページ', url: '/' },
     { name: '投稿', url: `/blog/` },
     { name: tagName, url: listPath('tags', tagId) },
   ];

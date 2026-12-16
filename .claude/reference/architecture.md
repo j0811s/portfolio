@@ -122,7 +122,7 @@ e2e は `tests/e2e/resume/page.spec.ts`・`tests/e2e/blog/agent-view.spec.ts`・
 
 ## SEO
 
-JSON-LD 構造化データは `src/libs/seo/jsonLd.ts` で生成（WebSite・BreadcrumbList・BlogPosting）し、`<JsonLd>` コンポーネント経由で注入する。値は microCMS の記事データ由来のため、`<JsonLd>` は `<` を `\u003c` にエスケープして `</script>` で script 要素を抜けられないようにしている。パンくずリストの `ListItem.item` は、`createBreadcrumbJsonLd` が相対パスを `SITE_URL` で絶対 URL にする（JSON-LD には canonical と違い `metadataBase` が効かないため）。各ページのメタデータは `src/app/layout.tsx` のルート `metadata` エクスポートをスプレッドして構成する。
+JSON-LD 構造化データは `src/libs/seo/jsonLd.ts` で生成（WebSite・BreadcrumbList・BlogPosting）し、`<JsonLd>` コンポーネント経由で注入する。値は microCMS の記事データ由来のため、`<JsonLd>` は `<` を `\u003c` にエスケープして `</script>` で script 要素を抜けられないようにしている。パンくずリストの `ListItem.item` は、`createBreadcrumbJsonLd` が相対パスを `SITE_URL` で絶対 URL にする（JSON-LD には canonical と違い `metadataBase` が効かないため）。パンくずのデータ（トップページを含む）は相対パスで書く。同じデータを `Breadcrumb` のリンクにも使うため、`SITE_URL` の絶対 URL にすると、`SITE_URL` が違う環境（e2e のサーバーなど）で別のサイトへ移ってしまう（`tests/e2e/blog/list.spec.ts`・`post.spec.ts` で検証）。各ページのメタデータは `src/app/layout.tsx` のルート `metadata` エクスポートをスプレッドして構成する。
 
 OG 画像（各 `opengraph-image.tsx`、`next/og` の `ImageResponse`）は Node.js Runtime で生成する（Edge Runtime は Next.js で非推奨のため使わない）。
 

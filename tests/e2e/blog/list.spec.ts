@@ -6,10 +6,15 @@ test('「投稿」見出しが表示される', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '投稿' })).toBeVisible();
 });
 
-test('パンくずリストが表示される', async ({ page }) => {
+test('パンくずリストは トップページ > 投稿 の順に並び、投稿が今のページ', async ({ page }) => {
   await page.goto('/blog/');
+  const breadcrumb = page.getByRole('navigation', { name: 'パンくずリスト' });
 
-  await expect(page.getByRole('link', { name: 'トップページ' }).first()).toBeVisible();
+  await expect(breadcrumb.getByRole('link')).toHaveText(['トップページ']);
+  await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText('投稿');
+
+  await breadcrumb.getByRole('link', { name: 'トップページ' }).click();
+  await expect(page).toHaveURL('/');
 });
 
 test('記事カードが1件以上表示される', async ({ page }) => {

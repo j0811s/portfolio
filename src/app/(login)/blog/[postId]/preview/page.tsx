@@ -32,7 +32,7 @@ export default async function Page({ params }: Props) {
   });
 
   const breadcrumb = [
-    { name: 'トップページ', url: SITE_URL },
+    { name: 'トップページ', url: '/' },
     { name: '投稿', url: `/blog/` },
     { name: post.title, url: `/blog/${post.id}/` },
   ];

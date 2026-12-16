@@ -1,7 +1,6 @@
 import styles from '@/src/styles/pages/resume.module.css';
 import type { Metadata } from 'next';
 import { Breadcrumb, SectionTitle } from '@/src/components';
-import { SITE_URL } from '@/src/constants/site';
 import { ViewSwitcher } from '@/src/features/agent-view';
 import { ResumeDocument } from '@/src/features/resume';
 import { fetchCareerAll, fetchResume } from '@/src/libs/microcms/resume';
@@ -24,7 +23,7 @@ export default async function ResumePage() {
   ]);
 
   const breadcrumb = [
-    { name: 'トップページ', url: SITE_URL },
+    { name: 'トップページ', url: '/' },
     { name: '職務経歴書', url: '/resume/' },
   ];
 
