@@ -6,6 +6,7 @@
 |------|----------|------|
 | PreToolUse | Edit / Write で `.env` を含むパスを検出 | 書き込みをブロック |
 | PostToolUse | Edit / Write で `src/` 配下のファイルを編集後 | 編集ファイルのみ `npx biome check` を自動実行（末尾20行を表示） |
+| SessionStart | セッションの開始・再開・`/clear`・要約のたび | `.claude/hooks/poteto-mode.sh` が、pstack の poteto-mode と Claude Code 用の対応表を読むよう指示する（「作業の進め方」参照） |
 
 ## スキル（`.claude/skills/`）
 
@@ -14,9 +15,9 @@
 | スキル | 提供元 | 用途 |
 |--------|--------|------|
 | `/pre-push` | `.claude/skills/` | push・PR 作成前の品質ゲート（check → test → e2e またはビルド → コードレビュー） |
-| `/wrap-up` | `.claude/skills/` | セッション終了時に JSDoc を見直し、`docs/sessions/` にセッションサマリーを書く（コミットはしない。`/wrap-up` と打ったときだけ動く） |
+| `/wrap-up` | `.claude/skills/` | セッション終了時に `docs/sessions/` にセッションサマリーを書く（コミットはしない。`/wrap-up` と打ったときだけ動く） |
 | `/biome-autofix` | `.claude/skills/` | `biome check --write src` で自動修正（import の並び替えを含む）を一括適用し、残りを報告 |
-| `/ship-issue <番号>` | `.claude/skills/` | Issue から PR 作成・CI 通過まで進め、マージは人間に委ねて終了する（「ファイル編集後のワークフロー」参照） |
+| `/ship-issue <番号>` | `.claude/skills/` | Issue から PR 作成・CI 通過まで進め、マージは人間に委ねて終了する（「作業の進め方」参照） |
 | `/propose-issues` | `.claude/skills/` | 根拠付きの Issue 候補を提示し、選んだものを作成 |
 | `/share-claude:review-skill <スキル名>` | share-claude プラグイン | スキル（SKILL.md）を Claude Code 公式ドキュメントに照らしてレビューし、修正候補を提示 |
 | `/share-claude:playwright-cli` | share-claude プラグイン | ブラウザ操作・Playwright テストの作成 |
@@ -25,24 +26,19 @@
 
 | エージェント | 用途 |
 |-------------|------|
-| `doc-curator` | JSDoc・セッションサマリーの生成（`/wrap-up` から利用） |
+| `doc-curator` | セッションサマリーの生成（`/wrap-up` から利用） |
 | `security-reviewer` | NextAuth・Hono API・フォームの認証/認可/XSS をレビュー |
 | `code-reviewer` | 型安全性・React/Next.js 規約・CSS Modules・パフォーマンス・アクセシビリティをレビュー |
 
 ## pr-review-toolkit エージェント（プラグイン）
 
-変更内容に応じて以下を使い分ける。`code-reviewer` と `security-reviewer` はプロジェクト固有のため上記を優先する。
-これらのレビューエージェントは `/pre-push` のステップ4（コードレビュー）から変更内容に応じて自動起動される。
+`/pre-push` のステップ 4（コードレビュー）が、変更内容に応じて起動する。`code-reviewer` と `security-reviewer` はプロジェクト固有のため上記を優先する。コメントの見直しは poteto-mode の no-comments が行う。
 
 | エージェント | 使うタイミング |
 |-------------|--------------|
 | `pr-review-toolkit:silent-failure-hunter` | catch ブロック・エラーハンドリング変更後 |
 | `pr-review-toolkit:type-design-analyzer` | 型定義の追加・変更後 |
 | `pr-review-toolkit:pr-test-analyzer` | テスト追加・変更後、またはテストカバレッジ確認時 |
-| `pr-review-toolkit:comment-analyzer` | JSDoc やコードコメントを追加・変更後 |
-| `pr-review-toolkit:code-simplifier` | コードレビュー通過後のポリッシュ |
-
-一括実行: `/pr-review-toolkit:review-pr`（PR 作成前の総合レビューに使用）
 
 ## CI（GitHub Actions）
 

@@ -1,6 +1,6 @@
 ---
 name: pre-push
-description: git push前に品質ゲート（check → test → e2e またはビルド → コードレビュー）を一括実行し、全てパスしたことを確認してから push を促す。
+description: git push前に品質ゲート（check → test → e2e またはビルド → コードレビュー）を一括実行し、全てパスしたことを確かめる。push と PR の作成の前に必ず通す。
 ---
 
 # Pre-Push Quality Gate
@@ -52,21 +52,21 @@ e2e を実行しない場合（設定ファイル・ドキュメントだけの�
 npm run build
 ```
 
-失敗したら原因を調べて修正を提案する。
+失敗したら原因を調べて直し、このステップをやり直す。
 
 ### 4. コードレビュー
 
 1. `git diff HEAD` で変更内容を確認する（未コミット変更が無い場合は `git diff main...HEAD`）
 2. `.tsx` / `.jsx` の変更がある場合は `/react-doctor` を実行し、指摘が 0 件になるまで修正する。誤検知・意図的なものは、`.claude/reference/architecture.md` の「react-doctor」の節に従って理由付きで抑制する
-3. `code-reviewer` エージェントを起動する（常時）
-4. 変更内容に応じて追加エージェントを起動する：
+3. poteto-mode の no-comments（`<pstack>/skills/no-comments/SKILL.md`）を通し、差分の不要なコメントを消す
+4. `code-reviewer` エージェントを起動する（常時）
+5. 変更内容に応じて追加エージェントを起動する：
 
    | 変更内容 | エージェント |
    |---------|-------------|
    | catch ブロック・エラーハンドリング | `pr-review-toolkit:silent-failure-hunter` |
    | 型定義の追加・変更 | `pr-review-toolkit:type-design-analyzer` |
    | テストの追加・変更 | `pr-review-toolkit:pr-test-analyzer` |
-   | JSDoc・コメントの追加 | `pr-review-toolkit:comment-analyzer` |
    | 認証・API・フォーム変更 | `security-reviewer` |
 
 ### 5. 結果サマリーの報告
@@ -81,10 +81,9 @@ npm run build
 | Build（e2e をスキップしたとき） | ✅ / ❌ / — |
 | レビュー | Must 指摘 n 件 / 問題なし |
 
-Must（要修正）の指摘が残っている場合は push を促さず、修正を提案する。
+エージェントへの指示の 1 行目は、SessionStart フックが出す `worker.md` の行にする。指摘は 1 件ずつ内容で判断し、Must（要修正）は直してから該当するステップをやり直す。
 
 ## 注意事項
 
-- `git commit` と `git push` はこのスキルでは実行しない。ユーザーが判断する。
+- `git commit` と `git push` はこのスキルでは実行しない。呼び出し元（`/ship-issue` や poteto-mode の Opening a PR）が行う。
 - ビルドキャッシュが原因の誤検知を避けるため、`npm run build` の前に `.next/` の削除は行わない（必要ならユーザーが指示する）。
-- PR 作成前にさらに包括的なレビューを行いたい場合は `/pr-review-toolkit:review-pr` を使う（対象を絞る例: `/pr-review-toolkit:review-pr errors tests`）。

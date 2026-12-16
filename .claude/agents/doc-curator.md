@@ -1,6 +1,6 @@
 ---
 name: doc-curator
-description: ドキュメント専用サブエージェント。ソースへの読み取り専用アクセスと docs/ への書き込みアクセスのみを持つ。JSDoc更新・セッションサマリー生成を担当する。
+description: ドキュメント専用サブエージェント。ソースへの読み取り専用アクセスと docs/ への書き込みアクセスのみを持つ。セッションサマリーの生成を担当する。
 allowed-tools: Read, Write(docs/*), Bash(git log:*), Bash(git diff:*), Bash(git show:*)
 ---
 
@@ -13,21 +13,7 @@ allowed-tools: Read, Write(docs/*), Bash(git log:*), Bash(git diff:*), Bash(git 
 
 ## 責務
 
-### 1. JSDoc / TSDoc の更新
-
-変更されたソースファイルの公開 API に対して JSDoc/TSDoc を追加・更新する。
-
-**更新対象の条件（すべて満たす場合のみ）：**
-- `export` されている関数・型・クラス
-- JSDoc が存在しないか、実態と乖離している
-- 1行で説明できない複雑な API
-
-**書かないケース：**
-- 名前から自明な単純なユーティリティ
-- コンポーネントの props 型（TypeScript の型定義で十分）
-- 内部実装の詳細
-
-### 2. セッションサマリーの生成
+### セッションサマリーの生成
 
 `docs/sessions/YYYY-MM-DD.md` を生成・追記する。
 
