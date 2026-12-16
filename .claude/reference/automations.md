@@ -48,6 +48,8 @@
 
 `.github/workflows/check.yml` が PR と `main` への push（`src/`・`tests/`・依存や設定ファイルの変更時のみ）で `npm run check`・`npm run test` を実行する。
 
+`.github/workflows/e2e.yml` が Playwright の e2e を流す。PR（`src/`・`tests/e2e/`・`public/`・依存や設定ファイルの変更時のみ）では `guest` と `Desktop Chrome`（その依存の `setup`）だけを、毎日 3:00（日本時間）の定期実行と手動実行（`workflow_dispatch`）ではすべてのプロジェクトを流す。ビルドで microCMS から取得し、ログインもするため、リポジトリの Secrets に `AUTH_USERNAME`・`AUTH_PASSWORD`・`NEXTAUTH_SECRET`・`MICROCMS_SERVICE_DOMAIN`・`MICROCMS_API_KEY`・`MICROCMS_HISTORY_SERVICE_DOMAIN`・`MICROCMS_HISTORY_API_KEY` が要る（Resend・GA・GTM は `playwright.config.ts` が空にする）。失敗したら HTML レポートを artifact（`playwright-report`、14 日）に残す。CI では `forbidOnly` で `test.only` の取り残しを失敗にする。本物の microCMS に依存し、不安定なテストを洗い出している途中のため、今は必須のチェックにしていない（`/pre-push` の e2e は引き続き必須）。
+
 `main` はリポジトリルールセットで保護されている：PR 経由の変更のみ（直接 push・force push・削除は禁止）、CI の `check` ジョブ通過が必須、approve は不要。マージは人間が GitHub 上で行う（`/ship-issue` は PR 作成・CI 通過までで停止する）。
 
 `.github/workflows/release.yml` が `main` への push（PR マージ）で `scripts/next-version.sh` を実行し、前回の `v*` タグ以降のコミットの型から次のバージョンを決めて GitHub Release（タグ・自動生成リリースノート）を作成する。`!:` / `BREAKING CHANGE` → major、`feat` → minor、`fix` → patch、それ以外のみならリリースしない。`package.json` の `version` は更新しない（バージョンはタグで管理）。

@@ -11,9 +11,12 @@ const GUEST_SPECS = /e2e\/(auth\/page|guest\/[^/]+)\.spec\.ts$/;
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  reporter: [
-    ['html', { open: 'on-failure' }],
-  ],
+  // CI に test.only が残っていたら、一部のテストだけ通った状態で緑にせず失敗させる
+  forbidOnly: !!process.env.CI,
+  // CI ではブラウザで開けないため開かず、失敗をアノテーションにも出す（レポートは artifact で残す）
+  reporter: process.env.CI
+    ? [['github'], ['html', { open: 'never' }]]
+    : [['html', { open: 'on-failure' }]],
   // 開発サーバーは初回アクセス時のコンパイル待ちで page.goto がタイムアウトしやすいため、
   // 本番ビルドを e2e 専用ポートで毎回起動する（手元の開発サーバーを再利用しない）
   webServer: [

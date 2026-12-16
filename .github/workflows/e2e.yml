@@ -1,0 +1,73 @@
+name: E2E
+
+# 本番ビルドを e2e 専用ポートで起動して Playwright を流す（playwright.config.ts の webServer）。
+# ビルドで microCMS から記事を取得し、ログインもするため、リポジトリの Secrets を使う。
+# PR では Desktop Chrome と未ログイン（guest）だけ、毎晩はすべてのプロジェクト（Safari・iPhone 15・Pixel 7 を含む）を流す。
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/e2e/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'next.config.js'
+      - 'playwright.config.ts'
+      - '.nvmrc'
+      - '.github/workflows/e2e.yml'
+  schedule:
+    # 毎日 3:00（日本時間）
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: true
+      AUTH_USERNAME: ${{ secrets.AUTH_USERNAME }}
+      AUTH_PASSWORD: ${{ secrets.AUTH_PASSWORD }}
+      NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
+      MICROCMS_SERVICE_DOMAIN: ${{ secrets.MICROCMS_SERVICE_DOMAIN }}
+      MICROCMS_API_KEY: ${{ secrets.MICROCMS_API_KEY }}
+      MICROCMS_HISTORY_SERVICE_DOMAIN: ${{ secrets.MICROCMS_HISTORY_SERVICE_DOMAIN }}
+      MICROCMS_HISTORY_API_KEY: ${{ secrets.MICROCMS_HISTORY_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      - run: npm ci
+
+      # PR は Chromium だけ、毎晩は WebKit（Safari・iPhone 15）も入れる
+      - name: Install browsers
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install --with-deps chromium webkit
+          fi
+
+      # setup（ログイン）は Desktop Chrome の依存として自動で流れる
+      - name: Run e2e
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npx playwright test --project=guest --project="Desktop Chrome"
+          else
+            npx playwright test
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
