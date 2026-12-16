@@ -1,38 +1,48 @@
-# ファイル編集後のワークフロー
+# 作業の進め方
 
-## `src/` 配下の編集中
+## poteto-mode とこのリポジトリの決まり
 
-- PostToolUse フックが編集ファイルのみを `npx biome check` で自動チェックする
-- エラーが解消しない場合は `/biome-autofix` を実行する
-- 編集ごとのコードレビューは行わない（push 前に集約）
+すべてのタスクは poteto-mode（pstack プラグイン）で進める。`/pstack:poteto-mode` を打たなくてよい。SessionStart フック（`.claude/hooks/poteto-mode.sh`）が、セッションの開始・再開・`/clear`・要約のたびに、poteto-mode の `SKILL.md` と Claude Code 用の対応表を読むよう指示する。pstack が入っていない環境では、この節の表と下の節だけで進める。
 
-## push / PR 作成前（必須）
+poteto-mode の手順のうち、次のものはこのリポジトリの手順に置き換える。表に無いものは poteto-mode のとおりに進める。
 
-`/pre-push` スキルを実行する。以下が一括で実行される：
+| poteto-mode | このリポジトリ |
+| --- | --- |
+| Prove It Works・push 前の確認 | `/pre-push`。push の前に必ず通す |
+| trunk から worktree を作って作業する | 使わない。手元の作業ツリーで main からブランチを切る（e2e が手元の `.env.local` を読むため） |
+| コミット前の `/deslop`（cursor-team-kit） | 入っていないので飛ばし、返答に `Skipped in Claude Code: /deslop. cursor-team-kit が入っていない。` と書く |
+| no-comments（コメントの見直し） | そのまま従う。JSDoc を足す手順は持たない |
+| `control-ui` で画面を動かして確かめる | Playwright の e2e、または `/share-claude:playwright-cli` |
+| Opening a PR | poteto-mode の形のまま（タイトルは `type(scope): subject`、本文は `Why` から `Verification` まで）。Issue があれば本文の最後に `Closes #N` を書き、末尾に Claude Code の署名を付ける |
+| Babysit | `drive` で CI が通るまで見て止まる。状態は `gh pr checks <PR> --watch` で見る（poteto-mode の watcher は `bun` が要り、ここでは動かない）。コンフリクトは止まらずに `git merge origin/main` で解いて push する |
+| Shipping（マージ） | 使わない。マージは人間が GitHub 上で行い、Claude は `gh pr merge` を実行しない |
 
-1. `git add` とステージング確認
-2. `npm run check`（`src/` 全体）
-3. ユニットテスト（毎回）と、`src/`・`tests/e2e/` に変更があれば `npm run e2e`（本番ビルドを含む）。e2e を実行しないときは `npm run build`
-4. コードレビュー（react-doctor → code-reviewer → 変更内容に応じた追加エージェント）
+止まって確認を求めるのは、poteto-mode の Autonomy のとおり、取り消せない操作のときだけにする。push・PR の作成は止まらずに進め、結果を報告する。例外として、何に取り組むかは人間が決める。`/propose-issues` の候補選びと、引数の無い `/ship-issue` の Issue 選びだけは聞く。
 
-さらに包括的なレビューが必要な場合は `/pr-review-toolkit:review-pr` を実行する
-（レビュー対象を絞る例: `/pr-review-toolkit:review-pr errors tests`）。
+## コミットの型とリリース
 
-## `tests/` 配下にあるファイル編集後
+マージ後に `.github/workflows/release.yml` がコミットの型から GitHub Release を作るので、型は変更内容に正確に合わせる。subject は日本語で書く。scope は付けても付けなくてもよい（`scripts/next-version.sh` はどちらも読む）。
 
-1. `git status`,`git add -A`を実行（`git commit`は実行しない）
-2. `npm run test`と`npm run e2e`を実行する
+| 型 | 用途 | リリース |
+| --- | --- | --- |
+| `feat` | 新機能 | minor |
+| `fix` | バグ修正 | patch |
+| `docs` | ドキュメントだけの変更 | なし |
+| `style` | フォーマットの修正 | なし |
+| `refactor` | リファクタリング | なし |
+| `test` | テストの追加・修正 | なし |
+| `chore`・`ci` | ビルド・設定・ツール・CI の変更 | なし |
 
-## ドキュメント更新
+破壊的変更は `feat!:` のように `!` を付けるか、本文に `BREAKING CHANGE:` を書く（major）。main へ直接 push しない（ルールセットで禁止）。main に追従するときは `git merge origin/main` を使い、rebase して force push しない。
 
-追加・変更した機能に合わせて `CLAUDE.md` と `README.md` を更新する（不要なら省略可）。
+## 編集中
 
-## GitHub Issue 起点の開発
+- `src/` のファイルを編集すると、PostToolUse フックがそのファイルだけを `npx biome check` で調べる。エラーが残れば `/biome-autofix` を実行する。
+- 機能を追加・変更したら、`.claude/reference/` と `README.md` を合わせて更新する。
 
-1. `/propose-issues` — コードベース・セッションの残課題・本番（Vercel・Lighthouse）・依存パッケージから根拠付きの Issue 候補を出し、選んだものだけ Issue を作成する（引数 `code` / `sessions` / `prod` / `deps` で情報源を絞れる）
-2. `/ship-issue <Issue番号>` — Issue の読み込み → 方針の承認 → 実装 → `/pre-push` → コミット・PR 内容の承認 → PR 作成 → CI 通過までを進め、停止する
-3. マージは人間が GitHub 上で行う（Claude は `gh pr merge` を実行しない）
-4. マージ後、`.github/workflows/release.yml` がコミットの型から GitHub Release を自動作成する（`!:` / `BREAKING CHANGE` → major、`feat` → minor、`fix` → patch、それ以外のみならリリースなし）。Issue は PR 本文の `Closes #N` で自動クローズされる
-5. マージ後の確認は不要（`release.yml` の失敗は GitHub がメールで通知する）。マージ済みのローカルブランチは、次の `/ship-issue` のブランチ作成時に片付ける
+## Issue 起点の開発
 
-コミットの型がリリースのバージョンを決めるため、型は変更内容に正確に合わせる。スキル本体は `.claude/skills/` にある（「Claude Code 自動化」のスキルの節を参照）。
+1. `/propose-issues` で根拠付きの Issue 候補を出し、選ばれたものだけ Issue にする。
+2. `/ship-issue <番号>` で、Issue を PR にして CI が通るところまで進める。
+3. 人間が GitHub 上でマージする。Issue は PR 本文の `Closes #N` で閉じ、Release は `release.yml` が作る。
+4. マージ後の確認はしない。マージ済みのローカルブランチは、次の `/ship-issue` でブランチを作るときに片付ける。
