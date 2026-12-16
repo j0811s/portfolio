@@ -33,9 +33,6 @@ jobs:
     timeout-minutes: 30
     env:
       CI: true
-      AUTH_USERNAME: ${{ secrets.AUTH_USERNAME }}
-      AUTH_PASSWORD: ${{ secrets.AUTH_PASSWORD }}
-      NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
       MICROCMS_SERVICE_DOMAIN: ${{ secrets.MICROCMS_SERVICE_DOMAIN }}
       MICROCMS_API_KEY: ${{ secrets.MICROCMS_API_KEY }}
       MICROCMS_HISTORY_SERVICE_DOMAIN: ${{ secrets.MICROCMS_HISTORY_SERVICE_DOMAIN }}
@@ -49,6 +46,17 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      # ログインの ID・パスワードと NextAuth の鍵は、本番の値を使わず実行ごとに作る。
+      # e2e のサーバーはこのジョブの中で起動し、照合する側（verifyCredentials）も入力する側（auth.setup.ts）も
+      # 同じ環境変数を読むため、どんな値でもログインできる。本番の鍵を GitHub に置かずに済む
+      - name: Generate test credentials
+        run: |
+          for name in AUTH_USERNAME AUTH_PASSWORD NEXTAUTH_SECRET; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
 
       # PR は Chromium だけ、毎晩は WebKit（Safari・iPhone 15）も入れる
       - name: Install browsers
