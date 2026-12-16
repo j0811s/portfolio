@@ -1,4 +1,8 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
+
+// トップページへのリンクは SITE_URL の絶対 URL のため、パスで比べる
+const pathOf = async (link: Locator) =>
+  new URL((await link.getAttribute('href')) ?? '', 'http://localhost').pathname;
 
 test('「投稿」見出しが表示される', async ({ page }) => {
   await page.goto('/blog/');
@@ -6,10 +10,14 @@ test('「投稿」見出しが表示される', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '投稿' })).toBeVisible();
 });
 
-test('パンくずリストが表示される', async ({ page }) => {
+test('パンくずリストは トップページ > 投稿 の順に並び、投稿が今のページ', async ({ page }) => {
   await page.goto('/blog/');
+  const breadcrumb = page.getByRole('navigation', { name: 'パンくずリスト' });
 
-  await expect(page.getByRole('link', { name: 'トップページ' }).first()).toBeVisible();
+  const links = breadcrumb.getByRole('link');
+  await expect(links).toHaveText(['トップページ']);
+  expect(await pathOf(links.nth(0))).toBe('/');
+  await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText('投稿');
 });
 
 test('記事カードが1件以上表示される', async ({ page }) => {

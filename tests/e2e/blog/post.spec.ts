@@ -1,4 +1,8 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
+
+// トップページへのリンクは SITE_URL の絶対 URL のため、パスで比べる
+const pathOf = async (link: Locator) =>
+  new URL((await link.getAttribute('href')) ?? '', 'http://localhost').pathname;
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/blog/');
@@ -11,9 +15,15 @@ test('記事タイトル（h1）が表示される', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
 });
 
-test('パンくずリストが表示される', async ({ page }) => {
-  await expect(page.getByRole('link', { name: 'トップページ' }).first()).toBeVisible();
-  await expect(page.locator('nav').getByRole('link', { name: '投稿' }).first()).toBeVisible();
+test('パンくずリストは トップページ > 投稿 > 記事タイトル の順に並ぶ', async ({ page }) => {
+  const breadcrumb = page.getByRole('navigation', { name: 'パンくずリスト' });
+  const links = breadcrumb.getByRole('link');
+
+  await expect(links).toHaveText(['トップページ', '投稿']);
+  expect(await pathOf(links.nth(0))).toBe('/');
+  expect(await pathOf(links.nth(1))).toBe('/blog/');
+  const title = await page.getByRole('heading', { level: 1 }).first().textContent();
+  await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText(title ?? '');
 });
 
 test('「一覧へ戻る」ボタンが表示され、クリックすると /blog/ へ遷移する', async ({ page }) => {
