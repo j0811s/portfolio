@@ -1,7 +1,5 @@
 import { test, expect } from '@playwright/test';
 
-// 経歴の中身（会社名など）は実データのため、構造とコードで決まる見出し・Markdown の先頭行だけを検証する
-
 test('agent view へ移動し、view as human で戻れる', async ({ page }) => {
   await page.goto('/resume/');
 
