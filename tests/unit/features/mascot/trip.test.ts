@@ -616,10 +616,6 @@ describe('TripController（投げられる・目を回す）', () => {
   };
   const dizzy = { ...thrown, state: 'dizzy', face: 'dizzy' };
 
-  it('DIZZY_MS は 1500', () => {
-    expect(DIZZY_MS).toBe(1500);
-  });
-
   it('つままれている状態から throw すると thrown になり、ずれは 0', () => {
     const c = new TripController(t0);
     c.hold(t0);

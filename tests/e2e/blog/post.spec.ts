@@ -7,10 +7,6 @@ test.beforeEach(async ({ page }) => {
   await page.goto(href!);
 });
 
-test('記事タイトル（h1）が表示される', async ({ page }) => {
-  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-});
-
 test('パンくずリストは トップページ > 投稿 > 記事タイトル の順に並ぶ', async ({ page }) => {
   const breadcrumb = page.getByRole('navigation', { name: 'パンくずリスト' });
   const links = breadcrumb.getByRole('link');

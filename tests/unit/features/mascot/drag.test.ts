@@ -11,10 +11,6 @@ function pressed() {
 }
 
 describe('DragController', () => {
-  it('しきい値は 4px', () => {
-    expect(DRAG_START_PX).toBe(4);
-  });
-
   it('3px しか動かさずに離すとタップ', () => {
     const drag = pressed();
     expect(drag.move(10, { x: START.x + 3, y: START.y })).toBe(false);

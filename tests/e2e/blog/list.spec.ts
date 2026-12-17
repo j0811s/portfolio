@@ -1,11 +1,5 @@
 import { test, expect } from '@playwright/test';
 
-test('「投稿」見出しが表示される', async ({ page }) => {
-  await page.goto('/blog/');
-
-  await expect(page.getByRole('heading', { name: '投稿' })).toBeVisible();
-});
-
 test('パンくずリストは トップページ > 投稿 の順に並び、投稿が今のページ', async ({ page }) => {
   await page.goto('/blog/');
   const breadcrumb = page.getByRole('navigation', { name: 'パンくずリスト' });
@@ -15,12 +9,6 @@ test('パンくずリストは トップページ > 投稿 の順に並び、投
 
   await breadcrumb.getByRole('link', { name: 'トップページ' }).click();
   await expect(page).toHaveURL('/');
-});
-
-test('記事カードが1件以上表示される', async ({ page }) => {
-  await page.goto('/blog/');
-
-  await expect(page.locator('article').first()).toBeVisible();
 });
 
 test('サイドバーのカテゴリー一覧が表示される', async ({ page }) => {

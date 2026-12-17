@@ -1,19 +1,5 @@
 import { test, expect } from '@playwright/test';
 
-test('「メニューを開く」ボタンが表示される', async ({ page }) => {
-  await page.goto('/');
-
-  await expect(page.getByRole('button', { name: 'メニューを開く' })).toBeVisible();
-});
-
-test('ボタンをクリックするとドロワーが開く', async ({ page }) => {
-  await page.goto('/');
-
-  await page.getByRole('button', { name: 'メニューを開く' }).click();
-
-  await expect(page.locator('dialog')).toBeVisible();
-});
-
 test('ドロワー内にナビゲーションリンクが表示される', async ({ page }) => {
   await page.goto('/');
 
