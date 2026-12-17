@@ -11,7 +11,7 @@ poteto-mode の手順のうち、次のものはこのリポジトリの手順�
 | Prove It Works・push 前の確認 | `/pre-push`。push の前に必ず通す |
 | trunk から worktree を作って作業する | 使わない。手元の作業ツリーで main からブランチを切る（e2e が手元の `.env.local` を読むため） |
 | コミット前の `/deslop`（cursor-team-kit） | 入っていないので飛ばし、返答に `Skipped in Claude Code: /deslop. cursor-team-kit が入っていない。` と書く |
-| no-comments（コメントの見直し） | そのまま従う。JSDoc を足す手順は持たない |
+| no-comments（コメントの見直し） | pstack がユーザーの実行だけを許すため、Claude は起動も再現もしない。`/pre-push` の結果の表で `/pstack:no-comments` の実行を促し、push・PR の作成は止めない。JSDoc を足す手順は持たない |
 | `control-ui` で画面を動かして確かめる | Playwright の e2e、または `/share-claude:playwright-cli` |
 | Opening a PR | poteto-mode の形のまま（タイトルは `type(scope): subject`、本文は `Why` から `Verification` まで）。Issue があれば本文の最後に `Closes #N` を書き、末尾に Claude Code の署名を付ける |
 | Babysit | `drive` で CI が通るまで見て止まる。状態は `gh pr checks <PR> --watch` で見る（poteto-mode の watcher は `bun` が要り、ここでは動かない）。コンフリクトは止まらずに `git merge origin/main` で解いて push する |
