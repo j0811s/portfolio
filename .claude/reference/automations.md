@@ -32,7 +32,7 @@
 
 ## pr-review-toolkit エージェント（プラグイン）
 
-`/pre-push` のステップ 4（コードレビュー）が、変更内容に応じて起動する。`code-reviewer` と `security-reviewer` はプロジェクト固有のため上記を優先する。コメントの見直しは poteto-mode の no-comments が行う。
+`/pre-push` のステップ 4（コードレビュー）が、変更内容に応じて起動する。`code-reviewer` と `security-reviewer` はプロジェクト固有のため上記を優先する。コメントの見直しは、ユーザーが `/pstack:no-comments` で行う（pstack がユーザーの実行だけを許すため。`/pre-push` の結果の表で促す）。
 
 | エージェント | 使うタイミング |
 |-------------|--------------|
