@@ -442,6 +442,18 @@ describe('TripController', () => {
   );
 });
 
+describe('TripController（間が空いた update）', () => {
+  it('タブが隠れて update が止まっていても、戻ったときに瞬間移動しない（1 回に進むのは 250ms 分の約 15px まで）', () => {
+    const c = new TripController(t0);
+    const { now, pose: walking } = advanceUntil(c, wideEnv, t0, (p) => p.state === 'walkOut');
+
+    const after = c.update(now + 10_000, wideEnv);
+
+    expect(after.state).toBe('walkOut');
+    expect(Math.abs(after.x - walking.x)).toBeLessThan(20);
+  });
+});
+
 describe('TripController（404 の迷子）', () => {
   it('lost で始めると、家で ? を出してきょろきょろし、LOST_MS で家に戻る', () => {
     const c = new TripController(t0, { lost: true });

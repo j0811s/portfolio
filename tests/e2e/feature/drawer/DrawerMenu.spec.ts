@@ -37,6 +37,21 @@ test('「閉じる」ボタンをクリックするとドロワーが閉じる',
   await expect(page.locator('dialog')).not.toBeVisible();
 });
 
+test('ドロワーを閉じると、ページをまたスクロールできる', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Playwright はモバイルの端末でホイールのスクロールを送れない');
+  await page.goto('/blog/');
+  await page.locator('a:has(article)').first().waitFor();
+
+  await page.getByRole('button', { name: 'メニューを開く' }).click();
+  await expect(page.locator('dialog')).toBeVisible();
+  await page.getByRole('button', { name: /閉じる/ }).click();
+  await expect(page.locator('dialog')).not.toBeVisible();
+
+  await page.mouse.move(200, 400);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+});
+
 test('Escape キーでドロワーが閉じる', async ({ page }) => {
   await page.goto('/');
 
