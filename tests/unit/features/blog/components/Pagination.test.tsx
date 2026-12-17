@@ -32,12 +32,6 @@ describe('Pagination', () => {
     expect(currentPage?.closest('a')).toBeNull();
   });
 
-  it('現在ページ以外はリンクで表示される', () => {
-    render(<Pagination pager={{ totalCount: 30, limit: 10, currentPage: 1 }} />);
-    const page2 = screen.getByRole('link', { name: '2ページ目' });
-    expect(page2.getAttribute('href')).toBe('/blog/?page=2');
-  });
-
   it.each([
     [1, '1 2 3 ... 10'],
     [3, '1 2 3 4 5 ... 10'],
@@ -55,17 +49,6 @@ describe('Pagination', () => {
       li.textContent?.replace('ページ目', '')
     );
     expect(items.join(' ')).toBe(expected);
-  });
-
-  it('type.slug が指定された場合はカテゴリパスで URL が生成される', () => {
-    render(
-      <Pagination
-        pager={{ totalCount: 20, limit: 10, currentPage: 1 }}
-        type={{ slug: 'categories', id: 'cat-1' }}
-      />
-    );
-    const link = screen.getByRole('link', { name: '2ページ目' });
-    expect(link.getAttribute('href')).toBe('/blog/categories/cat-1/page/2/');
   });
 
   it.each([

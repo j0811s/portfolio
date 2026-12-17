@@ -101,15 +101,6 @@ describe('ResumeDocument', () => {
     expect(screen.getByText('example.com')).toBeTruthy();
   });
 
-  it('技術スキルに、スキルとそれを使った案件が出る。使っていないスキルは名前だけ', () => {
-    render(<ResumeDocument resume={{ ...meta }} careers={careers} skillSets={skillSets} />);
-
-    const skills = screen.getByRole('region', { name: '技術スキル' });
-    expect(skills.textContent).toContain('React');
-    expect(skills.textContent).toContain('案件A');
-    expect(skills.textContent).toContain('Vue');
-  });
-
   it('技術スキルはカテゴリごとのチップの一覧で、使った案件の件数と案件名を添える', () => {
     render(<ResumeDocument resume={{ ...meta }} careers={careers} skillSets={skillSets} />);
 

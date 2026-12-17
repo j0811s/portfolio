@@ -80,6 +80,8 @@ const freezeClock = () => vi.spyOn(performance, 'now').mockReturnValue(1000);
 /** 最後に作ったレンダラーが今描く表情 */
 const faceNow = () => optionsOf(create.mock.calls.length - 1).faces.current(performance.now());
 
+const windowScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY') as PropertyDescriptor;
+
 describe('Mascot', () => {
   let renderer: ReturnType<typeof fakeRenderer>;
   let activity: MockInstance<TripController['activity']>;
@@ -102,6 +104,8 @@ describe('Mascot', () => {
 
   afterEach(() => {
     delete (document.documentElement as { offsetWidth?: number }).offsetWidth;
+    delete (document.documentElement as { scrollHeight?: number }).scrollHeight;
+    Object.defineProperty(window, 'scrollY', windowScrollY);
     localStorage.clear();
     delete document.documentElement.dataset.theme;
     vi.unstubAllGlobals();
@@ -204,6 +208,35 @@ describe('Mascot', () => {
     expect(faceNow()).toBe('check');
   });
 
+  it('長いページの一番下まで読むとハートを出し、同じページでは 1 回だけ、ページを移るとまた出す', () => {
+    const clock = freezeClock();
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      value: 2000,
+    });
+    const { rerenderMascot } = renderMascot();
+    const readToEnd = () => {
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 1200 });
+      fireEvent.scroll(window);
+      for (const frame of frames.splice(0)) frame(0);
+    };
+
+    readToEnd();
+    expect(faceNow()).toBe('heart');
+
+    clock.mockReturnValue(10_000);
+    readToEnd();
+    expect(faceNow()).toBe('eyes');
+
+    nav.pathname = '/blog/';
+    rerenderMascot();
+    clock.mockReturnValue(20_000);
+    readToEnd();
+    expect(faceNow()).toBe('heart');
+  });
+
   it('onFaceChange で data-face が変わる', () => {
     const { container } = renderMascot();
     const options = create.mock.calls[0][1] as RobotRendererOptions;
@@ -239,6 +272,24 @@ describe('Mascot', () => {
     // 離したあとの lostpointercapture では、もう一度反応しない
     fireEvent(hit, new Event('lostpointercapture'));
     expect(renderer.jump).toHaveBeenCalledTimes(1);
+  });
+
+  it('体を押している間に触れた 2 本目の指は、動かしても離しても無視する', () => {
+    freezeClock();
+    const { container } = renderMascot();
+    const root = container.querySelector('[data-mascot]') as HTMLElement;
+    const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
+
+    fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 50, clientY: 740 });
+    fireEvent.pointerDown(hit, { button: 0, pointerId: 2, clientX: 60, clientY: 740 });
+    fireEvent.pointerMove(hit, { pointerId: 2, buttons: 1, clientX: 300, clientY: 400 });
+    expect(root.getAttribute('data-trip')).not.toBe('held');
+    fireEvent.pointerUp(hit, { pointerId: 2, clientX: 300, clientY: 400 });
+    expect(renderer.jump).not.toHaveBeenCalled();
+
+    fireEvent.pointerUp(hit, { pointerId: 1, clientX: 50, clientY: 740 });
+    expect(renderer.jump).toHaveBeenCalledTimes(1);
+    expect(faceNow()).toBe('smile');
   });
 
   it('TripController を 1 回だけ作り、StrictMode の再実行でも作り直さない', () => {

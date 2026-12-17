@@ -148,6 +148,27 @@ describe('SearchExperience', () => {
     expect(mockFetch).toHaveBeenCalledWith('/api/blog?q=Hono&limit=12', expect.anything());
   });
 
+  it('入力してすぐ Enter で送ると、待たずに 1 回だけ検索し、待ち時間のあとに同じ検索を重ねない', async () => {
+    render(
+      <SearchExperience
+        initialKeyword=""
+        initialPage={1}
+        initialContents={[]}
+        initialTotalCount={0}
+      />
+    );
+    const input = screen.getByPlaceholderText('キーワードで検索');
+    fireEvent.change(input, { target: { value: 'Hono' } });
+    fireEvent.submit(input.closest('form') as HTMLFormElement);
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledWith('/api/blog?q=Hono&limit=12', expect.anything());
+
+    await flush();
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
   it('fetch結果でcontents/totalCountが更新される', async () => {
     mockFetch.mockResolvedValue({
       ok: true,
