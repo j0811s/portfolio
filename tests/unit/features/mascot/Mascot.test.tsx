@@ -80,6 +80,8 @@ const freezeClock = () => vi.spyOn(performance, 'now').mockReturnValue(1000);
 /** 最後に作ったレンダラーが今描く表情 */
 const faceNow = () => optionsOf(create.mock.calls.length - 1).faces.current(performance.now());
 
+const windowScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY') as PropertyDescriptor;
+
 describe('Mascot', () => {
   let renderer: ReturnType<typeof fakeRenderer>;
   let activity: MockInstance<TripController['activity']>;
@@ -102,6 +104,8 @@ describe('Mascot', () => {
 
   afterEach(() => {
     delete (document.documentElement as { offsetWidth?: number }).offsetWidth;
+    delete (document.documentElement as { scrollHeight?: number }).scrollHeight;
+    Object.defineProperty(window, 'scrollY', windowScrollY);
     localStorage.clear();
     delete document.documentElement.dataset.theme;
     vi.unstubAllGlobals();
@@ -279,8 +283,8 @@ describe('Mascot', () => {
     fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 50, clientY: 740 });
     fireEvent.pointerDown(hit, { button: 0, pointerId: 2, clientX: 60, clientY: 740 });
     fireEvent.pointerMove(hit, { pointerId: 2, buttons: 1, clientX: 300, clientY: 400 });
-    fireEvent.pointerUp(hit, { pointerId: 2, clientX: 300, clientY: 400 });
     expect(root.getAttribute('data-trip')).not.toBe('held');
+    fireEvent.pointerUp(hit, { pointerId: 2, clientX: 300, clientY: 400 });
     expect(renderer.jump).not.toHaveBeenCalled();
 
     fireEvent.pointerUp(hit, { pointerId: 1, clientX: 50, clientY: 740 });
