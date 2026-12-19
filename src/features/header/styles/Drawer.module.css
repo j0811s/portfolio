@@ -37,15 +37,25 @@
     opacity: 1;
   }
 
+  /*
+   * 開いた最初のフレームの値。showModal() と data-open の設定が同じ処理で続くため、
+   * これが無いと Safari ではスライドせず、::backdrop（showModal で作られる）もフェードしない
+   */
+  @starting-style {
+    .drawer[data-open="true"] {
+      transform: translateX(-100%);
+    }
+
+    .drawer[data-open="true"]::backdrop {
+      opacity: 0;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .drawer,
     .drawer::backdrop {
       transition: none;
     }
-  }
-
-  .buttonContainer {
-    text-align: center;
   }
 
   .openButton {
