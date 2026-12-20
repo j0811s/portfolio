@@ -110,7 +110,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 - `/resume/index.md` — Markdown の生テキスト（`text/markdown`。Route Handler）
 - `/blog/[postId]/agent/`・`/blog/[postId]/index.md` — 記事の agent view と Markdown。公開済みの記事だけを返し、ドラフトキーは読まない
 
-人間向けページと agent view の上には `ViewSwitcher`（`view as: human / agent`）を置く。agent view の `AgentView` には `copy markdown`（クリップボードへコピー。結果は `role="status"` に「コピーしました」と出す）・`raw .md`（`index.md` への通常の `a` 要素。Next.js のページではないのでクライアント遷移させない）・`view as human` がある。ドロワーメニュー（`DrawerMenu`）・フッター（`GlobalFooter`）にも「職務経歴書」のリンクを出す。
+人間向けページと agent view の上には `ViewSwitcher`（`view as: human / agent`）を置く。agent view の `AgentView` には `copy markdown`（クリップボードへコピー。結果は `role="status"` に「コピーしました」と出す）・`raw .md`（`index.md` への通常の `a` 要素。Next.js のページではないのでクライアント遷移させない）・`view as human` がある。ドロワーメニュー（`DrawerMenu`）・フッター（`GlobalFooter`）・404 の端末（`NotFoundTerminal`）からは職務経歴書へリンクしない（導線を隠し、URL を知っている人だけが開く。ページと `robots` の設定はそのまま）。
 
 職務経歴の技術スタック（`CareerInfo.technologies`）はテキストエリアの文字列で、改行・半角カンマ・読点（`、`）で区切る（`src/libs/resume/technologies.ts` の `splitTechnologies`）。スキル一覧との突き合わせ（`buildSkillUsage`）は、前後の空白と大文字小文字を無視した完全一致だけで行う（`NextJS` と `Next.js` は別のスキル扱い。曖昧な一致で別のスキルを使ったことにしないため）。`hidden` のスキルと、表示するスキルが無いカテゴリは出さない。そのため、スキル名と技術スタックの表記は microCMS 側でそろえる必要がある。
 

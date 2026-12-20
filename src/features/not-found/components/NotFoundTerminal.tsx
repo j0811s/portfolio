@@ -5,7 +5,6 @@ const COMMANDS: [string, string][] = [
   ['bash top.sh', 'Go to the top page'],
   ['bash blog.sh', 'Go to the blog'],
   ['bash search.sh <word>', 'Search the blog'],
-  ['bash resume.sh', 'Go to the resume'],
   ['bash contact.sh', 'Go to the contact form'],
   ['bash back.sh', 'Go back to the previous page'],
 ];
@@ -26,8 +25,6 @@ const FILES: Record<string, string> = {
   '/home/user/blog.sh': '#!/bin/bash\necho "[OK] Redirecting To /blog/"\necho WTERM_NAV:/blog/\n',
   '/home/user/search.sh':
     '#!/bin/bash\nif [ -z "$1" ]; then\n  echo "usage: bash search.sh <word>"\n  exit 1\nfi\necho "[OK] Searching Blog For: $*"\necho "WTERM_NAV:/blog/?q=$(jq -rn --arg q "$*" \'$q|@uri\')"\n',
-  '/home/user/resume.sh':
-    '#!/bin/bash\necho "[OK] Redirecting To /resume/"\necho WTERM_NAV:/resume/\n',
   '/home/user/contact.sh':
     '#!/bin/bash\necho "[OK] Redirecting To /contact/"\necho WTERM_NAV:/contact/\n',
   '/home/user/back.sh': '#!/bin/bash\necho "[OK] Going Back"\necho WTERM_NAV:back\n',

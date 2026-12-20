@@ -188,15 +188,6 @@ test('bash search.sh を語なしで実行すると使い方を出し、遷移�
   expect(new URL(page.url()).pathname).toBe(NOT_FOUND_PATH);
 });
 
-test('bash resume.sh で「/resume/」に遷移する', async ({ page }) => {
-  const { terminal, input } = await openTerminal(page);
-
-  await runCommand(input, 'bash resume.sh');
-
-  await expect(terminal).toContainText('[OK] Redirecting To /resume/');
-  await page.waitForURL('/resume/');
-});
-
 test('bash back.sh で前のページに戻る', async ({ page }) => {
   await page.goto('/');
   const { terminal, input } = await openTerminal(page);

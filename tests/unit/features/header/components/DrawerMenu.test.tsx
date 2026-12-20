@@ -92,7 +92,7 @@ describe('DrawerMenu', () => {
     expect(blogLink).not.toBeNull();
   });
 
-  it('ドロワーが開いているとき職務経歴書へのリンクが投稿の次に表示される', () => {
+  it('ドロワーに職務経歴書へのリンクを出さない', () => {
     const store = createStore();
     store.set(isDrawerOpenAtom, true);
 
@@ -104,12 +104,7 @@ describe('DrawerMenu', () => {
       </Provider>
     );
 
-    const links = Array.from(container.querySelectorAll('a'));
-    expect(links.slice(0, 3).map((link) => link.getAttribute('href'))).toEqual([
-      '/',
-      '/blog/',
-      '/resume/',
-    ]);
-    expect(links[2].textContent).toBe('職務経歴書');
+    expect(container.querySelector('a[href^="/resume"]')).toBeNull();
+    expect(container.textContent).not.toContain('職務経歴書');
   });
 });
