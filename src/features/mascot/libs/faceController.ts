@@ -44,7 +44,8 @@ const RULES: Record<FaceEvent, Rule> = {
   theme: { face: 'surprise', duration: 1200, priority: 3 },
   navStart: { face: 'loading', duration: 10000, priority: 4 },
   navEnd: { face: 'check', duration: 800, priority: 4, after: 'navStart' },
-  // 返事を待つ上限はサーバーの API の打ち切り（20 秒 × 再試行 1 回）より長くする。届かないまま読み込み中が残り続けないための保険
+  // 返事を待つ上限は、サーバーの API の打ち切り（20 秒 × 再試行 1 回）とチャット欄の取り消し（45 秒。そのとき chatError で終わる）より長くする。
+  // 届かないまま読み込み中が残り続けないための保険
   chatWait: { face: 'loading', duration: 60000, priority: 4 },
   chatReply: { face: 'smile', duration: 1500, priority: 4, after: 'chatWait' },
   chatError: { face: 'surprise', duration: 1200, priority: 4, after: 'chatWait' },

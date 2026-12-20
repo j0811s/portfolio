@@ -51,6 +51,12 @@ class ChatResponseError extends Error {
   }
 }
 
+/**
+ * 返事を待つ上限（ミリ秒）。サーバーの API の打ち切り（20 秒 × 再試行 1 回）より長くし、
+ * FaceController の chatWait の表示時間（60 秒）より短くする（読み込み中の顔はこの失敗の chatError で終わる）
+ */
+const CHAT_TIMEOUT_MS = 45_000;
+
 const GREETING = 'こんにちは！このサイトの案内や、ちょっとしたおしゃべりができるよ。';
 
 const errorFor = (error: unknown): ChatError => {
@@ -143,6 +149,14 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
 
     const controller = new AbortController();
     abortRef.current = controller;
+    // 返事が来ないまま待たせ続けないよう、CHAT_TIMEOUT_MS で取り消して失敗として知らせる。
+    // AbortSignal.any・AbortSignal.timeout で組むと、Next.js の対象ブラウザ（Safari 16.4 など）で any が使えないため、
+    // 同じ controller をタイマーで止め、閉じたときの取り消しと見分けるために印を付ける
+    let timedOut = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, CHAT_TIMEOUT_MS);
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
@@ -163,8 +177,8 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
       setAnnouncement(reply);
       onFace('chatReply');
     } catch (cause) {
-      // 閉じて取り消したときは何もしない（もう表示していない）
-      if (controller.signal.aborted) return;
+      // 閉じて取り消したときは何もしない（もう表示していない）。時間切れは失敗として知らせる
+      if (controller.signal.aborted && !timedOut) return;
       // 原因（ステータス・通信エラー）を後から追えるよう残す。発言の中身は含めない
       console.warn('[MascotChat] /api/chat から返事を受け取れませんでした', cause);
       setEntries(entries);
@@ -172,6 +186,7 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
       setError(errorFor(cause));
       onFace('chatError');
     } finally {
+      window.clearTimeout(timer);
       if (abortRef.current === controller) abortRef.current = null;
       // 閉じて取り消したあと（アンマウント後）の更新は React が無視する
       setPending(false);

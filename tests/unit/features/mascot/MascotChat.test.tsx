@@ -297,6 +297,37 @@ describe('MascotChat', () => {
       expect(onClose).not.toHaveBeenCalled();
     });
 
+    it('45 秒待っても返事が来なければ取り消し、失敗として知らせて待っている顔を終える', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        fetchMock.mockImplementation(
+          (_url: string, init: RequestInit) =>
+            new Promise((_, reject) => {
+              init.signal?.addEventListener('abort', () =>
+                reject(new DOMException('The operation was aborted.', 'AbortError'))
+              );
+            })
+        );
+        const { type, pressEnter, input, onFace } = renderChat();
+        type('こんにちは');
+        pressEnter();
+        const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+
+        await act(async () => vi.advanceTimersByTime(44_999));
+        expect(signal.aborted).toBe(false);
+
+        await act(async () => vi.advanceTimersByTime(1));
+
+        expect(signal.aborted).toBe(true);
+        expect(screen.getByText('うまく話せなかったみたい。もう一度送ってみてね。')).toBeTruthy();
+        expect(onFace).toHaveBeenLastCalledWith('chatError');
+        expect((input as HTMLTextAreaElement).value).toBe('こんにちは');
+        expect(screen.queryByText('考え中…')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('返事を待っている途中で閉じる（アンマウント）と、取得を取り消し、エラーにしない', async () => {
       fetchMock.mockImplementation(
         (_url: string, init: RequestInit) =>
