@@ -73,6 +73,9 @@ describe('validateChat', () => {
     });
     expect(validateChat(at('あ'.repeat(CHAT_ASSISTANT_MAX_LENGTH))).ok).toBe(true);
     expectRejected(at('あ'.repeat(CHAT_ASSISTANT_MAX_LENGTH + 1)));
+    // サロゲートペアは 1 文字と数える（サーバーが切り詰めた返事と同じ数え方）
+    expect(validateChat(at('🤖'.repeat(CHAT_ASSISTANT_MAX_LENGTH))).ok).toBe(true);
+    expectRejected(at('🤖'.repeat(CHAT_ASSISTANT_MAX_LENGTH + 1)));
   });
 
   it.each([

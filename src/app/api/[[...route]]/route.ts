@@ -15,7 +15,7 @@ import { fetchBlogList } from '@/src/libs/microcms/blog';
 import { buildSearchFilters } from '@/src/libs/blog/buildSearchFilters';
 import { validateContact } from '@/src/libs/contact/validateContact';
 import { createRateLimiter } from '@/src/libs/chat/rateLimiter';
-import { CHAT_ASSISTANT_MAX_LENGTH, validateChat } from '@/src/libs/chat/validateChat';
+import { truncateAssistantContent, validateChat } from '@/src/libs/chat/validateChat';
 import {
   CHAT_MAX_TOKENS,
   CHAT_MODEL,
@@ -342,7 +342,7 @@ app.post('/chat', async (c) => {
     console.warn('[chat] 返事が max_tokens で切れました');
   }
   // 返事は次の送信で履歴として戻ってくるため、validateChat が受け付ける長さに収める
-  return c.json({ reply: reply.slice(0, CHAT_ASSISTANT_MAX_LENGTH) });
+  return c.json({ reply: truncateAssistantContent(reply) });
 });
 
 export type AppType = typeof app;

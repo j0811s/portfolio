@@ -9,8 +9,18 @@ export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 /** 1 回の入力の上限（前後の空白を除いた文字数。textarea の maxLength と同じく UTF-16 のコード単位で数える） */
 export const CHAT_USER_MAX_LENGTH = 500;
 
-/** 返事 1 件の上限。サーバーはこれより長い返事を切り詰めて返す（次の送信で履歴として戻ってきても通るように） */
+/**
+ * 返事 1 件の上限（コードポイントで数える。絵文字などのサロゲートペアも 1 文字）。
+ * サーバーは truncateAssistantContent でこれより長い返事を切り詰めて返す（次の送信で履歴として戻ってきても通るように）
+ */
 export const CHAT_ASSISTANT_MAX_LENGTH = 2000;
+
+/** 返事を CHAT_ASSISTANT_MAX_LENGTH（コードポイント）に切り詰める。サロゲートペアの途中では切らない */
+export const truncateAssistantContent = (content: string): string =>
+  // コードポイントの数は UTF-16 のコード単位の数を超えないので、短ければ数えずに返す
+  content.length <= CHAT_ASSISTANT_MAX_LENGTH
+    ? content
+    : Array.from(content).slice(0, CHAT_ASSISTANT_MAX_LENGTH).join('');
 
 /**
  * 1 回に送る発言の数の上限。直近の 10 往復ぶん（新しい入力を含めて user が 10 件、その間の返事が 9 件）。
@@ -66,7 +76,8 @@ export const validateChat = (body: unknown): ChatValidationResult => {
     if (expected === 'user' && trimmed.length > CHAT_USER_MAX_LENGTH) {
       return { ok: false, error: 'user message is too long' };
     }
-    if (expected === 'assistant' && content.length > CHAT_ASSISTANT_MAX_LENGTH) {
+    // 切り詰め（truncateAssistantContent）と同じく、コードポイントで数える
+    if (expected === 'assistant' && truncateAssistantContent(content) !== content) {
       return { ok: false, error: 'assistant message is too long' };
     }
     messages.push({ role: expected, content: expected === 'user' ? trimmed : content });

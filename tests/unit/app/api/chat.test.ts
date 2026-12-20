@@ -124,6 +124,23 @@ describe('POST /api/chat', () => {
     );
   });
 
+  it('切り詰めはコードポイントで数え、サロゲートペアを途中で切らない（切った返事は次の送信の履歴として通る）', async () => {
+    const long = `あ${'🤖'.repeat(CHAT_ASSISTANT_MAX_LENGTH)}`;
+    create.mockResolvedValue(apiMessage([{ type: 'text', text: long }]));
+
+    const { reply } = (await (await postChat()).json()) as { reply: string };
+
+    expect(reply).toBe(`あ${'🤖'.repeat(CHAT_ASSISTANT_MAX_LENGTH - 1)}`);
+    const next = await postChat({
+      messages: [
+        { role: 'user', content: 'こんにちは' },
+        { role: 'assistant', content: reply },
+        { role: 'user', content: 'つづき' },
+      ],
+    });
+    expect(next.status).toBe(200);
+  });
+
   it('安全のための分類器が断った（stop_reason が refusal）ときは、決まったお詫びの返事を返す', async () => {
     create.mockResolvedValue(apiMessage([], 'refusal'));
 
