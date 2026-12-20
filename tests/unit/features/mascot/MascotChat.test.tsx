@@ -237,6 +237,19 @@ describe('MascotChat', () => {
       expect(await screen.findByText(/ちょっと待ってから、また話しかけて/)).toBeTruthy();
     });
 
+    it('500（サーバーの設定の誤り）なら、送り直しを勧めずに、また今度と知らせる', async () => {
+      fetchMock.mockResolvedValueOnce(respond(500, { error: 'Server misconfiguration' }));
+      const { type, pressEnter } = renderChat();
+
+      type('こんにちは');
+      pressEnter();
+
+      expect(
+        await screen.findByText('いまはお話しできないみたい。また今度話しかけてね。')
+      ).toBeTruthy();
+      expect(screen.getByRole('status').textContent).not.toContain('もう一度送って');
+    });
+
     it('401 なら、今のページへ戻るログインページへのリンクを出す', async () => {
       window.history.replaceState(null, '', '/blog/?q=react');
       fetchMock.mockResolvedValueOnce(respond(401, { error: 'Unauthorized' }));

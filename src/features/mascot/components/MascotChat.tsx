@@ -30,10 +30,14 @@ import {
 /** 表情を切り替えるきっかけ（Mascot が FaceController に伝える） */
 export type ChatFaceEvent = 'chatWait' | 'chatReply' | 'chatError';
 
-/** 返事を受け取れなかった理由。unauthorized はログインの期限切れなど（/api/chat が 401） */
+/**
+ * 返事を受け取れなかった理由。unauthorized はログインの期限切れなど（/api/chat が 401）。
+ * unavailable はサーバーの設定の誤り（500。キーの誤りなど）で、送り直しても直らない
+ */
 type ChatError =
   | { kind: 'unauthorized'; loginHref: string }
   | { kind: 'tooMany' }
+  | { kind: 'unavailable' }
   | { kind: 'failed' };
 
 /** 欄に並べる発言。key に使う番号を持つ（送るときは role と content だけにする） */
@@ -56,6 +60,7 @@ const errorFor = (error: unknown): ChatError => {
     return { kind: 'unauthorized', loginHref: `/auth?callbackUrl=${encodeURIComponent(here)}` };
   }
   if (error instanceof ChatResponseError && error.status === 429) return { kind: 'tooMany' };
+  if (error instanceof ChatResponseError && error.status === 500) return { kind: 'unavailable' };
   return { kind: 'failed' };
 };
 
@@ -247,6 +252,9 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
           <p className={styles.error}>
             たくさんお話ししたから、少し休ませてね。ちょっと待ってから、また話しかけて！
           </p>
+        )}
+        {error?.kind === 'unavailable' && (
+          <p className={styles.error}>いまはお話しできないみたい。また今度話しかけてね。</p>
         )}
         {error?.kind === 'failed' && (
           <p className={styles.error}>うまく話せなかったみたい。もう一度送ってみてね。</p>

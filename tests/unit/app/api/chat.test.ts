@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { APIConnectionError, RateLimitError } from '@anthropic-ai/sdk';
+import { APIConnectionError, APIConnectionTimeoutError, APIError } from '@anthropic-ai/sdk';
 import {
   CHAT_MAX_TOKENS,
   CHAT_MODEL,
@@ -274,19 +274,24 @@ describe('POST /api/chat', () => {
   });
 
   describe('API のエラー', () => {
+    /** API が返したエラー（SDK がステータスから作る本物のクラス） */
+    const apiError = (status: number, type: string) =>
+      APIError.generate(
+        status,
+        { type: 'error', error: { type, message: '投稿はどこで見られる？' } },
+        undefined,
+        new Headers({ 'request-id': 'req_test' })
+      );
+
     it.each([
-      [
-        'RateLimitError',
-        new RateLimitError(
-          429,
-          { type: 'error', error: { type: 'rate_limit_error', message: 'rate limited' } },
-          undefined,
-          new Headers({ 'request-id': 'req_test' })
-        ),
-      ],
+      ['RateLimitError', apiError(429, 'rate_limit_error')],
+      ['InternalServerError', apiError(500, 'api_error')],
+      ['OverloadedError', apiError(529, 'overloaded_error')],
+      ['RequestTimeoutError', apiError(408, 'timeout_error')],
       ['APIConnectionError', new APIConnectionError({ message: 'connection failed' })],
+      ['APIConnectionTimeoutError', new APIConnectionTimeoutError()],
       ['Error', new Error('unexpected')],
-    ])('%s なら 502 を返し、エラーの種類をログに出す', async (name, error) => {
+    ])('一時的な障害（%s）なら 502 を返し、エラーの種類をログに出す', async (name, error) => {
       create.mockRejectedValue(error);
 
       const res = await postChat();
@@ -294,6 +299,52 @@ describe('POST /api/chat', () => {
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({ error: 'Failed to reply' });
       expect(console.error).toHaveBeenCalledWith(expect.stringContaining(name));
+    });
+
+    it.each([
+      ['AuthenticationError', apiError(401, 'authentication_error')],
+      ['PermissionDeniedError', apiError(403, 'permission_error')],
+      ['BadRequestError', apiError(400, 'invalid_request_error')],
+      ['NotFoundError', apiError(404, 'not_found_error')],
+    ])('待っても直らない SDK のエラー（%s）なら 500 を返す', async (name, error) => {
+      create.mockRejectedValue(error);
+
+      const res = await postChat();
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: 'Server misconfiguration' });
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining(name));
+    });
+
+    it('API のエラーは、ステータス・エラーの型・リクエスト ID をログに出し、メッセージは出さない', async () => {
+      create.mockRejectedValue(apiError(529, 'overloaded_error'));
+
+      await postChat();
+
+      const logged = vi.mocked(console.error).mock.calls.flat().join('\n');
+      expect(logged).toContain('status: 529');
+      expect(logged).toContain('type: overloaded_error');
+      expect(logged).toContain('request-id: req_test');
+      expect(logged).not.toContain('投稿はどこで見られる？');
+    });
+
+    it('通信エラーは、原因（fetch failed の cause）のコードをログに出し、メッセージは出さない', async () => {
+      // Node.js（undici）の形: TypeError('fetch failed') の cause に code の付いたエラーがある
+      const socketError = Object.assign(new Error('other side closed: 投稿はどこで見られる？'), {
+        code: 'UND_ERR_SOCKET',
+      });
+      const fetchFailed = new TypeError('fetch failed: 投稿はどこで見られる？', {
+        cause: socketError,
+      });
+      create.mockRejectedValue(
+        new APIConnectionError({ message: 'Connection failed', cause: fetchFailed })
+      );
+
+      await postChat();
+
+      const logged = vi.mocked(console.error).mock.calls.flat().join('\n');
+      expect(logged).toContain('APIConnectionError (code: UND_ERR_SOCKET)');
+      expect(logged).not.toContain('投稿はどこで見られる？');
     });
 
     it('ログに送った発言を含めない', async () => {
