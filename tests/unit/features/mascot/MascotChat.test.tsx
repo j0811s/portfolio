@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MascotChat } from '@/src/features/mascot/components/MascotChat';
@@ -87,6 +87,25 @@ describe('MascotChat', () => {
     expect(onFace).toHaveBeenLastCalledWith('chatReply');
     const live = document.querySelector('[aria-live="polite"]');
     expect(live?.textContent).toBe('こんにちは！');
+  });
+
+  it('同じ文の返事が続いても、読み上げの器の中身を入れ替えて読み上げ直す', async () => {
+    const { type, pressEnter } = renderChat();
+    const live = document.querySelector('[aria-live="polite"]');
+
+    type('ひとつめ');
+    pressEnter();
+    await waitFor(() => expect(screen.queryByText('考え中…')).toBeNull());
+    const first = live?.firstChild;
+    expect(live?.textContent).toBe('こんにちは！');
+
+    type('ふたつめ');
+    pressEnter();
+    await waitFor(() => expect(screen.queryByText('考え中…')).toBeNull());
+
+    expect(within(screen.getByRole('list')).getAllByText('こんにちは！')).toHaveLength(2);
+    expect(live?.textContent).toBe('こんにちは！');
+    expect(live?.firstChild).not.toBe(first);
   });
 
   it('送るボタンでも送れる', async () => {

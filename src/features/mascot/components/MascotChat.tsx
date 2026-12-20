@@ -119,7 +119,7 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ChatError | null>(null);
   // 読み上げる最新の返事（読み上げ用の器は常に置き、中身だけを差し替える）
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState<Entry | null>(null);
 
   // 開いたら入力欄へフォーカスを移す。閉じたら（アンマウント）待っている取得を取り消す
   useEffect(() => {
@@ -173,8 +173,9 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
         throw new Error('/api/chat returned no reply');
       }
 
-      setEntries([...sent, { id: nextIdRef.current++, role: 'assistant', content: reply }]);
-      setAnnouncement(reply);
+      const replyEntry: Entry = { id: nextIdRef.current++, role: 'assistant', content: reply };
+      setEntries([...sent, replyEntry]);
+      setAnnouncement(replyEntry);
       onFace('chatReply');
     } catch (cause) {
       // 閉じて取り消したときは何もしない（もう表示していない）。時間切れは失敗として知らせる
@@ -254,7 +255,8 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
       </ol>
       {/* 返事を読み上げる。器は常に置き、中身だけを差し替える（後から器ごと足すと読み上げられないことがある） */}
       <div aria-live="polite" className="sr-only">
-        {announcement}
+        {/* 発言ごとに key を変えて要素を入れ替える。同じ文の返事が続いても、文字が変わらないと読み上げられないため */}
+        {announcement && <span key={announcement.id}>{announcement.content}</span>}
       </div>
       <div role="status" className={styles.status}>
         {error?.kind === 'unauthorized' && (
