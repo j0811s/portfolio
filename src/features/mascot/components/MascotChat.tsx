@@ -20,15 +20,13 @@ import {
   type ChatPlacement,
   placeChatPanel,
 } from '@/src/features/mascot/libs/chatPlacement';
+import type { ChatFaceEvent } from '@/src/features/mascot/libs/faceController';
 import styles from '@/src/features/mascot/styles/MascotChat.module.css';
 import {
   CHAT_MAX_MESSAGES,
   CHAT_USER_MAX_LENGTH,
   type ChatMessage,
 } from '@/src/libs/chat/validateChat';
-
-/** 表情を切り替えるきっかけ（Mascot が FaceController に伝える） */
-export type ChatFaceEvent = 'chatWait' | 'chatReply' | 'chatError';
 
 /**
  * 返事を受け取れなかった理由。unauthorized はログインの期限切れなど（/api/chat が 401）。

@@ -16,6 +16,9 @@ export type FaceEvent =
   /** 返事を待っている途中でチャット欄が閉じた */
   | 'chatCancel';
 
+/** チャット欄（MascotChat）が伝える表情のきっかけ。閉じたとき（chatCancel）は欄ではなく MascotChatBridge が伝える */
+export type ChatFaceEvent = Extract<FaceEvent, 'chatWait' | 'chatReply' | 'chatError'>;
+
 type Active = {
   /** この表情を出したイベント（after の判定に使う） */
   event: FaceEvent;

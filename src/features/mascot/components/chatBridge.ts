@@ -1,7 +1,6 @@
 import { createRef } from 'react';
-import type { ChatFaceEvent } from '@/src/features/mascot/components/MascotChat';
 import { type ChatAnchor, sameChatAnchor } from '@/src/features/mascot/libs/chatPlacement';
-import type { FaceController } from '@/src/features/mascot/libs/faceController';
+import type { ChatFaceEvent, FaceController } from '@/src/features/mascot/libs/faceController';
 import type { Point, Viewport } from '@/src/features/mascot/libs/placement';
 import type { TripController } from '@/src/features/mascot/libs/trip';
 
