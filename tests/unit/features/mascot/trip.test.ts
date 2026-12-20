@@ -755,3 +755,133 @@ describe('TripController（スクロール中の足踏み）', () => {
     expect(c.update(t0 + 300, env)).toMatchObject({ state: 'home', walking: false });
   });
 });
+
+describe('TripController（話す）', () => {
+  /** 話しているときの姿（家にいて、ポインターの方を向き、記号を出さない） */
+  const talking = {
+    state: 'talk',
+    x: 0,
+    y: 0,
+    facing: null,
+    walking: false,
+    face: null,
+    mark: null,
+    asleep: false,
+    lying: false,
+    lookAround: false,
+  };
+
+  it('家で起きているときは isHome で、talk ですぐ話す姿になる', () => {
+    const c = new TripController(t0);
+    c.update(t0, env);
+    expect(c.isHome()).toBe(true);
+
+    c.talk(t0 + 1000);
+
+    expect(c.update(t0 + 1000, env)).toMatchObject(talking);
+    expect(c.isHome()).toBe(false);
+  });
+
+  it('眠っているときにタップされると（pointerdown の操作で寝ぼけてから）、寝ぼけをやめてすぐ話す', () => {
+    const c = new TripController(t0);
+    const now = t0 + SLEEP_MS + 1000;
+    expect(run(c, t0, now, env)).toMatchObject({ asleep: true, lying: true });
+    // 体を押した pointerdown は window にも届き、操作として先に伝わる
+    c.activity(now, 0);
+    expect(c.isHome()).toBe(true);
+
+    c.talk(now + 100);
+
+    expect(c.update(now + 100, env)).toMatchObject(talking);
+  });
+
+  it('話しているあいだは、操作があっても出かけず眠らず、動きを減らす設定でも家に戻さない', () => {
+    const c = new TripController(t0);
+    c.talk(t0);
+    c.activity(t0 + 1000, 10);
+    c.scroll(t0 + 1000);
+    const later = t0 + OUT_MS + SLEEP_MS + 60_000;
+    expect(run(c, t0, later, env)).toMatchObject(talking);
+    expect(run(c, later, later + 30_000, { ...env, reduced: true })).toMatchObject(talking);
+  });
+
+  it('endTalk で家に入り、そこから OUT_MS で出かけ、SLEEP_MS で眠る', () => {
+    const c = new TripController(t0);
+    c.talk(t0);
+    const endAt = t0 + 90_000;
+    run(c, t0, endAt, env);
+
+    c.endTalk(endAt);
+
+    expect(c.update(endAt, env)).toMatchObject({ state: 'home', x: 0, asleep: false });
+    expect(c.update(endAt + OUT_MS - 1, env).state).toBe('home');
+    expect(c.update(endAt + OUT_MS, env).state).toBe('walkOut');
+
+    const sleepy = new TripController(t0);
+    sleepy.talk(t0);
+    sleepy.endTalk(endAt);
+    expect(sleepy.update(endAt + SLEEP_MS - 1, { ...env, reduced: true }).asleep).toBe(false);
+    expect(sleepy.update(endAt + SLEEP_MS, { ...env, reduced: true }).asleep).toBe(true);
+  });
+
+  it('出かけているときに話しかけられると、家へ歩いて帰り、着いたら話す', () => {
+    const c = new TripController(t0);
+    const { now } = advanceUntil(c, env, t0, (p) => p.state === 'walkOut' && p.x > 20);
+    expect(c.isHome()).toBe(false);
+
+    c.talk(now);
+
+    expect(c.update(now + FRAME, env).state).toBe('walkHome');
+    const arrived = advanceUntil(c, env, now + FRAME, (p) => p.state !== 'walkHome');
+    expect(arrived.pose).toMatchObject(talking);
+  });
+
+  it('覗いているときに話しかけられると、ウインクして引っ込んでから帰ってきて話す', () => {
+    const { c, now } = peekingAt();
+
+    c.talk(now);
+
+    expect(c.update(now, env).state).toBe('wink');
+    const arrived = advanceUntil(c, env, now, (p) => p.state === 'talk' || p.state === 'home');
+    expect(arrived.pose).toMatchObject(talking);
+  });
+
+  it('帰る途中で endTalk されたら、着いても話さずに家に入る', () => {
+    const c = new TripController(t0);
+    const { now } = advanceUntil(c, env, t0, (p) => p.state === 'walkOut' && p.x > 20);
+    c.talk(now);
+    c.endTalk(now + FRAME);
+
+    const arrived = advanceUntil(c, env, now + FRAME, (p) => p.state !== 'walkHome');
+    expect(arrived.pose.state).toBe('home');
+  });
+
+  it('つままれている・滑っているあいだは話さない。話しているときにつままれたら held になり、endTalk では変わらない', () => {
+    const c = new TripController(t0);
+    c.hold(t0);
+    c.talk(t0 + 100);
+    expect(c.update(t0 + 100, env).state).toBe('held');
+    c.throw(t0 + 200);
+    c.talk(t0 + 300);
+    expect(c.update(t0 + 300, env).state).toBe('thrown');
+
+    const d = new TripController(t0);
+    d.talk(t0);
+    d.hold(t0 + 100);
+    d.endTalk(t0 + 200);
+    expect(d.update(t0 + 200, env).state).toBe('held');
+    // 置いたあとも話さない（ドラッグで閉じた）
+    d.place(t0 + 300);
+    expect(d.update(t0 + 300, env).state).toBe('home');
+  });
+
+  it('帰る途中につままれて置かれたら、話さずに家に入る', () => {
+    const c = new TripController(t0);
+    const { now } = advanceUntil(c, env, t0, (p) => p.state === 'walkOut' && p.x > 20);
+    c.talk(now);
+    c.hold(now + FRAME);
+    c.place(now + FRAME + FRAME);
+
+    expect(c.update(now + FRAME + FRAME, env).state).toBe('home');
+  });
+});

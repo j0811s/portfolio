@@ -61,7 +61,9 @@ export type TripState =
   /** 投げられて滑っている。ずれは 0 で、位置は呼び出し側（ドラッグ）が持つ */
   | 'thrown'
   /** 投げられて止まり、目を回している。ずれは 0（DIZZY_MS のあと home） */
-  | 'dizzy';
+  | 'dizzy'
+  /** 話しかけられて、チャット欄が開いている。家にいて（ずれは 0）、出かけず眠らない（endTalk で home） */
+  | 'talk';
 
 export type TripEnv = {
   viewportW: number;
@@ -112,6 +114,7 @@ const LOOKS: Record<Exclude<TripState, 'wake'>, Look> = {
   held: { facing: 0, walking: true, face: 'surprise', mark: null },
   thrown: { facing: 0, walking: false, face: 'surprise', mark: null },
   dizzy: { facing: 0, walking: false, face: 'dizzy', mark: null },
+  talk: { facing: null, walking: false, face: null, mark: null },
 };
 
 /** 1 ドット（2 の倍数）に丸める。max を超えないよう、max 以下の最大の 2 の倍数までに収める（value・max は 0 以上） */
@@ -141,6 +144,8 @@ export class TripController {
   private leaving = false;
   /** 覗き終わった流れで自分から帰ってきた（次の操作まで出かけない） */
   private selfReturned = false;
+  /** 話しかけられたが、まだ家に着いていない。次に家に入るとき、home の代わりに talk に入る */
+  private talkPending = false;
   /** 最後にスクロールした時刻。家で起きているあいだ、ここから SCROLL_WALK_MS は足踏みする */
   private scrolledAt = Number.NEGATIVE_INFINITY;
   /** 直近の update の環境。activity が外の位置を知るために持つ */
@@ -183,7 +188,7 @@ export class TripController {
         this.enter('walkHome', now);
         break;
       default:
-        // lost・caught・wink・wake・walkHome・held・thrown・dizzy は今の状態を続ける
+        // lost・caught・wink・wake・walkHome・held・thrown・dizzy・talk は今の状態を続ける
         break;
     }
   }
@@ -196,12 +201,39 @@ export class TripController {
     if (this.state === 'home') this.scrolledAt = now;
   }
 
+  /** 家にいる（起きていても、眠っていても、寝ぼけていても）。体のタップで話しかけられるかの判定に使う */
+  isHome(): boolean {
+    return this.state === 'home' || this.state === 'wake';
+  }
+
+  /**
+   * 話しかけられた（チャット欄が開いた）。家にいれば（眠っていても）すぐ talk に入る。
+   * 出かけているときは、操作があったときと同じく家へ帰り始め（覗いていればウインクしてから）、家に着いたら talk に入る。
+   * つままれている・滑っている間は何もしない（ドラッグが始まると呼び出し側がチャット欄を閉じる）
+   */
+  talk(now: number): void {
+    if (this.state === 'held' || this.state === 'thrown' || this.state === 'talk') return;
+    this.activity(now, null);
+    this.talkPending = true;
+    if (this.isHome()) this.enter('home', now);
+  }
+
+  /**
+   * 話し終えた（チャット欄が閉じた）。talk なら place と同じく家に入り、OUT_MS・SLEEP_MS を数え直す。
+   * まだ帰る途中なら、家に着いても talk に入らない。それ以外の状態（ドラッグで閉じたときの held など）は変えない
+   */
+  endTalk(now: number): void {
+    this.talkPending = false;
+    if (this.state === 'talk') this.place(now);
+  }
+
   /** つままれた。どの状態からでも held に入り、ずれを 0 にする（つまんでいる間の位置は呼び出し側が持つ） */
   hold(now: number): void {
     this.x = 0;
     this.y = 0;
     this.leaving = false;
     this.selfReturned = false;
+    this.talkPending = false;
     this.enter('held', now);
   }
 
@@ -211,6 +243,7 @@ export class TripController {
     this.y = 0;
     this.leaving = false;
     this.selfReturned = false;
+    this.talkPending = false;
     this.enter('thrown', now);
   }
 
@@ -223,6 +256,7 @@ export class TripController {
     this.y = 0;
     this.leaving = false;
     this.selfReturned = false;
+    this.talkPending = false;
     this.lastActive = now;
     this.enter(options.dizzy ? 'dizzy' : 'home', now);
   }
@@ -239,7 +273,8 @@ export class TripController {
       this.state === 'wake' ||
       this.state === 'held' ||
       this.state === 'thrown' ||
-      this.state === 'dizzy';
+      this.state === 'dizzy' ||
+      this.state === 'talk';
     if (env.reduced && !resting) {
       this.x = 0;
       this.y = 0;
@@ -255,7 +290,11 @@ export class TripController {
   }
 
   private enter(state: TripState, now: number): void {
-    this.state = state;
+    // 話しかけられて帰ってきた（寝ぼけ・迷子・目を回すのが終わった、動きを減らす設定で家に戻されたときも）なら、
+    // 家に入る代わりに talk に入る
+    const talking = state === 'home' && this.talkPending;
+    if (talking) this.talkPending = false;
+    this.state = talking ? 'talk' : state;
     this.enteredAt = now;
   }
 
@@ -364,6 +403,7 @@ export class TripController {
         break;
       case 'held':
       case 'thrown':
+      case 'talk':
         this.x = 0;
         this.y = 0;
         break;
