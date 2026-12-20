@@ -2,21 +2,31 @@
 @layer reset, variables, base, components, feature, page, utilities, overwrite;
 
 @layer feature {
-  /* マスコットの頭の上に出す吹き出し。位置・幅・高さの上限は MascotChat が style に書く（libs/chatPlacement.ts の placeChatPanel）。
+  /* マスコットの頭の上に出す吹き出し（モーダルでない dialog）。位置・幅・高さの上限は MascotChat が style に書く（libs/chatPlacement.ts の placeChatPanel）。
+     base 層の dialog（ドロワーメニュー向けの全画面・中央寄せ・トランジション）と、UA の dialog の位置・枠を打ち消す。
      マスコット（z-index 9990）より上、ヘッダー（10000）より下 */
   /* 高さが足りないときは発言の並び（.log）が縮んでスクロールする。
      欄そのものは overflow を変えない（変えると、欄の外に出す吹き出しのしっぽが切れる） */
   .panel {
     position: fixed;
+    inset: auto;
     z-index: 9991;
     display: flex;
     flex-direction: column;
+    justify-content: normal;
     gap: 0.5rem;
+    height: auto;
+    max-width: none;
+    margin: 0;
     padding: 0.75rem;
+    overflow: visible;
+    overscroll-behavior: auto;
     color: var(--text-primary);
     background-color: var(--bg-primary);
+    border: none;
     border-radius: 16px;
     box-shadow: var(--neumorphism-shadow);
+    transition: none;
   }
 
   /* 吹き出しのしっぽ。マスコットの上に置いたときだけ、--tail-x（欄の左からマスコットの中心まで。MascotChat が書く）に出す */

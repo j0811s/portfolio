@@ -776,10 +776,12 @@ describe('TripController（話す）', () => {
     c.update(t0, env);
     expect(c.isHome()).toBe(true);
 
-    c.talk(t0 + 1000);
+    expect(c.talk(t0 + 1000)).toBe(true);
 
     expect(c.update(t0 + 1000, env)).toMatchObject(talking);
     expect(c.isHome()).toBe(false);
+    // もう話しているときも true（チャット欄を開いたままにする）
+    expect(c.talk(t0 + 2000)).toBe(true);
   });
 
   it('眠っているときにタップされると（pointerdown の操作で寝ぼけてから）、寝ぼけをやめてすぐ話す', () => {
@@ -829,7 +831,7 @@ describe('TripController（話す）', () => {
     const { now } = advanceUntil(c, env, t0, (p) => p.state === 'walkOut' && p.x > 20);
     expect(c.isHome()).toBe(false);
 
-    c.talk(now);
+    expect(c.talk(now)).toBe(true);
 
     expect(c.update(now + FRAME, env).state).toBe('walkHome');
     const arrived = advanceUntil(c, env, now + FRAME, (p) => p.state !== 'walkHome');
@@ -859,10 +861,10 @@ describe('TripController（話す）', () => {
   it('つままれている・滑っているあいだは話さない。話しているときにつままれたら held になり、endTalk では変わらない', () => {
     const c = new TripController(t0);
     c.hold(t0);
-    c.talk(t0 + 100);
+    expect(c.talk(t0 + 100)).toBe(false);
     expect(c.update(t0 + 100, env).state).toBe('held');
     c.throw(t0 + 200);
-    c.talk(t0 + 300);
+    expect(c.talk(t0 + 300)).toBe(false);
     expect(c.update(t0 + 300, env).state).toBe('thrown');
 
     const d = new TripController(t0);

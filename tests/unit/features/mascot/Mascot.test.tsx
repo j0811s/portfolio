@@ -1521,6 +1521,19 @@ describe('Mascot', () => {
       expect(tripState()).toBe('held');
     });
 
+    it('つままれているあいだは、ボタンを押しても開かない', () => {
+      const { hit, talkButton } = parts();
+      act(() => {
+        fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 50, clientY: 740 });
+        fireEvent.pointerMove(hit, { pointerId: 1, buttons: 1, clientX: 70, clientY: 700 });
+      });
+
+      act(() => fireEvent.click(talkButton));
+
+      expect(dialog()).toBeNull();
+      expect(tripState()).toBe('held');
+    });
+
     it('返事を待つあいだは読み込み中の顔、届いたらにっこり', async () => {
       const { hit } = parts();
       act(() => tap(hit));

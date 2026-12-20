@@ -209,13 +209,15 @@ export class TripController {
   /**
    * 話しかけられた（チャット欄が開いた）。家にいれば（眠っていても）すぐ talk に入る。
    * 出かけているときは、操作があったときと同じく家へ帰り始め（覗いていればウインクしてから）、家に着いたら talk に入る。
-   * つままれている・滑っている間は何もしない（ドラッグが始まると呼び出し側がチャット欄を閉じる）
+   * つままれている・滑っている間は何もせず false を返す（チャット欄を開かない。ドラッグが始まると呼び出し側が閉じる）
    */
-  talk(now: number): void {
-    if (this.state === 'held' || this.state === 'thrown' || this.state === 'talk') return;
+  talk(now: number): boolean {
+    if (this.state === 'held' || this.state === 'thrown') return false;
+    if (this.state === 'talk') return true;
     this.activity(now, null);
     this.talkPending = true;
     if (this.isHome()) this.enter('home', now);
+    return true;
   }
 
   /**

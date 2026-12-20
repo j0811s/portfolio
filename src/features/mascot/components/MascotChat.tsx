@@ -156,7 +156,8 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
       onFace('chatError');
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
-      if (!controller.signal.aborted) setPending(false);
+      // 閉じて取り消したあと（アンマウント後）の更新は React が無視する
+      setPending(false);
     }
   };
 
@@ -174,7 +175,7 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
     void send();
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
     event.preventDefault();
     onClose();
@@ -183,8 +184,10 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
   const placement = placeChatPanel(anchor);
 
   return (
-    <div
-      role="dialog"
+    // モーダルにしない（ページの操作を止めない）ため、showModal() ではなく open で開いたまま描き、閉じるときは要素ごと外す。
+    // Escape はモーダルでないと閉じないので、自分で受け持つ
+    <dialog
+      open
       aria-labelledby={titleId}
       className={clsx(styles.panel, placement.tailX !== null && styles.withTail)}
       style={placementStyle(placement)}
@@ -268,6 +271,6 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
           </CtaActionButton>
         </div>
       </form>
-    </div>
+    </dialog>
   );
 }
