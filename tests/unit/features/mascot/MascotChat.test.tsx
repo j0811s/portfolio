@@ -187,6 +187,34 @@ describe('MascotChat', () => {
       expect(screen.queryByText('うまく話せなかったみたい。もう一度送ってみてね。')).toBeNull();
     });
 
+    it('待っているあいだに打った文があれば、送れなかった発言をその前に戻す', async () => {
+      let resolve: (value: unknown) => void = () => {};
+      fetchMock.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+      const { type, pressEnter, input } = renderChat();
+
+      type('ひとつめ');
+      pressEnter();
+      type('ふたつめ');
+      await act(async () => resolve(respond(502, { error: 'Failed to reply' })));
+
+      expect((input as HTMLTextAreaElement).value).toBe('ひとつめ\nふたつめ');
+    });
+
+    it('戻した文が 500 文字を超えたら、500 文字に収める（サロゲートペアを切らない）', async () => {
+      let resolve: (value: unknown) => void = () => {};
+      fetchMock.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+      const { type, pressEnter, input } = renderChat();
+
+      const failed = 'あ'.repeat(300);
+      type(failed);
+      pressEnter();
+      // 先頭から 500 コード単位目が 🤖 の前半（上位サロゲート）にあたる
+      type(`${'い'.repeat(198)}🤖🤖`);
+      await act(async () => resolve(respond(502, { error: 'Failed to reply' })));
+
+      expect((input as HTMLTextAreaElement).value).toBe(`${failed}\n${'い'.repeat(198)}`);
+    });
+
     it('通信エラーでも同じく知らせる', async () => {
       fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
       const { type, pressEnter } = renderChat();

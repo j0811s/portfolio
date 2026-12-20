@@ -59,6 +59,18 @@ const errorFor = (error: unknown): ChatError => {
   return { kind: 'failed' };
 };
 
+/**
+ * 送れなかった発言を、待っているあいだに打った文の前に戻す。
+ * textarea の maxLength はコードから入れた値を切らないため、同じ数え方（UTF-16 のコード単位）で上限に収める。
+ * 切り口でサロゲートペアの片方だけを残さない
+ */
+const restoreFailedInput = (failed: string, current: string): string => {
+  const restored = current ? `${failed}\n${current}` : failed;
+  if (restored.length <= CHAT_USER_MAX_LENGTH) return restored;
+  const cut = restored.slice(0, CHAT_USER_MAX_LENGTH);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+};
+
 /** 位置をスタイルにする。top のときは、画面の下からの距離を上からの距離に直す（fixed の 100% は画面の高さ） */
 const placementStyle = (p: ChatPlacement): CSSProperties => ({
   left: `${p.left}px`,
@@ -81,8 +93,8 @@ type MascotChatProps = {
  * マスコットの頭の上に出す、吹き出しのチャット欄（モーダルではないダイアログ）。
  *
  * 履歴はこのコンポーネントの state だけに持ち、閉じると消える（開くたびに新しいおしゃべりになる）。
- * 送るのは直近の CHAT_MAX_MESSAGES 件（10 往復）だけ。返事を受け取れなかったときは、送った発言を履歴から外して入力欄に戻す
- * （user が続く履歴はサーバーが 400 で弾くため）。閉じたら（アンマウント）、待っている返事の取得を取り消す
+ * 送るのは直近の CHAT_MAX_MESSAGES 件（10 往復）だけ。返事を受け取れなかったときは、送った発言を履歴から外して入力欄の先頭に戻す
+ * （user が続く履歴はサーバーが 400 で弾くため。待っているあいだに打った文はその後ろに残す）。閉じたら（アンマウント）、待っている返事の取得を取り消す
  */
 export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProps) {
   const titleId = useId();
@@ -151,7 +163,7 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
       // 原因（ステータス・通信エラー）を後から追えるよう残す。発言の中身は含めない
       console.warn('[MascotChat] /api/chat から返事を受け取れませんでした', cause);
       setEntries(entries);
-      setInput((current) => current || trimmed);
+      setInput((current) => restoreFailedInput(trimmed, current));
       setError(errorFor(cause));
       onFace('chatError');
     } finally {
