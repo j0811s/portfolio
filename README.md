@@ -93,7 +93,7 @@ npm run e2e:codegen  # E2E テスト自動生成
 | `/blog/archive/[year]/` | 年別アーカイブ（`page/[num]/` でページ送り） |
 | `/blog/categories/`・`/blog/tags/`・`/blog/archive/` | 一覧ページは持たず、404 を返す（`noindex`） |
 | `/blog/search/` | `/blog/?q=` へリダイレクト（旧検索結果URL） |
-| `/resume/` | 職務経歴書（経歴用 microCMS の `careers`・`resume`・スキルから生成） |
+| `/resume/` | 職務経歴書（経歴用 microCMS の `careers`・`resume`・スキルから生成）。ドロワー・フッター・404 の端末からはリンクせず、URL を知っている人だけが開く |
 | `/resume/agent/`・`/resume/index.md` | 職務経歴書を Markdown で表示（agent view）・生の Markdown |
 | `/blog/[postId]/agent/`・`/blog/[postId]/index.md` | 記事を Markdown で表示（agent view）・生の Markdown |
 | `/contact/` | お問い合わせフォーム |
