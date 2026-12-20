@@ -15,6 +15,7 @@ import {
   CHAT_MODEL,
   CHAT_REFUSAL_REPLY,
   MASCOT_SYSTEM_PROMPT,
+  mockChatReply,
 } from '@/src/libs/chat/mascotPrompt';
 // next/navigation の unstable_rethrow も内部で使っている判定関数。公開 API ではないため、
 // Next.js の更新で壊れていないことを tests/unit/app/api の「本物の notFound()」のテストで確かめる
@@ -249,6 +250,13 @@ app.post('/chat', async (c) => {
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
+    // 本番以外（next dev など）では、キーが無くても画面を確かめられるよう、API を呼ばずにモックの返事を返す。
+    // 本番（Vercel・e2e のサーバー）では設定漏れなので 500 にする
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn('[chat] ANTHROPIC_API_KEY が未設定のため、モックの返事を返します');
+      const last = result.value.messages[result.value.messages.length - 1];
+      return c.json({ reply: mockChatReply(last.content) });
+    }
     console.error('[chat] 環境変数が未設定です: ANTHROPIC_API_KEY');
     return c.json({ error: 'Server misconfiguration' }, 500);
   }

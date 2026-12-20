@@ -16,6 +16,20 @@ export const CHAT_MAX_TOKENS = 1000;
 export const CHAT_REFUSAL_REPLY =
   'ごめんね、そのお話にはこたえられないんだ。サイトのことや、ほかのお話ならよろこんで！';
 
+/** モックの返事に添える、最後の発言の先頭の文字数（コードポイントで数える。絵文字などを途中で割らない） */
+const MOCK_ECHO_LENGTH = 30;
+
+/**
+ * ANTHROPIC_API_KEY が無い開発環境（本番以外）で、Claude API を呼ばずに返すモックの返事。
+ * 本物の返事と取り違えないよう、モックであることを先頭に書き、最後の発言の先頭を添える
+ */
+export const mockChatReply = (lastUserContent: string): string => {
+  const chars = [...lastUserContent];
+  const echo = chars.slice(0, MOCK_ECHO_LENGTH).join('');
+  const ellipsis = chars.length > MOCK_ECHO_LENGTH ? '…' : '';
+  return `（モックの返事）APIキーを設定すると、ここに本物の返事が出るよ。「${echo}${ellipsis}」って話しかけてくれたんだね。`;
+};
+
 /**
  * サイトの案内として答えてよいページ。ここに無いページ（導線を隠している職務経歴書など）には触れさせない。
  * ページを足したり名前を変えたりしたら、ここも合わせて直す

@@ -154,7 +154,8 @@ describe('POST /api/chat', () => {
     expect(AnthropicMock).not.toHaveBeenCalled();
   });
 
-  it('ANTHROPIC_API_KEY が未設定なら 500 を返し、変数名だけをログに出してクライアントを作らない', async () => {
+  it('本番で ANTHROPIC_API_KEY が未設定なら 500 を返し、変数名だけをログに出してクライアントを作らない', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('ANTHROPIC_API_KEY', undefined);
 
     const res = await postChat();
@@ -163,6 +164,43 @@ describe('POST /api/chat', () => {
     expect(await res.json()).toEqual({ error: 'Server misconfiguration' });
     expect(AnthropicMock).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('ANTHROPIC_API_KEY'));
+  });
+
+  describe('本番以外で ANTHROPIC_API_KEY が未設定のとき（モックの返事）', () => {
+    beforeEach(() => {
+      vi.stubEnv('NODE_ENV', 'development');
+      vi.stubEnv('ANTHROPIC_API_KEY', undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    it('API を呼ばずに、モックだと分かる返事に最後の発言の先頭を添えて返す', async () => {
+      const res = await postChat();
+
+      expect(res.status).toBe(200);
+      const { reply } = (await res.json()) as { reply: string };
+      expect(reply).toMatch(/^（モックの返事）/);
+      expect(reply).toContain('「投稿はどこで見られる？」');
+      expect(AnthropicMock).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('最後の発言が 30 文字を超えたら、先頭の 30 文字（コードポイント）だけを添える', async () => {
+      const long = `${'🤖'.repeat(29)}あいうえお`;
+
+      const res = await postChat({ messages: [{ role: 'user', content: long }] });
+
+      const { reply } = (await res.json()) as { reply: string };
+      expect(reply).toContain(`「${'🤖'.repeat(29)}あ…」`);
+    });
+
+    it('認証・検証・レート制限はいつもどおり先に確かめる', async () => {
+      expect((await postChat({ messages: [] })).status).toBe(400);
+      for (let i = 0; i < 10; i++) expect((await postChat()).status).toBe(200);
+      expect((await postChat()).status).toBe(429);
+
+      getServerSession.mockResolvedValue(null);
+      expect((await postChat()).status).toBe(401);
+    });
   });
 
   describe('入力の検証', () => {
