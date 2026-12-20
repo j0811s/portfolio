@@ -50,3 +50,23 @@ export const jstYearOf = (iso: string): string => toJstDateParts(iso).year;
 /** 2 つの日時が日本時間で同じ日か */
 export const isSameJstDate = (a: string, b: string): boolean =>
   formatJstDate(a, '-') === formatJstDate(b, '-');
+
+const jstHourFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Tokyo',
+  hour: 'numeric',
+  hourCycle: 'h23',
+});
+
+/**
+ * 時刻（エポックミリ秒）の、日本時間の時（0〜23）。ナビの部屋の窓の空（昼・夕方・夜）を決める。
+ * 解釈できない時刻は `RangeError` を投げる。
+ *
+ * @example jstHourOf(Date.parse('2026-01-01T15:00:00.000Z')) // 0
+ */
+export const jstHourOf = (epochMs: number): number => {
+  const hour = jstHourFormatter
+    .formatToParts(new Date(epochMs))
+    .find((part) => part.type === 'hour');
+  if (!hour) throw new RangeError('Missing hour in formatted date');
+  return Number(hour.value);
+};
