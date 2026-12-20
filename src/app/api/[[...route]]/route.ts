@@ -337,6 +337,10 @@ app.post('/chat', async (c) => {
     console.error(`[chat] 返事に文章がありませんでした: stop_reason=${message.stop_reason}`);
     return c.json({ error: 'Failed to reply' }, 502);
   }
+  if (message.stop_reason === 'max_tokens') {
+    // 途中で切れた返事もそのまま返す。続くようなら CHAT_MAX_TOKENS か effort を見直す
+    console.warn('[chat] 返事が max_tokens で切れました');
+  }
   // 返事は次の送信で履歴として戻ってくるため、validateChat が受け付ける長さに収める
   return c.json({ reply: reply.slice(0, CHAT_ASSISTANT_MAX_LENGTH) });
 });

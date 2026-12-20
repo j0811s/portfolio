@@ -133,6 +133,17 @@ describe('POST /api/chat', () => {
     expect(await res.json()).toEqual({ reply: CHAT_REFUSAL_REPLY });
   });
 
+  it('max_tokens で切れても文章があれば返し、切れたことをログに出す', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    create.mockResolvedValue(apiMessage([{ type: 'text', text: 'えっとね、' }], 'max_tokens'));
+
+    const res = await postChat();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ reply: 'えっとね、' });
+    expect(console.warn).toHaveBeenCalledWith('[chat] 返事が max_tokens で切れました');
+  });
+
   it('考えるだけで上限を使い切り、文章が無いときは 502 を返す', async () => {
     create.mockResolvedValue(apiMessage([{ type: 'thinking', thinking: '' }], 'max_tokens'));
 
