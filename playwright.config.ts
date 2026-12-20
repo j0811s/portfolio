@@ -26,6 +26,8 @@ export default defineConfig({
         NODE_ENV: 'production',
         // モックが外れても本物のメールを送らないよう、Resend のキーを空にする
         RESEND_API_KEY: '',
+        // 同じく、マスコットのチャットのモックが外れても本物の Claude API を呼ばない（/api/chat は 500 を返す）
+        ANTHROPIC_API_KEY: '',
         // ログイン後のリダイレクト先を e2e 用ポートに合わせる
         NEXTAUTH_URL: E2E_BASE_URL,
         // 本番のアナリティクスにテストのページビューを送らないよう、GTM・GA を読み込ませない

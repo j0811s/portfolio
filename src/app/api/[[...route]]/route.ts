@@ -2,11 +2,20 @@ import { cookies, draftMode } from 'next/headers';
 import { Hono, type Context } from 'hono';
 import { handle } from '@hono/vercel';
 import { Resend } from 'resend';
+import Anthropic, { APIError } from '@anthropic-ai/sdk';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/src/app/api/auth/[...nextauth]/route';
 import { fetchBlogList } from '@/src/libs/microcms/blog';
 import { buildSearchFilters } from '@/src/libs/blog/buildSearchFilters';
 import { validateContact } from '@/src/libs/contact/validateContact';
+import { createRateLimiter } from '@/src/libs/chat/rateLimiter';
+import { CHAT_ASSISTANT_MAX_LENGTH, validateChat } from '@/src/libs/chat/validateChat';
+import {
+  CHAT_MAX_TOKENS,
+  CHAT_MODEL,
+  CHAT_REFUSAL_REPLY,
+  MASCOT_SYSTEM_PROMPT,
+} from '@/src/libs/chat/mascotPrompt';
 // next/navigation の unstable_rethrow も内部で使っている判定関数。公開 API ではないため、
 // Next.js の更新で壊れていないことを tests/unit/app/api の「本物の notFound()」のテストで確かめる
 import {
@@ -188,6 +197,99 @@ app.post('/contact', async (c) => {
   }
 
   return c.json({ success: true });
+});
+
+/**
+ * マスコットのチャットの回数の上限（クライアントの IP ごとに 1 分 10 回）。
+ * このサーバーのインスタンスのメモリで数えるため、Vercel で複数のインスタンスに分かれたり、インスタンスが入れ替わったりすると
+ * 数えきれない（使いすぎを抑える目安で、確実な上限ではない）
+ */
+const chatLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
+
+/**
+ * レート制限に使うクライアントの IP。Vercel は x-forwarded-for を自分で付け直す（クライアントが送った値で偽れない）ため、
+ * その先頭を使う。取れないときは 1 つの key にまとめて数える
+ */
+const clientIp = (c: Context): string =>
+  c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+
+/**
+ * SDK のエラーを、ログに出せる形（エラーの種類・ステータス・リクエスト ID）にする。
+ * メッセージには送った発言が含まれうるため出さない
+ */
+const describeChatError = (error: unknown): string => {
+  if (error instanceof APIError) {
+    return `${error.name} (status: ${error.status ?? 'none'}, request-id: ${error.requestID ?? 'none'})`;
+  }
+  return error instanceof Error ? error.name : 'Unknown error';
+};
+
+// マスコットのチャット
+app.post('/chat', async (c) => {
+  const session = await getServerSession(authOptions);
+  if (!session) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid request body' }, 400);
+  }
+
+  const result = validateChat(body);
+  if (!result.ok) {
+    return c.json({ error: result.error }, 400);
+  }
+
+  if (!chatLimiter.check(clientIp(c), Date.now())) {
+    return c.json({ error: 'Too many requests' }, 429);
+  }
+
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    console.error('[chat] 環境変数が未設定です: ANTHROPIC_API_KEY');
+    return c.json({ error: 'Server misconfiguration' }, 500);
+  }
+
+  // モジュール評価時に初期化すると、キー未設定の環境（Vercel Preview など）でビルドが失敗するため、リクエスト時に生成する。
+  // 既定（10 分・2 回の再試行）のままだと、返事を待つ画面が長く止まるため短くする
+  const client = new Anthropic({ apiKey, timeout: 20_000, maxRetries: 1 });
+  const message = await client.messages
+    .create({
+      model: CHAT_MODEL,
+      max_tokens: CHAT_MAX_TOKENS,
+      // Haiku 5.5 は既定で考えてから答える。考える量は effort で抑える（thinking・temperature は送らない）
+      output_config: { effort: 'low' },
+      system: MASCOT_SYSTEM_PROMPT,
+      messages: result.value.messages,
+    })
+    .catch((error: unknown) => {
+      console.error(`[chat] 返事の生成に失敗しました: ${describeChatError(error)}`);
+      return null;
+    });
+  if (!message) {
+    return c.json({ error: 'Failed to reply' }, 502);
+  }
+
+  // 安全のための分類器が断ったとき（HTTP 200 で stop_reason が refusal）。Haiku 5.5 には代わりのモデルで答え直す仕組みが無い
+  if (message.stop_reason === 'refusal') {
+    return c.json({ reply: CHAT_REFUSAL_REPLY });
+  }
+
+  // 考えた内容（thinking）のブロックが先に来ることがあるため、位置ではなく種類で文章だけを読む
+  const reply = message.content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('')
+    .trim();
+  if (!reply) {
+    // 考えるだけで max_tokens を使い切ると、文章の無い返事になる
+    console.error(`[chat] 返事に文章がありませんでした: stop_reason=${message.stop_reason}`);
+    return c.json({ error: 'Failed to reply' }, 502);
+  }
+  // 返事は次の送信で履歴として戻ってくるため、validateChat が受け付ける長さに収める
+  return c.json({ reply: reply.slice(0, CHAT_ASSISTANT_MAX_LENGTH) });
 });
 
 export type AppType = typeof app;
