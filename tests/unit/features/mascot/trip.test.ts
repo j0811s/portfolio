@@ -508,11 +508,20 @@ describe('TripController（つままれる・置かれる）', () => {
     y: 0,
     facing: 0,
     walking: true,
+    // ジタバタする（足を歩くときより速く動かす）
+    struggling: true,
     face: 'surprise',
     mark: null,
     asleep: false,
     lying: false,
   };
+
+  it('つままれているときだけジタバタし、歩いて帰るときはしない', () => {
+    const { c, now } = peekingAt();
+    c.activity(now, null);
+    const walkHome = advanceUntil(c, env, now, (p) => p.state === 'walkHome').pose;
+    expect(walkHome).toMatchObject({ walking: true, struggling: false });
+  });
 
   it('右の端で覗いている状態からつまむと、held でずれが 0 になる', () => {
     const { c, now } = peekingAt();

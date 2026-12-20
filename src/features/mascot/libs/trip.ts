@@ -1,5 +1,5 @@
-import type { MarkName } from './faces';
 import { DOT_CSS_PX } from './grid';
+import type { NaviPose } from './pose';
 
 /** 最後の操作からこの時間（ミリ秒）が経つと、マスコットは家から出かける */
 export const OUT_MS = 10_000;
@@ -78,23 +78,12 @@ export type TripEnv = {
   home: { x: number; y: number };
 };
 
-export type TripPose = {
-  state: TripState;
-  /** 家からのずれ。CSS px、右・上が正（左へ出かけると x は負）。x・y とも 2 の倍数（1 ドット） */
-  x: number;
-  y: number;
-  /** 体の向きの段階。null ならポインターの方を向く（家だけ） */
-  facing: -2 | 0 | 2 | null;
-  walking: boolean;
-  /** 眠っている（家で、最後の操作から SLEEP_MS 以上） */
-  asleep: boolean;
-  /** 寝転ぶ（asleep かつ reduced でない） */
-  lying: boolean;
-  /** 覗いているあいだ、目をきょろきょろさせる */
-  lookAround: boolean;
-  face: 'smile' | 'surprise' | 'wink' | 'sleepy' | 'shy' | 'dizzy' | null;
-  mark: MarkName | null;
-};
+/**
+ * 出かける流れの姿。x・y は家からのずれ（左へ出かけると x は負。x・y とも 2 の倍数（1 ドット））。
+ * facing が null になるのは家だけ。asleep は家で最後の操作から SLEEP_MS 以上、lying は asleep かつ reduced でないとき、
+ * lookAround は覗いているあいだと迷子のとき、struggling はつままれているとき
+ */
+export type TripPose = NaviPose & { state: TripState };
 
 /** 状態ごとの見た目（asleep のときは update が face・mark を null にする） */
 type Look = Pick<TripPose, 'facing' | 'walking' | 'face' | 'mark'>;
@@ -458,6 +447,7 @@ export class TripController {
       x: this.dir * snapToDot(this.x, this.outsideX()) + 0,
       y: this.y,
       ...look,
+      struggling: this.state === 'held',
       asleep,
       lying: asleep && !env.reduced,
       lookAround: this.state === 'peeking' || (this.state === 'lost' && !env.reduced),

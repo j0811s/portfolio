@@ -165,14 +165,19 @@ export function Mascot({ lost = false }: MascotProps) {
       theme: syncedThemeRef.current ?? initialTheme(),
       reducedMotion: reducedMotion.matches,
       faces,
-      trip,
-      home: () => home,
-      viewportH: () => currentViewport().h,
       onFaceChange: (face) => {
         wrapper.dataset.face = face;
       },
+      // 描くたびに出かける流れを進める。画面の幅・高さ（ヘッダーに覆われた分を除く。覗く高さの上限）と家は Mascot が持つ。
       // RobotRenderer は次に位置を測るとき、入れ物がこの姿の分だけ動いている前提で差し引くため、同じ呼び出しの中で書く
-      onTrip: (pose) => {
+      pose: (now, frame) => {
+        const viewport = currentViewport();
+        const pose = trip.update(now, {
+          ...frame,
+          viewportW: viewport.w,
+          viewportH: viewport.h,
+          home,
+        });
         if (pose.x !== tripX || pose.y !== tripY) {
           tripX = pose.x;
           tripY = pose.y;
@@ -182,6 +187,7 @@ export function Mascot({ lost = false }: MascotProps) {
         if (wrapper.dataset.trip !== pose.state) wrapper.dataset.trip = pose.state;
         const name = poseName(pose);
         if (wrapper.dataset.pose !== name) wrapper.dataset.pose = name;
+        return pose;
       },
     });
     if (!renderer) {

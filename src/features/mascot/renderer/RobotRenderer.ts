@@ -30,8 +30,8 @@ import {
   turnStep,
 } from '@/src/features/mascot/libs/grid';
 import { paletteFor } from '@/src/features/mascot/libs/palette';
+import type { NaviPose, PoseSource } from '@/src/features/mascot/libs/pose';
 import { readSilhouette, type Silhouette, boltX } from '@/src/features/mascot/libs/silhouette';
-import type { TripController, TripPose } from '@/src/features/mascot/libs/trip';
 import { warnOnce } from '@/src/features/mascot/libs/warnOnce';
 import type { Theme } from '@/src/features/theme';
 
@@ -41,14 +41,12 @@ export type RobotRendererOptions = {
   theme: Theme;
   reducedMotion: boolean;
   faces: FaceController;
-  trip: TripController;
-  /** 毎回の描画で、今の家（画面の左下からキャンバスの左下までの CSS px）を渡す */
-  home: () => { x: number; y: number };
-  /** 毎回の描画で、マスコットが動ける画面の高さ（ヘッダーに覆われた分を除く。覗く高さの上限に使う）を渡す */
-  viewportH: () => number;
+  /**
+   * 描くたびに今の姿を返す（出かける流れ・部屋）。実際のキャンバスの CSS の大きさと動きを減らす設定を渡す。
+   * 返す姿の x・y の分だけ入れ物を動かすのは呼び出し側（同じ呼び出しの中で動かす）
+   */
+  pose: PoseSource;
   onFaceChange: (face: FaceName | 'sleep') => void;
-  /** 毎回の描画で、出かける流れの今の姿を渡す */
-  onTrip: (pose: TripPose) => void;
 };
 
 /** 画面に出す顔。'sleep' は目を閉じた線 */
@@ -134,9 +132,8 @@ export class RobotRenderer {
   private readonly antennaColor = new Color();
 
   private faces: FaceController;
-  private trip: TripController;
+  private readonly getPose: PoseSource;
   private onFaceChange: (face: ShownFace) => void;
-  private onTrip: (pose: TripPose) => void;
   private reducedMotion: boolean;
   private colors = { dark: '', glow: '', dim: '' };
 
@@ -150,21 +147,14 @@ export class RobotRenderer {
 
   private pointer: { x: number; y: number } | null = null;
   /**
-   * 家にいるときのキャンバスの中心（クライアント座標。フッターの持ち上げを含み、出かけている分とジャンプは含まない）。
-   * 毎フレーム測らないよう、大きさとウィンドウが変わったときに測り直す
+   * 基準の位置（setBase）にいるときのキャンバスの中心（クライアント座標。マスコットではフッターの持ち上げを含む。
+   * 姿のずれとジャンプは含まない）。毎フレーム測らないよう、大きさとウィンドウが変わったときに測り直す
    */
   private center = { cx: 0, cy: 0 };
-  /**
-   * position: fixed の入れ物が置かれる幅（CSS px）。:root の scrollbar-gutter: stable でスクロールバーの溝があると、
-   * innerWidth や html の clientWidth は溝を含むが、fixed の要素（入れ物・PageTop）は溝を除いた幅に置かれるため、html の offsetWidth を使う
-   */
-  private viewportW = 0;
-  private readonly getHome: () => { x: number; y: number };
-  private readonly getViewportH: () => number;
-  /** 入れ物を左下からずらしている量のうち、出かけている分とフッターの持ち上げを除いたもの（家。CSS px、右・上が正） */
+  /** 入れ物の基準の位置（マスコットでは家。CSS px、右・上が正）。姿のずれとフッターの持ち上げを除いたもの */
   private base = { x: 0, y: 0 };
-  /** 直近の描画で onTrip に渡した姿の、家からのずれ（CSS px、右・上が正） */
-  private tripOffset = { x: 0, y: 0 };
+  /** 直近の描画で受け取った姿の、基準の位置からのずれ（CSS px、右・上が正） */
+  private poseOffset = { x: 0, y: 0 };
   /** ジャンプでキャンバス要素を上へ動かしている量（CSS px） */
   private liftCss = 0;
   private jumpAt: number | null = null;
@@ -192,11 +182,8 @@ export class RobotRenderer {
     this.gl = gl;
     this.renderer = renderer;
     this.faces = options.faces;
-    this.trip = options.trip;
-    this.getHome = options.home;
-    this.getViewportH = options.viewportH;
+    this.getPose = options.pose;
     this.onFaceChange = options.onFaceChange;
-    this.onTrip = options.onTrip;
     this.reducedMotion = options.reducedMotion;
 
     renderer.setPixelRatio(1);
@@ -352,15 +339,15 @@ export class RobotRenderer {
     this.measureCenter();
   };
 
-  /** 今のキャンバスの中心（クライアント座標）。出かけている分のずれを含み、ジャンプは含まない */
+  /** 今のキャンバスの中心（クライアント座標）。姿のずれ（出かけている分など）を含み、ジャンプは含まない */
   centerOnScreen(): { cx: number; cy: number } {
-    return { cx: this.center.cx + this.tripOffset.x, cy: this.center.cy - this.tripOffset.y };
+    return { cx: this.center.cx + this.poseOffset.x, cy: this.center.cy - this.poseOffset.y };
   }
 
   /**
-   * 入れ物の家の位置を伝える。Mascot が transform を書くのと同じ呼び出しで呼ぶ。
-   * 測ってある中心は前の家の位置の入れ物から測ったものなので、動いた分だけずらす
-   * （測り直さなくても、家を動かした直後から centerOnScreen が合う）
+   * 入れ物の基準の位置（マスコットでは家、部屋ではナビの立つ位置）を伝える。入れ物の transform を書くのと同じ呼び出しで呼ぶ。
+   * 測ってある中心は前の位置の入れ物から測ったものなので、動いた分だけずらす
+   * （測り直さなくても、入れ物を動かした直後から centerOnScreen が合う）
    */
   setBase(x: number, y: number): void {
     this.center = {
@@ -378,12 +365,11 @@ export class RobotRenderer {
 
   private measureCenter(): void {
     // getBoundingClientRect は transform を含むので、ジャンプ中に測ってもジャンプしていない位置にする。
-    // 入れ物は onTrip で受け取った姿の分だけ動かされている（Mascot が translate を書く）ので、その分も引いて家の位置にする
-    this.viewportW = document.documentElement.offsetWidth;
+    // 入れ物は直近の姿の分だけ動かされている（呼び出し側が translate を書く）ので、その分も引いて基準の位置にする
     const rect = this.canvas.getBoundingClientRect();
     this.center = {
-      cx: rect.left + rect.width / 2 - this.tripOffset.x,
-      cy: rect.top + rect.height / 2 + this.liftCss + this.tripOffset.y,
+      cx: rect.left + rect.width / 2 - this.poseOffset.x,
+      cy: rect.top + rect.height / 2 + this.liftCss + this.poseOffset.y,
     };
   }
 
@@ -499,7 +485,7 @@ export class RobotRenderer {
   }
 
   /** 視線（−1〜1）。眠り・覗く・決まった向き・ポインターの順に決める */
-  private gaze(t: number, pose: TripPose, sleeping: boolean): { nx: number; ny: number } {
+  private gaze(t: number, pose: NaviPose, sleeping: boolean): { nx: number; ny: number } {
     if (sleeping) return { nx: 0, ny: SLEEP_NY };
     if (this.reducedMotion) return { nx: 0, ny: 0 };
     if (pose.lookAround) return LOOK_AROUND[Math.floor(t / LOOK_STEP_S) % LOOK_AROUND.length];
@@ -515,16 +501,9 @@ export class RobotRenderer {
     const { ctx, cells, pxPerDot: s, reducedMotion: reduced } = this;
     const t = now / 1000;
 
-    const pose = this.trip.update(now, {
-      viewportW: this.viewportW,
-      viewportH: this.getViewportH(),
-      // 名目の大きさではなく実際のキャンバスの大きさ（小数の dpr でも外へ出きり、覗く量も 5/8 にそろう）
-      size: this.cssSize(),
-      reduced,
-      home: this.getHome(),
-    });
-    this.tripOffset = { x: pose.x, y: pose.y };
-    this.onTrip(pose);
+    // 名目の大きさではなく実際のキャンバスの大きさ（小数の dpr でも外へ出きり、覗く量も 5/8 にそろう）
+    const pose = this.getPose(now, { size: this.cssSize(), reduced });
+    this.poseOffset = { x: pose.x, y: pose.y };
 
     // FaceController の表情があるときはそちらを優先する（表情のきっかけで操作が記録され、起きるため）
     const controlled = this.faces.current(now);
@@ -550,8 +529,7 @@ export class RobotRenderer {
     let bodyOff = jumpSin > 0 || lying ? 0 : bob;
     let feetOff: readonly [number, number] = [0, 0];
     if (walking) {
-      const leftUp =
-        Math.floor(t / (pose.state === 'held' ? STRUGGLE_STEP_S : WALK_STEP_S)) % 2 === 1;
+      const leftUp = Math.floor(t / (pose.struggling ? STRUGGLE_STEP_S : WALK_STEP_S)) % 2 === 1;
       bodyOff = -1;
       feetOff = leftUp ? [-2, -1] : [-1, -2];
     }
