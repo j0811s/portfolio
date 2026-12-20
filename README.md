@@ -14,6 +14,7 @@ Next.js (App Router) + MicroCMS で構築したポートフォリオサイト。
 | API | Hono |
 | 認証 | NextAuth.js v4 |
 | メール送信 | Resend |
+| チャット | Claude API（`@anthropic-ai/sdk`。マスコットのチャットボット） |
 | フォーム | react-hook-form |
 | 状態管理 | Jotai |
 | スタイル | CSS Modules |
@@ -44,7 +45,10 @@ NEXTAUTH_URL=
 RESEND_API_KEY=
 RESEND_FROM_EMAIL=
 CONTACT_TO_EMAIL=
+ANTHROPIC_API_KEY=
 ```
+
+`ANTHROPIC_API_KEY` はマスコットのチャット（`POST /api/chat`）が使う Claude API のキーです。未設定のとき、開発環境（`NODE_ENV` が `production` 以外）では固定のモックの返事を返し、本番では 500 になります。
 
 ### 起動
 
@@ -114,6 +118,7 @@ npm run e2e:codegen  # E2E テスト自動生成
 | `GET /api/draft/disable` | — | プレビューモード解除 |
 | `GET /api/blog` | 必須 | ブログ一覧取得（`q`・`limit`・`offset`対応） |
 | `POST /api/contact` | 必須 | お問い合わせメール送信（Resend） |
+| `POST /api/chat` | 必須 | マスコットのチャットの返事（Claude API。サイトの案内と雑談だけ） |
 
 ## MicroCMS プレビュー
 
