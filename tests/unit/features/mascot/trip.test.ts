@@ -877,6 +877,37 @@ describe('TripController（話す）', () => {
     expect(d.update(t0 + 300, env).state).toBe('home');
   });
 
+  it('404 の迷子のときに話しかけられると、見回し終わる（LOST_MS）まで続け、そのあと話す', () => {
+    const c = new TripController(t0, { lost: true });
+    c.update(t0, env);
+
+    expect(c.talk(t0 + 1000)).toBe(true);
+
+    expect(c.update(t0 + 1000 + FRAME, env).state).toBe('lost');
+    expect(run(c, t0 + 1000 + FRAME, t0 + LOST_MS - 1, env).state).toBe('lost');
+    expect(run(c, t0 + LOST_MS - 1, t0 + LOST_MS + FRAME, env)).toMatchObject(talking);
+  });
+
+  it('目を回しているときに話しかけられると、DIZZY_MS まで目を回してから話す', () => {
+    const c = new TripController(t0);
+    c.place(t0, { dizzy: true });
+
+    expect(c.talk(t0 + 500)).toBe(true);
+
+    expect(c.update(t0 + 500, env).state).toBe('dizzy');
+    expect(c.update(t0 + DIZZY_MS - 1, env).state).toBe('dizzy');
+    expect(c.update(t0 + DIZZY_MS, env)).toMatchObject(talking);
+  });
+
+  it('出かけている途中で話しかけられ、動きを減らす設定になったら、家に戻してすぐ話す', () => {
+    const c = new TripController(t0);
+    const { now } = advanceUntil(c, env, t0, (p) => p.state === 'walkOut' && p.x > 20);
+
+    c.talk(now);
+
+    expect(c.update(now + FRAME, { ...env, reduced: true })).toMatchObject(talking);
+  });
+
   it('帰る途中につままれて置かれたら、話さずに家に入る', () => {
     const c = new TripController(t0);
     const { now } = advanceUntil(c, env, t0, (p) => p.state === 'walkOut' && p.x > 20);
