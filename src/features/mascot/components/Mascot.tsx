@@ -88,7 +88,7 @@ type MascotProps = {
  * 左下に出すドット絵のロボット。
  * ブラウザのイベントを RobotRenderer・FaceController・TripController に伝える。
  * 表情・出かける流れの状態・位置は data-* と transform を直接書き換え、再レンダーしない。
- * 家で体をタップする（キーボードでは「マスコットと話す」ボタン）と、頭の上にチャット欄を開く（MascotTalk・chatBridge.ts）
+ * 家で体をタップする（キーボードでは「ナビと話す」ボタン）と、頭の上にチャット欄を開く（MascotTalk・chatBridge.ts）
  */
 export function Mascot({ lost = false }: MascotProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);

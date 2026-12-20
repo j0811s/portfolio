@@ -12,8 +12,8 @@ type MascotTalkProps = {
 };
 
 /**
- * マスコットに話しかける入り口とチャット欄。Mascot の入れ物（aria-hidden の飾り）の後ろの兄弟として置く。
- * 「マスコットと話す」ボタンはキーボード用で、フォーカスしたときだけ見える。
+ * ナビに話しかける入り口とチャット欄。Mascot の入れ物（aria-hidden の飾り）の後ろの兄弟として置く。
+ * 「ナビと話す」ボタンはキーボード用で、フォーカスしたときだけ見える。
  * WebGL が使えずマスコットを出さないときは、CSS（.container の後ろの兄弟の .talkButton）で一緒に隠す
  */
 export function MascotTalk({ chat }: MascotTalkProps) {
@@ -22,7 +22,7 @@ export function MascotTalk({ chat }: MascotTalkProps) {
   return (
     <>
       <button type="button" className={styles.talkButton} onClick={chat.open}>
-        マスコットと話す
+        ナビと話す
       </button>
       {anchor && (
         <MascotChat

@@ -26,7 +26,7 @@ const renderChat = () => {
   const result = render(
     <MascotChat anchor={anchor} inputRef={inputRef} onFace={onFace} onClose={onClose} />
   );
-  const input = screen.getByRole('textbox', { name: 'マスコットに話しかける' });
+  const input = screen.getByRole('textbox', { name: 'ナビに話しかける' });
   const type = (value: string) => fireEvent.change(input, { target: { value } });
   const pressEnter = (init: KeyboardEventInit & { keyCode?: number } = {}) =>
     fireEvent.keyDown(input, { key: 'Enter', ...init });
@@ -54,7 +54,7 @@ describe('MascotChat', () => {
   it('名前の付いたダイアログとして開き、入力欄にフォーカスする', () => {
     const { input, inputRef } = renderChat();
 
-    expect(screen.getByRole('dialog', { name: 'マスコットとおしゃべり' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'ナビとおしゃべり' })).toBeTruthy();
     expect(document.activeElement).toBe(input);
     expect(inputRef.current).toBe(input);
   });

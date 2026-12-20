@@ -55,7 +55,7 @@ class ChatResponseError extends Error {
  */
 const CHAT_TIMEOUT_MS = 45_000;
 
-const GREETING = 'こんにちは！このサイトの案内や、ちょっとしたおしゃべりができるよ。';
+const GREETING = 'こんにちは、ナビだよ！このサイトの案内や、ちょっとしたおしゃべりができるよ。';
 
 const errorFor = (error: unknown): ChatError => {
   if (error instanceof ChatResponseError && error.status === 401) {
@@ -227,7 +227,7 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
     >
       <div className={styles.header}>
         <p id={titleId} className={styles.title}>
-          マスコットとおしゃべり
+          ナビとおしゃべり
         </p>
         <button type="button" className={styles.close} aria-label="閉じる" onClick={onClose}>
           <FontAwesomeIcon icon={faXmark} />
@@ -235,18 +235,18 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
       </div>
       <ol ref={logRef} className={styles.log}>
         <li className={styles.assistant}>
-          <span className="sr-only">マスコット：</span>
+          <span className="sr-only">ナビ：</span>
           {GREETING}
         </li>
         {entries.map((entry) => (
           <li key={entry.id} className={entry.role === 'user' ? styles.user : styles.assistant}>
-            <span className="sr-only">{entry.role === 'user' ? 'あなた：' : 'マスコット：'}</span>
+            <span className="sr-only">{entry.role === 'user' ? 'あなた：' : 'ナビ：'}</span>
             {entry.content}
           </li>
         ))}
         {pending && (
           <li className={styles.assistant}>
-            <span className="sr-only">マスコット：</span>
+            <span className="sr-only">ナビ：</span>
             <span className={styles.thinking}>考え中…</span>
           </li>
         )}
@@ -277,7 +277,7 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
       </div>
       <form className={styles.form} onSubmit={handleSubmit}>
         <label htmlFor={inputId} className="sr-only">
-          マスコットに話しかける
+          ナビに話しかける
         </label>
         <textarea
           ref={inputRef}

@@ -1396,7 +1396,7 @@ describe('Mascot', () => {
     };
     /** 今の出かける流れの状態（本物の TripController を今の時刻で進めて読む） */
     const tripState = () => optionsOf().trip.update(now, tripEnv).state;
-    const dialog = () => screen.queryByRole('dialog', { name: 'マスコットとおしゃべり' });
+    const dialog = () => screen.queryByRole('dialog', { name: 'ナビとおしゃべり' });
     const tap = (hit: HTMLElement) => {
       fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 50, clientY: 740 });
       fireEvent.pointerUp(hit, { pointerId: 1, clientX: 50, clientY: 740 });
@@ -1407,7 +1407,7 @@ describe('Mascot', () => {
         ...result,
         hit: result.container.querySelector('[data-mascot-hit]') as HTMLElement,
         wrapper: result.container.querySelector('[data-mascot]') as HTMLElement,
-        talkButton: screen.getByRole('button', { name: 'マスコットと話す' }),
+        talkButton: screen.getByRole('button', { name: 'ナビと話す' }),
       };
     };
 
@@ -1458,7 +1458,7 @@ describe('Mascot', () => {
       expect(faceNow()).toBe('smile');
     });
 
-    it('マスコットの飾り（aria-hidden）の外に「マスコットと話す」ボタンを置き、押すと開いて入力欄へフォーカスを移す', () => {
+    it('マスコットの飾り（aria-hidden）の外に「ナビと話す」ボタンを置き、押すと開いて入力欄へフォーカスを移す', () => {
       const { talkButton, wrapper } = parts();
 
       expect(wrapper.contains(talkButton)).toBe(false);
@@ -1467,7 +1467,7 @@ describe('Mascot', () => {
 
       expect(dialog()).not.toBeNull();
       expect(document.activeElement).toBe(
-        screen.getByRole('textbox', { name: 'マスコットに話しかける' })
+        screen.getByRole('textbox', { name: 'ナビに話しかける' })
       );
       expect(tripState()).toBe('talk');
     });
@@ -1479,7 +1479,7 @@ describe('Mascot', () => {
 
       now += 60_000;
       act(() => {
-        fireEvent.keyDown(screen.getByRole('textbox', { name: 'マスコットに話しかける' }), {
+        fireEvent.keyDown(screen.getByRole('textbox', { name: 'ナビに話しかける' }), {
           key: 'Escape',
         });
       });
@@ -1503,7 +1503,7 @@ describe('Mascot', () => {
 
       expect(dialog()).not.toBeNull();
       expect(document.activeElement).toBe(
-        screen.getByRole('textbox', { name: 'マスコットに話しかける' })
+        screen.getByRole('textbox', { name: 'ナビに話しかける' })
       );
     });
 
@@ -1539,10 +1539,10 @@ describe('Mascot', () => {
       act(() => tap(hit));
       now += 5000;
 
-      fireEvent.change(screen.getByRole('textbox', { name: 'マスコットに話しかける' }), {
+      fireEvent.change(screen.getByRole('textbox', { name: 'ナビに話しかける' }), {
         target: { value: 'こんにちは' },
       });
-      fireEvent.keyDown(screen.getByRole('textbox', { name: 'マスコットに話しかける' }), {
+      fireEvent.keyDown(screen.getByRole('textbox', { name: 'ナビに話しかける' }), {
         key: 'Enter',
       });
       expect(faceNow()).toBe('loading');
@@ -1559,7 +1559,7 @@ describe('Mascot', () => {
       const { hit } = parts();
       act(() => tap(hit));
       now += 5000;
-      const input = screen.getByRole('textbox', { name: 'マスコットに話しかける' });
+      const input = screen.getByRole('textbox', { name: 'ナビに話しかける' });
       fireEvent.change(input, { target: { value: 'こんにちは' } });
       fireEvent.keyDown(input, { key: 'Enter' });
       expect(faceNow()).toBe('loading');
@@ -1596,7 +1596,7 @@ describe('Mascot', () => {
       create.mockReturnValue(null);
       renderMascot();
 
-      act(() => fireEvent.click(screen.getByRole('button', { name: 'マスコットと話す' })));
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'ナビと話す' })));
 
       expect(dialog()).toBeNull();
     });

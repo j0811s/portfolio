@@ -577,8 +577,8 @@ test.describe('ドラッグ', () => {
 
 // チャット。/api/chat は page.route で差し替え、本物の Claude API は呼ばない（e2e のサーバーは ANTHROPIC_API_KEY が空）
 test.describe('チャット', () => {
-  const dialog = (page: Page) => page.getByRole('dialog', { name: 'マスコットとおしゃべり' });
-  const chatInput = (page: Page) => page.getByRole('textbox', { name: 'マスコットに話しかける' });
+  const dialog = (page: Page) => page.getByRole('dialog', { name: 'ナビとおしゃべり' });
+  const chatInput = (page: Page) => page.getByRole('textbox', { name: 'ナビに話しかける' });
 
   /** /api/chat に status と body で答え、届いたリクエストのボディを記録する（末尾の / の有無によらず差し替える） */
   const mockChat = async (page: Page, status: number, body: unknown) => {
@@ -648,11 +648,11 @@ test.describe('チャット', () => {
     await expect(m).toHaveAttribute('data-trip', 'home');
   });
 
-  test('キーボードでは「マスコットと話す」ボタンから開き、閉じるとボタンへフォーカスが戻る', async ({
+  test('キーボードでは「ナビと話す」ボタンから開き、閉じるとボタンへフォーカスが戻る', async ({
     page,
   }) => {
     await mockChat(page, 200, { reply: 'やあ、元気だよ！' });
-    const button = page.getByRole('button', { name: 'マスコットと話す' });
+    const button = page.getByRole('button', { name: 'ナビと話す' });
 
     await button.focus();
     await expect(button).toBeVisible();
