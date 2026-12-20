@@ -64,8 +64,44 @@
     display: none;
   }
 
+  /* キーボードでチャット欄を開くボタン（Mascot.tsx）。フォーカスしていないときは見えないようにする（読み上げ・Tab では届く） */
+  .talkButton {
+    position: fixed;
+    left: 12px;
+    bottom: 12px;
+    z-index: 9991;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .talkButton:focus {
+    width: auto;
+    height: auto;
+    padding: 0.6em 1.2em;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    font-size: var(--font-size-s);
+    color: var(--text-primary);
+    background-color: var(--bg-primary);
+    border-radius: 12px;
+    box-shadow: var(--neumorphism-shadow);
+  }
+
+  /* マスコットを出さない（WebGL が使えない）ときは、話しかける入り口も出さない */
+  .container[data-state="unsupported"] ~ .talkButton {
+    display: none;
+  }
+
   @media print {
-    .container {
+    .container,
+    .talkButton {
       display: none;
     }
   }

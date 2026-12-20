@@ -1,10 +1,10 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { Mascot } from '@/src/features/mascot/components/Mascot';
 import { HOME_STORAGE_KEY } from '@/src/features/mascot/libs/placement';
-import { TripController, type TripPose } from '@/src/features/mascot/libs/trip';
+import { OUT_MS, SLEEP_MS, TripController, type TripPose } from '@/src/features/mascot/libs/trip';
 import { resetWarnOnce } from '@/src/features/mascot/libs/warnOnce';
 import type { RobotRendererOptions } from '@/src/features/mascot/renderer/RobotRenderer';
 import type { Theme } from '@/src/features/theme';
@@ -1381,5 +1381,211 @@ describe('Mascot', () => {
     expect(wrapper.style.transform).toBe('');
     expect(wrapper.dataset.trip).toBeUndefined();
     expect(wrapper.dataset.pose).toBeUndefined();
+  });
+
+  describe('チャット', () => {
+    /** performance.now() の値。眠る・出かけるまでの時間を進めるために書き換える */
+    let now: number;
+    /** 出かける流れの環境（家は既定の左下） */
+    const tripEnv = {
+      viewportW: 1280,
+      viewportH: 800,
+      size: 80,
+      reduced: false,
+      home: { x: 20, y: 20 },
+    };
+    /** 今の出かける流れの状態（本物の TripController を今の時刻で進めて読む） */
+    const tripState = () => optionsOf().trip.update(now, tripEnv).state;
+    const dialog = () => screen.queryByRole('dialog', { name: 'マスコットとおしゃべり' });
+    const tap = (hit: HTMLElement) => {
+      fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 50, clientY: 740 });
+      fireEvent.pointerUp(hit, { pointerId: 1, clientX: 50, clientY: 740 });
+    };
+    const parts = () => {
+      const result = renderMascot();
+      return {
+        ...result,
+        hit: result.container.querySelector('[data-mascot-hit]') as HTMLElement,
+        wrapper: result.container.querySelector('[data-mascot]') as HTMLElement,
+        talkButton: screen.getByRole('button', { name: 'マスコットと話す' }),
+      };
+    };
+
+    beforeEach(() => {
+      now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      vi.stubGlobal('devicePixelRatio', 1);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+          json: async () => ({ reply: 'こんにちは！' }),
+        })
+      );
+    });
+
+    it('家で体をタップすると、ジャンプしてにっこりし、頭の上にチャット欄を開いて話す姿になる', () => {
+      const { hit } = parts();
+
+      act(() => tap(hit));
+
+      expect(renderer.jump).toHaveBeenCalledTimes(1);
+      expect(faceNow()).toBe('smile');
+      expect(dialog()?.style.bottom).toBe('112px');
+      expect(tripState()).toBe('talk');
+    });
+
+    it('眠っているときにタップしても（押した操作で寝ぼけてから）開く', () => {
+      const { hit } = parts();
+      now += SLEEP_MS + 1000;
+
+      act(() => tap(hit));
+
+      expect(dialog()).not.toBeNull();
+      expect(tripState()).toBe('talk');
+    });
+
+    it('出かけているときのタップでは開かず、今までどおりジャンプしてにっこりする', () => {
+      const { hit } = parts();
+      now += OUT_MS + 100;
+      expect(tripState()).toBe('walkOut');
+
+      act(() => tap(hit));
+
+      expect(dialog()).toBeNull();
+      expect(renderer.jump).toHaveBeenCalledTimes(1);
+      expect(faceNow()).toBe('smile');
+    });
+
+    it('マスコットの飾り（aria-hidden）の外に「マスコットと話す」ボタンを置き、押すと開いて入力欄へフォーカスを移す', () => {
+      const { talkButton, wrapper } = parts();
+
+      expect(wrapper.contains(talkButton)).toBe(false);
+      talkButton.focus();
+      act(() => fireEvent.click(talkButton));
+
+      expect(dialog()).not.toBeNull();
+      expect(document.activeElement).toBe(
+        screen.getByRole('textbox', { name: 'マスコットに話しかける' })
+      );
+      expect(tripState()).toBe('talk');
+    });
+
+    it('Escape で閉じると、開く前のボタンへフォーカスを戻し、家で数え直す', () => {
+      const { talkButton } = parts();
+      talkButton.focus();
+      act(() => fireEvent.click(talkButton));
+
+      now += 60_000;
+      act(() => {
+        fireEvent.keyDown(screen.getByRole('textbox', { name: 'マスコットに話しかける' }), {
+          key: 'Escape',
+        });
+      });
+
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(talkButton);
+      expect(tripState()).toBe('home');
+      // 閉じた時刻から OUT_MS で出かける
+      now += OUT_MS - 1;
+      expect(tripState()).toBe('home');
+      now += 1;
+      expect(tripState()).toBe('walkOut');
+    });
+
+    it('開いているときにボタンを押すと、閉じずに入力欄へフォーカスを移す', () => {
+      const { talkButton } = parts();
+      act(() => fireEvent.click(talkButton));
+      talkButton.focus();
+
+      act(() => fireEvent.click(talkButton));
+
+      expect(dialog()).not.toBeNull();
+      expect(document.activeElement).toBe(
+        screen.getByRole('textbox', { name: 'マスコットに話しかける' })
+      );
+    });
+
+    it('開いたまま体をつまむと閉じて、つままれた姿になる', () => {
+      const { hit, wrapper } = parts();
+      act(() => tap(hit));
+
+      act(() => {
+        fireEvent.pointerDown(hit, { button: 0, pointerId: 2, clientX: 50, clientY: 740 });
+        fireEvent.pointerMove(hit, { pointerId: 2, buttons: 1, clientX: 70, clientY: 700 });
+      });
+
+      expect(dialog()).toBeNull();
+      expect(wrapper.dataset.trip).toBe('held');
+      expect(tripState()).toBe('held');
+    });
+
+    it('返事を待つあいだは読み込み中の顔、届いたらにっこり', async () => {
+      const { hit } = parts();
+      act(() => tap(hit));
+      now += 5000;
+
+      fireEvent.change(screen.getByRole('textbox', { name: 'マスコットに話しかける' }), {
+        target: { value: 'こんにちは' },
+      });
+      fireEvent.keyDown(screen.getByRole('textbox', { name: 'マスコットに話しかける' }), {
+        key: 'Enter',
+      });
+      expect(faceNow()).toBe('loading');
+
+      await within(screen.getByRole('list')).findByText('こんにちは！');
+      expect(faceNow()).toBe('smile');
+    });
+
+    it('返事を待っている途中で閉じると、読み込み中の顔をやめる', () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => new Promise(() => {}))
+      );
+      const { hit } = parts();
+      act(() => tap(hit));
+      now += 5000;
+      const input = screen.getByRole('textbox', { name: 'マスコットに話しかける' });
+      fireEvent.change(input, { target: { value: 'こんにちは' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(faceNow()).toBe('loading');
+
+      act(() => fireEvent.click(screen.getByRole('button', { name: '閉じる' })));
+
+      expect(dialog()).toBeNull();
+      expect(faceNow()).toBe('eyes');
+    });
+
+    it('開いているあいだにフッターが見えて持ち上がると、チャット欄も一緒に上がる', () => {
+      let footerTop = 2000;
+      const footer = document.createElement('footer');
+      footer.setAttribute('data-global-footer', '');
+      footer.getBoundingClientRect = () => ({ top: footerTop }) as DOMRect;
+      document.body.appendChild(footer);
+      vi.stubGlobal('requestAnimationFrame', () => 0);
+      try {
+        const { hit } = parts();
+        act(() => tap(hit));
+        expect(dialog()?.style.bottom).toBe('112px');
+
+        footerTop = 650;
+        act(() => fireEvent.scroll(window));
+
+        // 持ち上げ 150px（家 20 + 持ち上げ 150 + 大きさ 80 + 12）
+        expect(dialog()?.style.bottom).toBe('262px');
+      } finally {
+        footer.remove();
+      }
+    });
+
+    it('WebGL が使えないときは、ボタンを押しても開かない', () => {
+      create.mockReturnValue(null);
+      renderMascot();
+
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'マスコットと話す' })));
+
+      expect(dialog()).toBeNull();
+    });
   });
 });
