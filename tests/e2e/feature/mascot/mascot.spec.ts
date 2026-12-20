@@ -627,7 +627,7 @@ test.describe('チャット', () => {
   });
 
   test('Enter で送り、話しているあいだは出かけず、Escape で閉じると家に戻る', async ({ page }) => {
-    await mockChat(page, 200, { reply: 'こんにちは！' });
+    await mockChat(page, 200, { reply: 'やあ、元気だよ！' });
     const m = mascot(page);
     await expect(m).toHaveAttribute('data-trip', 'home');
     await page.locator('[data-mascot-hit]').click();
@@ -636,7 +636,7 @@ test.describe('チャット', () => {
     await chatInput(page).fill('やあ');
     await chatInput(page).press('Enter');
     await expect(
-      dialog(page).getByRole('listitem').filter({ hasText: 'こんにちは！' })
+      dialog(page).getByRole('listitem').filter({ hasText: 'やあ、元気だよ！' })
     ).toBeVisible();
 
     // 出かけるまでの 10 秒を過ぎても話したまま
@@ -651,7 +651,7 @@ test.describe('チャット', () => {
   test('キーボードでは「マスコットと話す」ボタンから開き、閉じるとボタンへフォーカスが戻る', async ({
     page,
   }) => {
-    await mockChat(page, 200, { reply: 'こんにちは！' });
+    await mockChat(page, 200, { reply: 'やあ、元気だよ！' });
     const button = page.getByRole('button', { name: 'マスコットと話す' });
 
     await button.focus();
