@@ -1,3 +1,4 @@
+import { warnOnce } from '@/src/features/mascot';
 import type { RoomLayout } from '@/src/features/room/libs/layout';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
 import type { Theme } from '@/src/features/theme';
@@ -31,6 +32,8 @@ export class RoomArt {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d');
+    // 描けなくてもボタンと吹き出しは使えるので止めない。原因を追えるよう 1 回だけ残す
+    if (!this.ctx) warnOnce('room-art', '2D のキャンバスを使えないため、部屋の絵を描きません');
   }
 
   /**
