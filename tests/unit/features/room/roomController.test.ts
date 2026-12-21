@@ -54,13 +54,14 @@ function started(env: RoomEnv = day): RoomController {
 }
 
 describe('RoomController（始まり）', () => {
-  it('昼は机の椅子に座ってパソコンの方を向き、吹き出しは出さない', () => {
+  it('昼は机の椅子に座ってパソコンの方を向き（背中を見せ、背もたれより下は隠れる）、吹き出しは出さない', () => {
     const pose = started().update(t0 + FRAME, day);
     expect(pose).toMatchObject({
       state: 'visiting',
       x: layout.seat.x,
       footY: layout.seat.y,
-      facing: -2,
+      facing: 'back',
+      coverY: layout.seat.backTop,
       panel: null,
     });
   });
@@ -169,7 +170,37 @@ describe('RoomController（調べる）', () => {
       panel: 'pc',
       x: layout.seat.x,
       footY: layout.seat.y,
-      facing: -2,
+      facing: 'back',
+      coverY: layout.seat.backTop,
+    });
+  });
+
+  it('椅子から立つと（吹き出しを閉じる・歩く・話す）、背中を見せず、体も隠れない', () => {
+    const c = started(instant);
+    c.examine('desk', t0);
+    expect(c.update(t0 + FRAME, instant)).toMatchObject({ facing: 'back' });
+    c.closePanel(t0 + FRAME);
+    const standing = c.update(t0 + 2 * FRAME, instant);
+    expect(standing).toMatchObject({ state: 'idle', x: layout.seat.x, footY: layout.walkY });
+    expect(standing.facing).not.toBe('back');
+    expect(standing.coverY).toBeNull();
+
+    c.examine('desk', t0 + 2 * FRAME);
+    c.update(t0 + 3 * FRAME, instant);
+    c.talk(t0 + 3 * FRAME);
+    expect(c.update(t0 + 4 * FRAME, instant)).toMatchObject({
+      state: 'chatting',
+      facing: 0,
+      footY: layout.walkY,
+      coverY: null,
+    });
+
+    const walking = started();
+    walking.press(1, t0);
+    expect(walking.update(t0 + FRAME, day)).toMatchObject({
+      state: 'stepping',
+      facing: 2,
+      coverY: null,
     });
   });
 

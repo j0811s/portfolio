@@ -26,11 +26,13 @@ export function naviRect(pose: RoomPose): Rect {
       height: LYING.height,
     };
   }
+  // 椅子に座っているときは、背もたれに隠れた体を除く（背もたれのクリックは机を調べる）
+  const top = pose.footY - STANDING_HEIGHT;
   return {
     x: pose.x - NAVI_HALF_WIDTH,
-    y: pose.footY - STANDING_HEIGHT,
+    y: top,
     width: NAVI_HALF_WIDTH * 2,
-    height: STANDING_HEIGHT,
+    height: (pose.coverY ?? pose.footY) - top,
   };
 }
 

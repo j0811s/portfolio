@@ -149,6 +149,8 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
   let pose: RoomPose | null = null;
   let naviLeft = Number.NaN;
   let naviTop = Number.NaN;
+  /** 座っているときに切り取っている、ナビの入れ物の下の高さ（CSS px） */
+  let naviCut = 0;
   let shownPanel: PanelState = null;
   let lastState = '';
 
@@ -167,11 +169,21 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     naviLeft = Number.NaN;
   };
 
-  /** ナビの入れ物を、足の線が床・座面・マットレスにそろう位置へ動かす（部屋のドットにそろえる） */
+  /**
+   * ナビの入れ物を、足の線が床・座面・マットレスにそろう位置へ動かす（部屋のドットにそろえる）。
+   * 椅子に座っているときは、背もたれより下の体を切り取る（背もたれは部屋の絵にあるので、体の手前に見える）
+   */
   const placeNavi = (p: RoomPose) => {
     const foot = renderer?.footLine() ?? Math.round(NAVI_CELLS * 0.9);
     const left = (scale.originX + p.x - NAVI_CELLS / 2) * dotCss;
     const top = (scale.originY + p.footY - foot) * dotCss;
+    // キャンバスの下端から背もたれの上端まで
+    const cut =
+      p.coverY === null ? 0 : Math.max(0, p.footY - foot + NAVI_CELLS - p.coverY) * dotCss;
+    if (cut !== naviCut) {
+      naviCut = cut;
+      el.navi.style.clipPath = cut > 0 ? `inset(0 0 ${cut}px 0)` : '';
+    }
     if (left === naviLeft && top === naviTop) return;
     naviLeft = left;
     naviTop = top;

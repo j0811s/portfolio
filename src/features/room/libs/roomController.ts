@@ -55,6 +55,8 @@ export type RoomPose = {
   mark: MarkName | null;
   /** 出している吹き出し（パソコン: 最新の投稿、本棚: スキル） */
   panel: FurnitureAction | null;
+  /** この行（部屋のドット）より下の体は、手前の椅子の背もたれに隠れる。null なら隠れない */
+  coverY: number | null;
 };
 
 /** 操作が無いまま、ひとりで歩き出すまでの時間 */
@@ -356,6 +358,7 @@ export class RoomController {
       face: drowsy ? 'sleepy' : null,
       mark: drowsy ? 'question' : null,
       panel: null,
+      coverY: null,
     };
     switch (s.kind) {
       case 'walking':
@@ -380,8 +383,16 @@ export class RoomController {
         const panel: FurnitureAction | null =
           s.kind === 'using' ? (s.id === 'desk' ? 'pc' : 'skills') : null;
         if (s.id === 'desk') {
-          // 椅子に座って、左の机の方を向く
-          return { ...base, x: layout.seat.x, footY: layout.seat.y, facing: -2, panel };
+          // 机の真ん中の椅子に座ってパソコンの方を向き、背中を見せる（背もたれより下の体は隠れる）
+          const { seat } = layout;
+          return {
+            ...base,
+            x: seat.x,
+            footY: seat.y,
+            facing: 'back',
+            coverY: seat.backTop,
+            panel,
+          };
         }
         if (s.id === 'window') return { ...base, facing: 0, lookAround: true, panel };
         if (s.id === 'plant') {

@@ -105,6 +105,24 @@ test.describe('ページ', () => {
     await expect(r).toHaveAttribute('data-room-state', 'visiting');
   });
 
+  test('昼は机の真ん中の椅子に座って背もたれに隠れ、歩き出すと隠れなくなる', async ({ page }) => {
+    await openRoom(page);
+    const r = room(page);
+    const { layout } = await roomGeometry(page, r);
+    const desk = layout.furniture.find((f) => f.id === 'desk');
+    if (!desk) throw new Error('机が無い');
+    expect(Math.abs((await naviX(r)) - (desk.x + desk.width / 2))).toBeLessThanOrEqual(1);
+    // 座っているあいだは、ナビの入れ物の下（背もたれより下の体）を切り取る
+    const navi = r.locator('canvas').nth(1).locator('..');
+    await expect(navi).toHaveCSS('clip-path', /^inset\(/);
+
+    await r.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.clock.runFor(200);
+    await expect(r).toHaveAttribute('data-room-state', 'idle');
+    await expect(navi).toHaveCSS('clip-path', 'none');
+  });
+
   test('夜（日本時間）は窓の外が夜で、ナビはベッドで眠っている', async ({ page }) => {
     await openRoom(page, NIGHT);
     const r = room(page);

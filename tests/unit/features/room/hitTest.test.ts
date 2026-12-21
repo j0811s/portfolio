@@ -43,6 +43,27 @@ describe('hitTest', () => {
     expect(hitTest(layout, lying, x, y, false)).toEqual({ kind: 'examine', id: 'bed' });
   });
 
+  it.each([
+    ['広い部屋', layoutRoom(640, 368)],
+    ['狭い部屋', layoutRoom(195, 390)],
+  ])(
+    '%s: 机の椅子に座っているナビは、見えている体だけがナビ（背もたれ・モニター・机の端は机）',
+    (_, room) => {
+      const seated = new RoomController(0).update(0, { layout: room, instant: true, night: false });
+      const desk = room.furniture.find((f) => f.id === 'desk');
+      if (!desk) throw new Error('机が無い');
+      const { seat } = room;
+      expect(seated).toMatchObject({ state: 'visiting', x: seat.x, facing: 'back' });
+      // 背もたれの上に見えている体
+      expect(hitTest(room, seated, seat.x, seat.backTop - 6, true)).toEqual({ kind: 'navi' });
+      // 背もたれ（体の手前）・頭の上のモニター・ナビの横の机の端
+      const deskHit = { kind: 'examine', id: 'desk' };
+      expect(hitTest(room, seated, seat.x, seat.backTop + 4, true)).toEqual(deskHit);
+      expect(hitTest(room, seated, seat.x, desk.y + 2, true)).toEqual(deskHit);
+      expect(hitTest(room, seated, desk.x + 2, seat.y, true)).toEqual(deskHit);
+    }
+  );
+
   it('机・本棚・ベッドをクリックすると調べる', () => {
     const pose = standingAt(300);
     for (const id of ['desk', 'shelf', 'bed']) {
