@@ -38,6 +38,11 @@ import type { Theme } from '@/src/features/theme';
 /** RobotRenderer に渡す設定 */
 export type RobotRendererOptions = {
   size: MascotSize;
+  /**
+   * 1 ドットのデバイスピクセル数（整数）。省略すると devicePxPerDot(dpr)（約 2 CSS px）。
+   * ナビの部屋は、部屋を拡大して描くときに部屋と同じ大きさのドットで描く（setPxPerDot で変える）
+   */
+  pxPerDot?: number;
   theme: Theme;
   reducedMotion: boolean;
   faces: FaceController;
@@ -138,6 +143,8 @@ export class RobotRenderer {
   private colors = { dark: '', glow: '', dim: '' };
 
   private size: MascotSize = 80;
+  /** 呼び出し側が決めた 1 ドットのデバイスピクセル数。null なら devicePxPerDot(dpr) */
+  private fixedPxPerDot: number | null = null;
   private cells = 0;
   private dpr = 1;
   private pxPerDot = 1;
@@ -207,6 +214,7 @@ export class RobotRenderer {
     window.addEventListener('resize', this.handleResize);
 
     this.applyTheme(options.theme);
+    this.fixedPxPerDot = options.pxPerDot ?? null;
     this.applySize(options.size);
   }
 
@@ -267,6 +275,14 @@ export class RobotRenderer {
   setSize(size: MascotSize): void {
     if (this.disposed) return;
     this.applySize(size);
+    this.redraw();
+  }
+
+  /** 1 ドットのデバイスピクセル数を変える（ナビの部屋の拡大）。null なら devicePxPerDot(dpr) に戻す */
+  setPxPerDot(pxPerDot: number | null): void {
+    if (this.disposed || pxPerDot === this.fixedPxPerDot) return;
+    this.fixedPxPerDot = pxPerDot;
+    this.applySize(this.size);
     this.redraw();
   }
 
@@ -443,7 +459,7 @@ export class RobotRenderer {
     this.cells = cells;
     const dpr = window.devicePixelRatio || 1;
     this.dpr = dpr;
-    this.pxPerDot = devicePxPerDot(dpr);
+    this.pxPerDot = this.fixedPxPerDot ?? devicePxPerDot(dpr);
     this.unit = VIEW_HEIGHT / cells;
 
     // 1 ドットを整数のデバイスピクセルにするため、CSS の大きさは描画バッファ ÷ dpr にする

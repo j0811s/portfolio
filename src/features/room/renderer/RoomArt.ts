@@ -3,14 +3,29 @@ import type { RoomLayout } from '@/src/features/room/libs/layout';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
 import type { Theme } from '@/src/features/theme';
 import { applyLighting, type Light, lightingFor } from './lighting';
-import { type AnimatedPart, animatedParts, type ClockTime, paintStatic } from './paint';
+import {
+  type AnimatedPart,
+  animatedParts,
+  type ClockTime,
+  paintSection,
+  paintStatic,
+} from './paint';
 import { Raster } from './raster';
 
 /** 絵を決めるもの。テーマ（部屋の明るさ）と、窓の外の時刻 */
 export type RoomScene = { theme: Theme; time: TimeOfDay };
 
+/** キャンバス全体の大きさと、その中の部屋の左上（ドット）。部屋のまわりは断面の斜線で埋める */
+export type RoomFrame = {
+  fullWidth: number;
+  fullHeight: number;
+  originX: number;
+  originY: number;
+};
+
 /**
  * 部屋の絵をキャンバスに描く。キャンバスは 1 ドット = 1 画素で、CSS で拡大して表示する（呼び出し側が大きさを決める）。
+ * キャンバスは描く範囲全体（frame）を覆い、部屋は frame の origin に置いて、まわりを断面の斜線で埋める。
  *
  * 時間で変わらない部分は、部屋の大きさ・テーマ・時刻が変わったときだけ描き、明かりを掛けて覚えておく。
  * 毎フレームは、動く部分（窓・画面・ガーランド・植物・時計）の範囲だけを、下地に戻してから描き直して写す
@@ -27,6 +42,7 @@ export class RoomArt {
   private lights: Light[] = [];
   private parts: AnimatedPart[] = [];
   private scene: RoomScene | null = null;
+  private frame: RoomFrame | null = null;
   /** 動きを減らす設定で、最後に描いた時計の分（同じなら描き直さない） */
   private stillKey = '';
 
@@ -40,11 +56,27 @@ export class RoomArt {
    * 描く。t は秒で、null なら止まった絵（動きを減らす設定）。
    * 止まった絵は、部屋・テーマ・時刻・時計の分が変わったときだけ描き直す
    */
-  draw(layout: RoomLayout, scene: RoomScene, t: number | null, clock: ClockTime): void {
+  draw(
+    layout: RoomLayout,
+    frame: RoomFrame,
+    scene: RoomScene,
+    t: number | null,
+    clock: ClockTime
+  ): void {
     const ctx = this.ctx;
     if (!ctx) return;
-    const key = `${layout.width}x${layout.height}:${scene.theme}:${scene.time}`;
+    const key = [
+      layout.width,
+      layout.height,
+      frame.fullWidth,
+      frame.fullHeight,
+      frame.originX,
+      frame.originY,
+      scene.theme,
+      scene.time,
+    ].join(':');
     if (key !== this.key || !this.base || !this.work || !this.lit) {
+      this.frame = frame;
       this.rebuild(ctx, layout, scene, key, t, clock);
       return;
     }
@@ -54,7 +86,7 @@ export class RoomArt {
     for (const part of this.parts) this.paintPart(part, t, clock);
     for (const part of this.parts) {
       const b = part.box;
-      ctx.putImageData(this.lit, 0, 0, b.x, b.y, b.width, b.height);
+      ctx.putImageData(this.lit, frame.originX, frame.originY, b.x, b.y, b.width, b.height);
     }
   }
 
@@ -67,10 +99,25 @@ export class RoomArt {
     clock: ClockTime
   ): void {
     const { width, height } = layout;
+    const frame = this.frame ?? { fullWidth: width, fullHeight: height, originX: 0, originY: 0 };
     this.key = key;
     this.scene = scene;
-    this.canvas.width = width;
-    this.canvas.height = height;
+    this.canvas.width = frame.fullWidth;
+    this.canvas.height = frame.fullHeight;
+    // 部屋のまわり（拡大して描くときの余り）を断面の斜線で埋める。照明は部屋の明るさ（ランプの光は届かない）
+    if (frame.fullWidth > width || frame.fullHeight > height) {
+      const section = new Raster(frame.fullWidth, frame.fullHeight);
+      paintSection(section, frame.originX, frame.originY);
+      const out = new ImageData(frame.fullWidth, frame.fullHeight);
+      applyLighting(
+        section,
+        out.data,
+        { x: 0, y: 0, width: frame.fullWidth, height: frame.fullHeight },
+        lightingFor(scene.theme, scene.time),
+        []
+      );
+      ctx.putImageData(out, 0, 0);
+    }
     const base = new Raster(width, height);
     this.lights = paintStatic(base, layout, scene.time);
     this.parts = animatedParts(layout, scene.time);
@@ -91,7 +138,7 @@ export class RoomArt {
       this.lights
     );
     this.stillKey = t === null ? `${clock.hour}:${clock.minute}` : '';
-    ctx.putImageData(this.lit, 0, 0);
+    ctx.putImageData(this.lit, frame.originX, frame.originY);
   }
 
   private paintPart(part: AnimatedPart, t: number | null, clock: ClockTime): void {

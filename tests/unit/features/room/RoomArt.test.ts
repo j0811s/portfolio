@@ -19,8 +19,12 @@ describe('RoomArt', () => {
     const art = new RoomArt(canvas);
     new RoomArt(document.createElement('canvas'));
 
+    const frame = { fullWidth: 320, fullHeight: 200, originX: 0, originY: 0 };
     expect(() =>
-      art.draw(layoutRoom(320, 200), { theme: 'light', time: 'day' }, 0, { hour: 12, minute: 0 })
+      art.draw(layoutRoom(320, 200), frame, { theme: 'light', time: 'day' }, 0, {
+        hour: 12,
+        minute: 0,
+      })
     ).not.toThrow();
     expect(canvas.width).toBe(300);
     expect(warn).toHaveBeenCalledTimes(1);

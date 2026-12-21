@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { layoutRoom } from '@/src/features/room/libs/layout';
 import { furnitureAt } from '@/src/features/room/libs/roomController';
+import { roomScale } from '@/src/features/room/libs/roomScale';
 
 // 部屋の状態は WebGL・キャンバスの描画を読まずに、部屋の要素の data-room-state・data-navi-x・data-navi・data-time で確かめる
 
@@ -26,22 +27,26 @@ const skipUnlessNavi = async (page: Page, browserName: string) => {
 
 const naviX = async (r: Locator) => Number(await r.getAttribute('data-navi-x'));
 
-/** 1 ドットの CSS の大きさ（mountRoom と同じく devicePxPerDot(dpr) / dpr） */
-const dotCssOf = (page: Page) =>
-  page.evaluate(() => {
-    const dpr = window.devicePixelRatio || 1;
-    return Math.max(1, Math.round(2 * dpr)) / dpr;
-  });
-
 /**
- * 床の、調べる家具の無い場所（本棚とベッドのあいだ）。mountRoom と同じ大きさの部屋の配置から決める。
- * クリックする点は CSS px（部屋の左上から）、x は部屋のドット
+ * 部屋の大きさと位置（mountRoom と同じく roomScale で決める）と、その配置。
+ * 部屋のドット（x, y）を押す画面の座標も返す（ドットの左上寄りを押す。真ん中だと四捨五入で隣のドットになる）
  */
-const emptyFloor = async (page: Page, r: Locator) => {
+const roomGeometry = async (page: Page, r: Locator) => {
   const box = await r.boundingBox();
   if (!box) throw new Error('部屋が無い');
-  const dot = await dotCssOf(page);
-  const layout = layoutRoom(Math.floor(box.width / dot), Math.floor(box.height / dot));
+  const dpr = await page.evaluate(() => window.devicePixelRatio || 1);
+  const scale = roomScale(box.width, box.height, dpr);
+  const layout = layoutRoom(scale.width, scale.height);
+  const at = (x: number, y: number) => ({
+    clientX: box.x + (scale.originX + x + 0.25) * scale.dotCss,
+    clientY: box.y + (scale.originY + y + 0.25) * scale.dotCss,
+  });
+  return { layout, at };
+};
+
+/** 床の、調べる家具の無い場所（本棚とベッドのあいだ）。x は部屋のドット */
+const emptyFloor = async (page: Page, r: Locator) => {
+  const { layout, at } = await roomGeometry(page, r);
   const find = (id: string) => {
     const f = layout.furniture.find((item) => item.id === id);
     if (!f) throw new Error(`${id} が無い`);
@@ -50,8 +55,8 @@ const emptyFloor = async (page: Page, r: Locator) => {
   const shelf = find('shelf');
   const x = Math.round((shelf.x + shelf.width + find('bed').x) / 2);
   expect(furnitureAt(layout, x)).toBeNull();
-  // ドットの左寄りを押す（真ん中だと四捨五入で隣のドットになる）
-  return { x, clientX: box.x + (x + 0.25) * dot, clientY: box.y + box.height - 30 };
+  // ナビの足の線の少し下（床の帯の中。家具・ナビの体より下）を押す
+  return { x, ...at(x, layout.walkY + 2) };
 };
 
 /** 条件を満たすまで時計を 100ms ずつ進める（時計は install のあとも実時間で進むため、時間を決め打ちしない） */
@@ -207,12 +212,10 @@ test.describe('歩く', () => {
 
   test('床をクリックすると、その場所まで歩いて立つ', async ({ page }) => {
     const r = room(page);
-    const box = await r.boundingBox();
-    if (!box) throw new Error('部屋が無い');
-    const dotCss = await dotCssOf(page);
-    const clickX = box.width * 0.6;
-    await page.mouse.click(box.x + clickX, box.y + box.height - 30);
-    const target = Math.round(clickX / dotCss);
+    const { layout, at } = await roomGeometry(page, r);
+    const target = Math.round(layout.width * 0.6);
+    const point = at(target, layout.walkY + 2);
+    await page.mouse.click(point.clientX, point.clientY);
     await advanceUntil(page, async () => (await r.getAttribute('data-room-state')) === 'idle');
     expect(Math.abs((await naviX(r)) - target)).toBeLessThanOrEqual(1);
   });

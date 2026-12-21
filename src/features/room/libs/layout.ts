@@ -77,7 +77,7 @@ export const CAP_BOTTOM = 12;
 export const NAVI_HALF_WIDTH = 13;
 
 /** この幅（ドット）未満を狭い部屋（スマホ）にする。1 ドット 2px で 600px */
-const NARROW_BELOW = 300;
+export const NARROW_BELOW = 300;
 
 /** 家具の大きさ。幅が NARROW_BELOW 未満なら狭い部屋の値 */
 const SIZES = {

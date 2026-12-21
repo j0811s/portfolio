@@ -4,6 +4,7 @@ import { resetWarnOnce } from '@/src/features/mascot/libs/warnOnce';
 import { Room } from '@/src/features/room/components/Room';
 import { layoutRoom } from '@/src/features/room/libs/layout';
 import { STEP_DOTS } from '@/src/features/room/libs/roomController';
+import { roomScale } from '@/src/features/room/libs/roomScale';
 
 const { create, idle } = vi.hoisted(() => ({
   create: vi.fn(),
@@ -32,9 +33,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-/** 部屋の大きさ（CSS px）。jsdom の dpr は 1 で、1 ドットは 2 CSS px */
+/** 部屋を描く範囲（CSS px）。jsdom の dpr は 1。1 ドットの大きさと部屋の位置は mountRoom と同じく roomScale で決まる */
 const STAGE = { width: 1280, height: 736 };
-const layout = layoutRoom(STAGE.width / 2, STAGE.height / 2);
+const scale = roomScale(STAGE.width, STAGE.height, 1);
+const layout = layoutRoom(scale.width, scale.height);
 
 /** requestAnimationFrame に渡されたコールバック。frame() で 1 フレーム進める */
 let frames: FrameRequestCallback[] = [];
@@ -59,7 +61,10 @@ const room = () => screen.getByRole('region', { name: 'ナビの部屋' });
 /** 部屋のドット（x, y）をクリックする */
 const clickDot = (x: number, y: number) => {
   const stage = room().querySelector('[aria-hidden="true"]') as HTMLElement;
-  fireEvent.click(stage, { clientX: x * 2, clientY: y * 2 });
+  fireEvent.click(stage, {
+    clientX: (scale.originX + x + 0.25) * scale.dotCss,
+    clientY: (scale.originY + y + 0.25) * scale.dotCss,
+  });
 };
 
 describe('Room', () => {

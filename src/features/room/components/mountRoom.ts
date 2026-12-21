@@ -1,6 +1,5 @@
 import {
   type ChatAnchor,
-  devicePxPerDot,
   type FaceController,
   type MascotChatBridge,
   type NaviPose,
@@ -12,13 +11,14 @@ import {
 import { hitTest } from '@/src/features/room/libs/hitTest';
 import { type FurnitureId, layoutRoom, type RoomLayout } from '@/src/features/room/libs/layout';
 import type { RoomController, RoomPose } from '@/src/features/room/libs/roomController';
+import { type RoomScale, roomScale } from '@/src/features/room/libs/roomScale';
 import { type TimeOfDay, timeOfDayAt } from '@/src/features/room/libs/timeOfDay';
 import type { ClockTime } from '@/src/features/room/renderer/paint';
 import { RoomArt } from '@/src/features/room/renderer/RoomArt';
 import type { Theme } from '@/src/features/theme';
 import { jstClockOf } from '@/src/libs/date/formatJstDate';
 
-/** ナビの絵の大きさ（CSS px の名目。部屋では画面の幅によらず 40 ドット） */
+/** ナビの絵の大きさ（CSS px の名目。部屋では画面の幅によらず 40 ドットで、1 ドットは部屋と同じ大きさ） */
 const NAVI_SIZE = 80;
 /** ナビのキャンバスの 1 辺のドット数 */
 const NAVI_CELLS = 40;
@@ -133,8 +133,10 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
   let renderer: RobotRenderer | null = null;
   let naviState: NaviState = 'loading';
   let disposed = false;
+  // 1 ドットの大きさと部屋の大きさ・位置（roomScale）。大きい画面では、部屋のドットを増やさずに拡大する
   let dpr = window.devicePixelRatio || 1;
-  let dotCss = devicePxPerDot(dpr) / dpr;
+  let scale: RoomScale = roomScale(1, 1, dpr);
+  let dotCss = scale.dotCss;
   let layout: RoomLayout = layoutRoom(1, 1);
   let stageRect = stage.getBoundingClientRect();
   // 画面の大きさ。毎フレーム transform を書いた直後に読むとレイアウトをやり直させるため、measure で覚えておく
@@ -151,26 +153,25 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
   let lastState = '';
 
   const measure = () => {
-    dpr = window.devicePixelRatio || 1;
-    dotCss = devicePxPerDot(dpr) / dpr;
     stageRect = stage.getBoundingClientRect();
     viewportW = document.documentElement.offsetWidth;
     viewportH = window.innerHeight;
-    layout = layoutRoom(
-      Math.max(1, Math.floor(stageRect.width / dotCss)),
-      Math.max(1, Math.floor(stageRect.height / dotCss))
-    );
-    // 1 ドットを整数のデバイスピクセルにする（キャンバスは 1 ドット = 1 画素で、CSS で拡大する）
-    el.art.style.width = `${layout.width * dotCss}px`;
-    el.art.style.height = `${layout.height * dotCss}px`;
+    scale = roomScale(stageRect.width, stageRect.height, window.devicePixelRatio || 1);
+    dotCss = scale.dotCss;
+    layout = layoutRoom(scale.width, scale.height);
+    // 1 ドットを整数のデバイスピクセルにする（キャンバスは 1 ドット = 1 画素で、CSS で拡大する）。
+    // キャンバスは描く範囲全体を覆い、部屋は真ん中（origin）に、まわりは断面の斜線で描く
+    el.art.style.width = `${scale.fullWidth * dotCss}px`;
+    el.art.style.height = `${scale.fullHeight * dotCss}px`;
+    renderer?.setPxPerDot(scale.pxPerDot);
     naviLeft = Number.NaN;
   };
 
   /** ナビの入れ物を、足の線が床・座面・マットレスにそろう位置へ動かす（部屋のドットにそろえる） */
   const placeNavi = (p: RoomPose) => {
     const foot = renderer?.footLine() ?? Math.round(NAVI_CELLS * 0.9);
-    const left = (p.x - NAVI_CELLS / 2) * dotCss;
-    const top = (p.footY - foot) * dotCss;
+    const left = (scale.originX + p.x - NAVI_CELLS / 2) * dotCss;
+    const top = (scale.originY + p.footY - foot) * dotCss;
     if (left === naviLeft && top === naviTop) return;
     naviLeft = left;
     naviTop = top;
@@ -236,7 +237,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     writeData(root, 'time', time);
     announce(p.state);
     syncPanel(p, anchor);
-    art.draw(layout, { theme, time }, reduced ? null : now / 1000, clock);
+    art.draw(layout, scale, { theme, time }, reduced ? null : now / 1000, clock);
   };
 
   let raf = 0;
@@ -299,8 +300,8 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     const hit = hitTest(
       layout,
       pose,
-      (event.clientX - rect.left) / dotCss,
-      (event.clientY - rect.top) / dotCss,
+      (event.clientX - rect.left) / dotCss - scale.originX,
+      (event.clientY - rect.top) / dotCss - scale.originY,
       naviState === 'ready'
     );
     hooks.setStatus('');
@@ -314,9 +315,11 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     }
   };
   const handleResize = () => {
-    const previous = dpr;
+    const previousDpr = dpr;
     measure();
-    if (renderer && (window.devicePixelRatio || 1) !== previous) renderer.setSize(NAVI_SIZE);
+    // dpr が変わったら、ナビのキャンバスの CSS の大きさ（ドット × デバイスピクセル ÷ dpr）も決め直す
+    dpr = window.devicePixelRatio || 1;
+    if (renderer && dpr !== previousDpr) renderer.setSize(NAVI_SIZE);
     if (pose) placeNavi(pose);
     renderer?.remeasure();
   };
@@ -362,6 +365,8 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
         if (disposed) return;
         const created = RobotRenderer.create(el.naviCanvas, {
           size: NAVI_SIZE,
+          // 部屋と同じ大きさのドットで描く（部屋を拡大すると、ナビも同じだけ大きくなる）
+          pxPerDot: scale.pxPerDot,
           theme: hooks.syncedTheme() ?? readTheme(),
           reducedMotion: reduced,
           faces: hooks.faces,

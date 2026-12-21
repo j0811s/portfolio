@@ -506,14 +506,32 @@ function drawWallShelf(
 }
 
 /** 切り口（壁と床の断面）の斜線 */
-function drawCap(r: Raster, x: number, y: number, w: number, h: number): void {
+/**
+ * 切り口（斜線）を描く。斜線の位置は (x − y) が 4 の倍数の画素で、切り口の矩形によらずそろえる
+ * （originX・originY は部屋の左上。部屋のまわりを埋める paintSection の斜線と、部屋の切り口の斜線をつなげる）
+ */
+function drawCap(
+  r: Raster,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  originX = 0,
+  originY = 0
+): void {
   r.rect(x, y, w, h, C.cap);
-  for (let i = -h; i < w; i += 4) {
-    for (let j = 0; j < h; j++) {
-      const xx = x + i + j;
-      if (xx >= x && xx < x + w) r.rect(xx, y + j, 1, 1, C.capD);
-    }
+  for (let yy = y; yy < y + h; yy++) {
+    const first = x + ((((yy - originY - (x - originX)) % 4) + 4) % 4);
+    for (let xx = first; xx < x + w; xx += 4) r.rect(xx, yy, 1, 1, C.capD);
   }
+}
+
+/**
+ * 部屋を拡大して描くときに、部屋のまわり（描く範囲全体）を断面の斜線で埋める。
+ * 部屋の左上が (originX, originY) で、部屋の切り口の斜線とつながる
+ */
+export function paintSection(r: Raster, originX: number, originY: number): void {
+  drawCap(r, 0, 0, r.width, r.height, originX, originY);
 }
 
 // ---------- 部屋全体 ----------
