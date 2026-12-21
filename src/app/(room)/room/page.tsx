@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { metadata as rootMetadata } from '@/src/app/layout';
-import { type RoomSkillGroup, RoomClient } from '@/src/features/room';
+import { groupSkills, RoomClient } from '@/src/features/room';
 import { fetchBlogList } from '@/src/libs/microcms/blog';
 import { fetchSkillAll } from '@/src/libs/microcms/skill';
 
@@ -24,12 +24,7 @@ export default async function RoomPage() {
   ]);
 
   const posts = contents.map((post) => ({ id: post.id, title: post.title }));
-  const skillGroups: RoomSkillGroup[] = skills
-    .map((set) => ({
-      category: set.category,
-      names: set.skills.filter((skill) => !skill.hidden).map((skill) => skill.name),
-    }))
-    .filter((group) => group.names.length > 0);
+  const skillGroups = groupSkills(skills);
 
   return (
     <>
