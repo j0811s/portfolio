@@ -439,9 +439,12 @@ function drawDesk(r: Raster, layout: RoomLayout, desk: Furniture): Light[] {
   const m = monitorOf(layout);
   r.rect(m.x + 4, top - 2, m.sw - 12, 2, C.ink2);
   lights.push(drawDeskLamp(r, dx + 6, top));
+  // マグカップは、モニターの台の右に置ける幅の机だけ（削って狭くした机では台に重なるので置かない）
   const mug = dx + dw - (layout.narrow ? 8 : 12);
-  r.rect(mug, top - 6, 6, 6, C.orange);
-  r.rect(mug + 6, top - 5, 2, 3, C.orangeD);
+  if (mug >= m.x + m.sw / 2 + 9) {
+    r.rect(mug, top - 6, 6, 6, C.orange);
+    r.rect(mug + 6, top - 5, 2, 3, C.orangeD);
+  }
   return lights;
 }
 
