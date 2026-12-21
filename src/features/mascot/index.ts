@@ -18,6 +18,7 @@ export type { FaceController } from './libs/faceController';
 export type { MarkName } from './libs/faces';
 export { devicePxPerDot } from './libs/grid';
 export type { NaviPose } from './libs/pose';
+export type { DotLight, Gain } from './libs/shade';
 export { warnOnce } from './libs/warnOnce';
 // 型だけを出す。three を含む本体は、使う側が import() でブラウザが空いてから読み込む（ここから値を出すと three が先に読み込まれる）
 export type { RobotRenderer } from './renderer/RobotRenderer';
