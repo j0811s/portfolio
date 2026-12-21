@@ -1,7 +1,6 @@
-// レイアウト（Server Component）もこのバレルから MascotClient を読み込む。下の部屋と共有する部品にはフック（useMascotFaces）など
-// ブラウザでしか使えないものがあり、サーバーの側で読み込むとビルドが失敗するため、バレルごとクライアントの境界にする
-'use client';
-
+// クライアントの部品（ナビの部屋）から読み込むバレル。フック（useMascotFaces）などブラウザでしか使えないものを出すため、
+// Server Component（レイアウト・404）は読み込まず、components/MascotClient を直接読み込む。
+// このバレルを 'use client' にするとサーバーからは読めるが、下の部品がすべてログイン後のページの最初の JavaScript に入る
 export { MascotClient } from './components/MascotClient';
 
 // ナビの部屋（src/features/room）と共有する部品。部屋は左下のマスコットと同じレンダラー・表情・チャット欄でナビを出す
