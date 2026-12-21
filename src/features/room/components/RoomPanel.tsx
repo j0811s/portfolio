@@ -5,12 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { type KeyboardEvent, type RefObject, useId } from 'react';
-import {
-  type ChatAnchor,
-  placeChatPanel,
-  placementStyle,
-} from '@/src/features/mascot/libs/chatPlacement';
-import chatStyles from '@/src/features/mascot/styles/MascotChat.module.css';
+import { type ChatAnchor, placeChatPanel, placementStyle } from '@/src/features/mascot';
 import styles from '@/src/features/room/styles/RoomPanel.module.css';
 import type { RoomPost, RoomSkillGroup } from '@/src/features/room/types';
 
@@ -49,16 +44,16 @@ export function RoomPanel({ kind, anchor, posts, skillGroups, panelRef, onClose 
       open
       tabIndex={-1}
       aria-labelledby={titleId}
-      className={clsx(chatStyles.panel, placement.tailX !== null && chatStyles.withTail)}
+      className={clsx(styles.panel, placement.tailX !== null && styles.withTail)}
       style={placementStyle(placement)}
       onKeyDown={handleKeyDown}
       data-room-panel-dialog={kind}
     >
-      <div className={chatStyles.header}>
-        <h2 id={titleId} className={chatStyles.title}>
+      <div className={styles.header}>
+        <h2 id={titleId} className={styles.title}>
           {kind === 'pc' ? 'パソコン：最新の投稿' : '本棚：スキル'}
         </h2>
-        <button type="button" className={chatStyles.close} aria-label="閉じる" onClick={onClose}>
+        <button type="button" className={styles.close} aria-label="閉じる" onClick={onClose}>
           <FontAwesomeIcon icon={faXmark} />
         </button>
       </div>

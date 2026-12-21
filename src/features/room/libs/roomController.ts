@@ -1,5 +1,4 @@
-import type { MarkName } from '@/src/features/mascot/libs/faces';
-import type { NaviPose } from '@/src/features/mascot/libs/pose';
+import type { MarkName, NaviPose } from '@/src/features/mascot';
 import type { Furniture, FurnitureAction, FurnitureId, RoomLayout } from './layout';
 
 /** 歩いて着いたときにすること */
