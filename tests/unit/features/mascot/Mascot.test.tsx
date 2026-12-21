@@ -359,10 +359,13 @@ describe('Mascot', () => {
 
   it('描くたびに、画面の幅（offsetWidth）・高さと、レンダラーのキャンバスの大きさ・動きを減らす設定を TripController に渡す', () => {
     renderMascot();
-    // 描くときの値を読む（マウント時の値を覚えていない）ことを確かめるため、マウント後に変える
+    // マウント後に画面の幅が変わっても、新しい幅を渡す（毎回読んでも、resize で覚え直してもよい）
     Object.defineProperty(document.documentElement, 'offsetWidth', {
       configurable: true,
       value: 1111,
+    });
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
     });
     const update = vi.spyOn(TripController.prototype, 'update').mockReturnValue(homePose);
 
