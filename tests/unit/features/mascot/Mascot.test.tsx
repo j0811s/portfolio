@@ -357,6 +357,25 @@ describe('Mascot', () => {
     expect(tripOf(1)).toBe(tripOf(0));
   });
 
+  it('描くたびに、画面の幅（offsetWidth）・高さと、レンダラーのキャンバスの大きさ・動きを減らす設定を TripController に渡す', () => {
+    renderMascot();
+    // 描くときの値を読む（マウント時の値を覚えていない）ことを確かめるため、マウント後に変える
+    Object.defineProperty(document.documentElement, 'offsetWidth', {
+      configurable: true,
+      value: 1111,
+    });
+    const update = vi.spyOn(TripController.prototype, 'update').mockReturnValue(homePose);
+
+    optionsOf().pose(performance.now(), { size: 96, reduced: true });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][1]).toMatchObject({
+      viewportW: 1111,
+      viewportH: 800,
+      size: 96,
+      reduced: true,
+    });
+  });
+
   it('data-trip と data-pose を書く', () => {
     const { container } = renderMascot();
     const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
