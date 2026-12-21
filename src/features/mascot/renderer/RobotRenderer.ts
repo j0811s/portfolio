@@ -155,6 +155,8 @@ export class RobotRenderer {
   private base = { x: 0, y: 0 };
   /** 直近の描画で受け取った姿の、基準の位置からのずれ（CSS px、右・上が正） */
   private poseOffset = { x: 0, y: 0 };
+  /** 直近の描画の、立ち姿の足の下端の行（含まない。キャンバスの上から数えたドット）。描く前は 40 ドットで 36 の目安 */
+  private footRow: number | null = null;
   /** ジャンプでキャンバス要素を上へ動かしている量（CSS px） */
   private liftCss = 0;
   private jumpAt: number | null = null;
@@ -241,6 +243,14 @@ export class RobotRenderer {
       warnRenderer(`WebGL の初期化に失敗したため表示しません: ${String(error)}`);
       return null;
     }
+  }
+
+  /**
+   * 足の下端の線（キャンバスの上から数えたドット。立ち姿の足のすぐ下の行）。寝転んだ姿もこの線に体の下端がそろう。
+   * 部屋では、この線を床・椅子の座面・マットレスの上面に合わせて置く。まだ描いていなければ大きさからの目安
+   */
+  footLine(): number {
+    return this.footRow ?? Math.round(this.cells * 0.9);
   }
 
   /**
@@ -572,6 +582,7 @@ export class RobotRenderer {
       leftCol = Math.min(leftCol, x);
       rightCol = Math.max(rightCol, x + footW);
     });
+    this.footRow = footBottom + 1;
 
     // 耳のボルト: 正面は体の端の外側（体の後ろ）、横向きは見えている側面の中央（体の上）
     const boltW = this.dots(0.08);

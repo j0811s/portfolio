@@ -119,7 +119,7 @@ const SEAT_HEIGHT = 14;
 const BED_HEIGHT = 42;
 const MATTRESS_HEIGHT = 21;
 /** 寝転んだ体の中心の、ベッドの左端（頭の側）からの距離 */
-const PILLOW_FROM_LEFT = 21;
+const PILLOW_FROM_LEFT = 24;
 /** 植物の高さ（葉の先まで） */
 const PLANT_HEIGHT = 41;
 /** ガーランドの高さ（天井の下からのずれ）と、窓・飾りを置ける上端（ガーランドの下） */

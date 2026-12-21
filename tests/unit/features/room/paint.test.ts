@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { layoutRoom } from '@/src/features/room/libs/layout';
+import { applyLighting, lightingFor } from '@/src/features/room/renderer/lighting';
+import { animatedParts, paintStatic } from '@/src/features/room/renderer/paint';
+import { Raster } from '@/src/features/room/renderer/raster';
+
+const SIZES = [
+  [195, 390],
+  [384, 480],
+  [640, 368],
+] as const;
+const clock = { hour: 10, minute: 30 };
+
+describe('paintStatic・animatedParts', () => {
+  it.each(SIZES)('%i×%i: 部屋全体を描き、窓・画面・電球の明かりを返す', (w, h) => {
+    const layout = layoutRoom(w, h);
+    const r = new Raster(w, h);
+    const lights = paintStatic(r, layout, 'night');
+    // すべての画素を塗る（透明な隙間が無い）
+    for (let i = 3; i < r.data.length; i += 4) expect(r.data[i]).toBe(255);
+    expect(lights.map((l) => l.kind)).toEqual(expect.arrayContaining(['win', 'mon', 'lamp']));
+  });
+
+  it.each(SIZES)('%i×%i: 動く部分は部屋の中に収まり、互いに重ならない', (w, h) => {
+    const layout = layoutRoom(w, h);
+    const parts = animatedParts(layout, 'day');
+    for (const { box } of parts) {
+      expect(box.x).toBeGreaterThanOrEqual(layout.wallLeft);
+      expect(box.x + box.width).toBeLessThanOrEqual(layout.wallRight);
+      expect(box.y).toBeGreaterThanOrEqual(layout.wallTop);
+      expect(box.y + box.height).toBeLessThanOrEqual(layout.walkY + 5);
+    }
+    for (let i = 0; i < parts.length; i++) {
+      for (let j = i + 1; j < parts.length; j++) {
+        const a = parts[i].box;
+        const b = parts[j].box;
+        const apart =
+          a.x + a.width <= b.x ||
+          b.x + b.width <= a.x ||
+          a.y + a.height <= b.y ||
+          b.y + b.height <= a.y;
+        expect(apart).toBe(true);
+      }
+    }
+  });
+
+  it('動く部分は、止まった絵（null）なら何度描いても同じ', () => {
+    const layout = layoutRoom(640, 368);
+    const a = new Raster(640, 368);
+    const b = new Raster(640, 368);
+    for (const part of animatedParts(layout, 'night')) {
+      part.paint(a, null, clock);
+      part.paint(b, null, clock);
+    }
+    expect(a.data).toEqual(b.data);
+  });
+});
+
+describe('applyLighting', () => {
+  const layout = layoutRoom(640, 368);
+  const r = new Raster(640, 368);
+  const lights = paintStatic(r, layout, 'night');
+  for (const part of animatedParts(layout, 'night')) part.paint(r, null, clock);
+  const box = { x: 0, y: 0, width: 640, height: 368 };
+  const lit = (theme: 'light' | 'dark') => {
+    const out = new Uint8ClampedArray(r.data.length);
+    applyLighting(r, out, box, lightingFor(theme, 'night'), lights);
+    return out;
+  };
+  const brightness = (data: Uint8ClampedArray, x: number, y: number) => {
+    const i = (y * 640 + x) * 4;
+    return data[i] + data[i + 1] + data[i + 2];
+  };
+
+  it('ライトの昼は色を変えない', () => {
+    const out = new Uint8ClampedArray(r.data.length);
+    applyLighting(r, out, box, lightingFor('light', 'day'), lights);
+    expect(out).toEqual(r.data);
+  });
+
+  it('ダークの夜は、明かりから遠い壁を暗くし、光る画素（窓の空）はそのまま', () => {
+    const dark = lit('dark');
+    const light = lit('light');
+    // 明かりの無い壁（右上の隅の近く）
+    const x = layout.wallRight - 20;
+    const y = layout.wallTop + 40;
+    expect(brightness(dark, x, y)).toBeLessThan(brightness(light, x, y) / 2);
+    const win = layout.furniture.find((f) => f.id === 'window');
+    if (!win) throw new Error('窓が無い');
+    const wx = win.x + Math.floor(win.width / 4);
+    const wy = win.y + Math.floor(win.height / 4);
+    expect(r.emissive[wy * 640 + wx]).toBe(1);
+    expect(brightness(dark, wx, wy)).toBe(brightness(r.data, wx, wy));
+  });
+});
