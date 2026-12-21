@@ -18,10 +18,6 @@ export type Furniture = Rect & {
 
 /** 絵だけに使う飾り（壁の棚・ポスター・時計・ガーランド・照明・ラグ） */
 export type RoomDecor = {
-  /** 机そのもの（椅子を除く）の幅 */
-  deskWidth: number;
-  /** 机の右の椅子 */
-  chair: { x: number; width: number };
   /** 壁に付けた棚（本と小さな植物を載せる）。y は棚板の上面 */
   wallShelves: readonly { x: number; y: number; width: number; plant: boolean }[];
   posters: readonly Rect[];
@@ -58,12 +54,16 @@ export type RoomLayout = {
   /** ナビの体の中心が歩ける範囲 */
   minX: number;
   maxX: number;
-  /** 幅の狭い部屋（スマホ）。家具を小さくし、椅子・スタンドを減らす */
+  /** 幅の狭い部屋（スマホ）。家具を小さくし、スタンドを置かない */
   narrow: boolean;
   /** 床の家具（机・本棚・植物・ベッド）と窓。左から順 */
   furniture: readonly Furniture[];
-  /** 机の椅子の座面。ナビはここに座る（体の中心の x と、足を置く y） */
-  seat: { x: number; y: number };
+  /**
+   * 机の真ん中の椅子（後ろから見た絵）。ナビはパソコンの方を向いて座り、背中を見せる。
+   * x は座る体の中心（机の立つ位置と同じ）、y は足を置く座面の高さ、width は背もたれの幅、
+   * backTop は背もたれの上端（座ったナビの体のうち、これより下は背もたれに隠れる）
+   */
+  seat: { x: number; y: number; width: number; backTop: number };
   /** ベッドで寝転ぶ位置（寝転んだ体の中心の x と、体を載せるマットレスの上面の y） */
   pillow: { x: number; y: number };
   decor: RoomDecor;
@@ -86,7 +86,6 @@ const SIZES = {
     marginRight: 22,
     gap: 8,
     desk: 68,
-    chair: 20,
     shelf: 36,
     shelfHeight: 62,
     bed: 88,
@@ -99,7 +98,6 @@ const SIZES = {
     marginRight: 2,
     gap: 2,
     desk: 46,
-    chair: 12,
     shelf: 24,
     shelfHeight: 50,
     bed: 60,
@@ -115,13 +113,19 @@ const MIN_BED = 44;
  * ベッドが MIN_BED に収まらない狭い部屋（幅 280px の折りたたみスマホなど）で、ほかの家具を削れる下限。
  * 前から順に、下限まで削る（机はモニターが天板に載る幅まで）
  */
-const SHRINK_MIN = { desk: 38, shelf: 18, chair: 8, marginLeft: 0, marginRight: 0 } as const;
+const SHRINK_MIN = { desk: 38, shelf: 18, marginLeft: 0, marginRight: 0 } as const;
 /** 家具が重ならず壁の中に収まる、いちばん小さい部屋（ドット）。これより小さい部屋は扱わない */
 export const MIN_ROOM = { width: 130, height: 100 } as const;
 /** 机（天板の上のモニターまで）の高さ */
 const DESK_HEIGHT = 58;
 /** 椅子の座面の高さ（床の奥の線から） */
 const SEAT_HEIGHT = 14;
+/**
+ * 椅子の背もたれの幅と、座面からの高さ。座ったナビの体（幅 26 ドット）を背もたれで隠すので、体より広くする。
+ * ナビは部屋の大きさによらず 40 ドットなので、狭い部屋でも同じ大きさ
+ */
+const CHAIR_WIDTH = 28;
+const CHAIR_BACK_HEIGHT = 12;
 /** ベッドの高さ（ヘッドボードの上まで）と、マットレスの上面の高さ */
 const BED_HEIGHT = 42;
 const MATTRESS_HEIGHT = 21;
@@ -145,7 +149,7 @@ const clamp = (value: number, min: number, max: number): number =>
 /**
  * 部屋の大きさ（ドット）から、家具と飾りの配置を決める。
  *
- * 机（と椅子）を左の壁際、ベッドを右の壁際に置き、本棚を机の右に並べる。残りの床の上の壁に窓を掛け、
+ * 机を左の壁際（椅子は机の真ん中の手前）、ベッドを右の壁際に置き、本棚を机の右に並べる。残りの床の上の壁に窓を掛け、
  * 床が空いていれば窓の下に植物を置く。狭い部屋ではベッドを縮めて詰める。
  * 縦に長い部屋（スマホの縦向き）では、窓を大きくし、上の壁に棚・ポスター・時計を足して壁が空かないようにする
  */
@@ -163,18 +167,11 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
   const backY = floorY + 5;
   const walkY = floorY + floorHeight - 5;
 
-  // 床の家具を左から並べる。ベッドが MIN_BED に収まらなければ、机・本棚・椅子・余白を削る
+  // 床の家具を左から並べる（椅子は机の真ん中の手前に置くので、幅を取らない）。
+  // ベッドが MIN_BED に収まらなければ、机・本棚・余白を削る
   let short = Math.max(
     0,
-    s.marginLeft +
-      s.desk +
-      2 +
-      s.chair +
-      2 * s.gap +
-      s.shelf +
-      MIN_BED +
-      s.marginRight -
-      (wallRight - wallLeft)
+    s.marginLeft + s.desk + 2 * s.gap + s.shelf + MIN_BED + s.marginRight - (wallRight - wallLeft)
   );
   const cut = (value: number, min: number): number => {
     const amount = Math.min(short, value - min);
@@ -183,14 +180,11 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
   };
   const deskWidth = cut(s.desk, SHRINK_MIN.desk);
   const shelfWidth = cut(s.shelf, SHRINK_MIN.shelf);
-  const chairWidth = cut(s.chair, SHRINK_MIN.chair);
   const marginLeft = cut(s.marginLeft, SHRINK_MIN.marginLeft);
   const marginRight = cut(s.marginRight, SHRINK_MIN.marginRight);
 
   const deskX = wallLeft + marginLeft;
-  const chairX = deskX + deskWidth + 2;
-  const deskRight = chairX + chairWidth;
-  const shelfX = deskRight + s.gap;
+  const shelfX = deskX + deskWidth + s.gap;
   const shelfRight = shelfX + shelfWidth;
   const bedRight = wallRight - marginRight;
   const bedWidth = Math.max(MIN_BED, Math.min(s.bed, bedRight - (shelfRight + s.gap)));
@@ -220,16 +214,18 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
       ? { x: windowX, y: windowBottom - windowHeight, width: windowWidth, height: windowHeight }
       : null;
 
+  // 机の真ん中に立ち、椅子に座る
+  const desk: Furniture = {
+    id: 'desk',
+    x: deskX,
+    y: backY - DESK_HEIGHT,
+    width: deskWidth,
+    height: DESK_HEIGHT,
+    spotX: deskX + Math.round(deskWidth / 2),
+    action: 'pc',
+  };
   const furniture: Furniture[] = [
-    {
-      id: 'desk',
-      x: deskX,
-      y: backY - DESK_HEIGHT,
-      width: deskRight - deskX,
-      height: DESK_HEIGHT,
-      spotX: chairX + Math.round(chairWidth / 2),
-      action: 'pc',
-    },
+    desk,
     {
       id: 'shelf',
       x: shelfX,
@@ -296,8 +292,6 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     backY,
     deskX,
     deskWidth,
-    chairX,
-    chairWidth,
     shelfX,
     shelfWidth,
     shelfHeight: s.shelfHeight,
@@ -322,7 +316,12 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     maxX,
     narrow,
     furniture,
-    seat: { x: chairX + Math.round(chairWidth / 2), y: backY - SEAT_HEIGHT },
+    seat: {
+      x: desk.spotX,
+      y: backY - SEAT_HEIGHT,
+      width: CHAIR_WIDTH,
+      backTop: backY - SEAT_HEIGHT - CHAIR_BACK_HEIGHT,
+    },
     pillow: { x: bedX + PILLOW_FROM_LEFT, y: backY - MATTRESS_HEIGHT },
     decor,
   };
@@ -338,8 +337,6 @@ type DecorInput = {
   backY: number;
   deskX: number;
   deskWidth: number;
-  chairX: number;
-  chairWidth: number;
   shelfX: number;
   shelfWidth: number;
   shelfHeight: number;
@@ -461,8 +458,6 @@ function layoutDecor(d: DecorInput): RoomDecor {
 
   const rugWidth = Math.round(d.width * (d.narrow ? 0.4 : 0.24));
   return {
-    deskWidth: d.deskWidth,
-    chair: { x: d.chairX, width: d.chairWidth },
     wallShelves,
     posters,
     clock,

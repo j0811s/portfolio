@@ -73,6 +73,18 @@ const issuesOf = (layout: RoomLayout): string[] => {
   for (const f of layout.furniture) {
     if (f.spotX < layout.minX || f.spotX > layout.maxX) issues.push(`${f.id} の立つ位置が範囲の外`);
   }
+  // 椅子は机の真ん中の手前にあり、座ったナビの体（幅 26 ドット）を背もたれで隠せる
+  const desk = floor.find((f) => f.id === 'desk');
+  const { seat } = layout;
+  if (desk) {
+    if (seat.x !== desk.spotX) issues.push('座る位置が机の立つ位置と違う');
+    if (Math.abs(seat.x - (desk.x + desk.width / 2)) > 1) issues.push('椅子が机の真ん中に無い');
+    if (seat.x - seat.width / 2 < desk.x || seat.x + seat.width / 2 > desk.x + desk.width)
+      issues.push('椅子が机からはみ出す');
+  }
+  if (seat.width < NAVI_HALF_WIDTH * 2) issues.push('背もたれがナビの体より狭い');
+  if (!(layout.wallTop < seat.backTop && seat.backTop < seat.y && seat.y < layout.backY))
+    issues.push('背もたれ・座面の高さが崩れている');
   const win = layout.furniture.find((f) => f.id === 'window');
   if (win) {
     const area = windowArea(win);
@@ -178,13 +190,12 @@ describe('layoutRoom', () => {
     }
   });
 
-  it('幅 600px 未満は狭い部屋になり、椅子とスタンドが小さく・無くなる', () => {
+  it('幅 600px 未満は狭い部屋になり、スタンドを置かない', () => {
     const phone = room(390, 844);
     const desktop = room(1280, 800);
     expect(phone.narrow).toBe(true);
     expect(desktop.narrow).toBe(false);
     expect(room(768, 1024).narrow).toBe(false);
-    expect(phone.decor.chair.width).toBeLessThan(desktop.decor.chair.width);
     expect(phone.decor.floorLamp).toBeNull();
     expect(desktop.decor.floorLamp).not.toBeNull();
   });
@@ -196,13 +207,21 @@ describe('layoutRoom', () => {
     expect(tall.decor.wallShelves.length).toBeGreaterThan(short.decor.wallShelves.length);
   });
 
-  it('座る位置は机の右の椅子、寝る位置はベッドの上', () => {
+  it.each(SIZES)(
+    '$name: 椅子は机の真ん中の手前にあり、背もたれは座ったナビの体より広い',
+    ({ layout }) => {
+      expect(issuesOf(layout).filter((issue) => /椅子|座る|背もたれ/.test(issue))).toEqual([]);
+    }
+  );
+
+  it('座る位置は机の真ん中の椅子、寝る位置はベッドの上', () => {
     const layout = room(1280, 800);
     const desk = byId(layout, 'desk');
     const bed = byId(layout, 'bed');
     expect(layout.seat.x).toBe(desk.spotX);
-    expect(layout.seat.x).toBeGreaterThan(desk.x + layout.decor.deskWidth);
+    expect(layout.seat.x).toBe(desk.x + desk.width / 2);
     expect(layout.seat.y).toBeLessThan(layout.backY);
+    expect(layout.seat.backTop).toBeLessThan(layout.seat.y);
     expect(layout.pillow.x).toBeGreaterThan(bed.x);
     expect(layout.pillow.x).toBeLessThan(bed.x + bed.width);
     expect(layout.pillow.y).toBeLessThan(layout.backY);

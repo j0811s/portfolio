@@ -423,7 +423,7 @@ function drawGarland(r: Raster, layout: RoomLayout, t: number | null): void {
 function drawDesk(r: Raster, layout: RoomLayout, desk: Furniture): Light[] {
   const back = layout.backY;
   const dx = desk.x;
-  const dw = layout.decor.deskWidth;
+  const dw = desk.width;
   const top = back - 30;
   r.rect(dx + 2, top + 4, 3, back - top - 4, C.woodD);
   r.rect(dx + dw - 22, top + 4, 20, back - top - 4, C.wood);
@@ -448,14 +448,28 @@ function drawDesk(r: Raster, layout: RoomLayout, desk: Furniture): Light[] {
   return lights;
 }
 
+/**
+ * 机の真ん中の手前の椅子を、後ろから見て描く（背もたれ・座面の縁・支柱・脚）。
+ * 座ったナビの背もたれより下は mountRoom が切り取るので、背もたれが体の手前に見える
+ */
 function drawChair(r: Raster, layout: RoomLayout): void {
   const back = layout.backY;
-  const { x, width } = layout.decor.chair;
-  const k = width / 20;
-  r.rect(x, back - 14, width, 3, C.blueD);
-  r.rect(x + width - 3, back - 32, 3, 18, C.blueD);
-  r.rect(x + Math.round(9 * k), back - 11, 2, 9, C.metalD);
-  r.rect(x + Math.round(3 * k), back - 2, Math.max(6, Math.round(15 * k)), 2, C.metal);
+  const { x: cx, y: seatY, width: w, backTop } = layout.seat;
+  const x = cx - Math.round(w / 2);
+  // 背もたれ（縁取り・面・上のつや・下のふくらみ）
+  r.roundRect(x, backTop, w, seatY - backTop, C.blueD, false, 2);
+  r.roundRect(x + 1, backTop + 1, w - 2, seatY - backTop - 2, C.blue, false, 2);
+  r.rect(x + 3, backTop + 2, w - 6, 1, C.blueL);
+  r.rect(x + 3, seatY - 5, w - 6, 1, C.blueD);
+  // 座面の縁（背もたれより少し広い）
+  r.rect(x - 1, seatY, w + 2, 2, C.blueD);
+  // 支柱と脚
+  r.rect(cx - 3, seatY + 2, 6, 2, C.ink2);
+  r.rect(cx - 1, seatY + 4, 2, back - 3 - (seatY + 4), C.metalD);
+  r.rect(cx - 9, back - 3, 18, 2, C.metal);
+  r.rect(cx - 10, back - 1, 3, 1, C.ink2);
+  r.rect(cx + 7, back - 1, 3, 1, C.ink2);
+  r.rect(cx - 1, back - 1, 2, 1, C.ink2);
 }
 
 function drawBed(r: Raster, layout: RoomLayout, bed: Furniture): void {
