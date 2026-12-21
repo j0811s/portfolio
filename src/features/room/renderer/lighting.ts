@@ -1,5 +1,6 @@
-import type { Theme } from '@/src/features/theme';
+import type { Gain } from '@/src/features/mascot';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
+import type { Theme } from '@/src/features/theme';
 import type { Box, Raster } from './raster';
 
 /** 部屋の明かり。kind で色が決まる（lamp: 電球の暖色、mon: 画面の青、win: 窓の外の光） */
@@ -57,9 +58,57 @@ const activeLights = (lights: readonly Light[], lit: Lighting): ActiveLight[] =>
   return active;
 };
 
+/**
+ * (x, y) の画素に掛ける RGB の倍率を out に書く（上限 MAX_GAIN）。部屋全体の明るさに、届く明かりを足す。
+ * 光の輪は 4 段階にして、段の境目を 4×4 のディザでぼかす
+ */
+const gainAt = (
+  amb: Lighting['amb'],
+  near: readonly ActiveLight[],
+  x: number,
+  y: number,
+  out: [number, number, number]
+): void => {
+  const bayer = BAYER[y & 3][x & 3];
+  let lr = amb[0];
+  let lg = amb[1];
+  let lb = amb[2];
+  for (const l of near) {
+    const dx = x + 0.5 - l.x;
+    const dy = y + 0.5 - l.y;
+    const dd = dx * dx + dy * dy;
+    if (dd >= l.r * l.r) continue;
+    const c = (1 - Math.sqrt(dd) / l.r) ** 1.6 * l.s;
+    const q = Math.floor(c * 4 + bayer) / 4;
+    if (q <= 0) continue;
+    lr += l.color[0] * q * 0.7;
+    lg += l.color[1] * q * 0.7;
+    lb += l.color[2] * q * 0.7;
+  }
+  out[0] = Math.min(lr, MAX_GAIN);
+  out[1] = Math.min(lg, MAX_GAIN);
+  out[2] = Math.min(lb, MAX_GAIN);
+};
+
 /** 何も変えない明るさ（ライトの昼）か */
 export const isNeutral = (lit: Lighting): boolean =>
   lit.amb[0] === 1 && lit.amb[1] === 1 && lit.amb[2] === 1 && !lit.win && !lit.lamp && !lit.mon;
+
+/**
+ * 部屋の (x, y) の画素（部屋のドット）に掛ける RGB の倍率を返す関数。applyLighting と同じ明かり・同じディザなので、
+ * 部屋の上に重ねて描くもの（ナビ）を、その場所の部屋と同じ明るさにできる
+ */
+export function lightSampler(
+  lit: Lighting,
+  lights: readonly Light[]
+): (x: number, y: number) => Gain {
+  const active = activeLights(lights, lit);
+  return (x, y) => {
+    const out: [number, number, number] = [0, 0, 0];
+    gainAt(lit.amb, active, x, y, out);
+    return out;
+  };
+}
 
 /**
  * src の box の範囲に明かりを掛けて、out（キャンバスへ写す RGBA）に書く。光る画素はそのまま写す
@@ -86,8 +135,8 @@ export function applyLighting(
   const near = activeLights(lights, lit).filter(
     (l) => l.x + l.r > x0 && l.x - l.r < x1 && l.y + l.r > y0 && l.y - l.r < y1
   );
+  const gain: [number, number, number] = [0, 0, 0];
   for (let y = y0; y < y1; y++) {
-    const bayer = BAYER[y & 3];
     for (let x = x0; x < x1; x++) {
       const p = y * width + x;
       const i = p * 4;
@@ -98,24 +147,10 @@ export function applyLighting(
         out[i + 3] = 255;
         continue;
       }
-      let lr = lit.amb[0];
-      let lg = lit.amb[1];
-      let lb = lit.amb[2];
-      for (const l of near) {
-        const dx = x + 0.5 - l.x;
-        const dy = y + 0.5 - l.y;
-        const dd = dx * dx + dy * dy;
-        if (dd >= l.r * l.r) continue;
-        const c = (1 - Math.sqrt(dd) / l.r) ** 1.6 * l.s;
-        const q = Math.floor(c * 4 + bayer[x & 3]) / 4;
-        if (q <= 0) continue;
-        lr += l.color[0] * q * 0.7;
-        lg += l.color[1] * q * 0.7;
-        lb += l.color[2] * q * 0.7;
-      }
-      out[i] = data[i] * Math.min(lr, MAX_GAIN);
-      out[i + 1] = data[i + 1] * Math.min(lg, MAX_GAIN);
-      out[i + 2] = data[i + 2] * Math.min(lb, MAX_GAIN);
+      gainAt(lit.amb, near, x, y, gain);
+      out[i] = data[i] * gain[0];
+      out[i + 1] = data[i + 1] * gain[1];
+      out[i + 2] = data[i + 2] * gain[2];
       out[i + 3] = 255;
     }
   }

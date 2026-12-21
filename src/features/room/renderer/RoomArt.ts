@@ -1,8 +1,8 @@
-import { warnOnce } from '@/src/features/mascot';
+import { type Gain, warnOnce } from '@/src/features/mascot';
 import type { RoomLayout } from '@/src/features/room/libs/layout';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
 import type { Theme } from '@/src/features/theme';
-import { applyLighting, type Light, lightingFor } from './lighting';
+import { applyLighting, type Light, lightingFor, lightSampler } from './lighting';
 import {
   type AnimatedPart,
   animatedParts,
@@ -40,6 +40,7 @@ export class RoomArt {
   /** 明かりを掛けた、キャンバスへ写す絵 */
   private lit: ImageData | null = null;
   private lights: Light[] = [];
+  private sampler: ((x: number, y: number) => Gain) | null = null;
   private parts: AnimatedPart[] = [];
   private scene: RoomScene | null = null;
   private frame: RoomFrame | null = null;
@@ -90,6 +91,14 @@ export class RoomArt {
     }
   }
 
+  /**
+   * 今の絵（テーマ・時刻）の明かりで、部屋の (x, y) の画素（部屋のドット）に掛ける倍率を返す関数。
+   * 部屋の上に描くナビを、その場所の部屋と同じ明るさにするため。まだ描いていなければ null
+   */
+  lightAt(): ((x: number, y: number) => Gain) | null {
+    return this.sampler;
+  }
+
   private rebuild(
     ctx: CanvasRenderingContext2D,
     layout: RoomLayout,
@@ -106,6 +115,7 @@ export class RoomArt {
     this.canvas.height = frame.fullHeight;
     const base = new Raster(width, height);
     this.lights = paintStatic(base, layout, scene.time);
+    this.sampler = lightSampler(lightingFor(scene.theme, scene.time), this.lights);
     // 部屋のまわり（拡大して描くときの余り）を断面の斜線で埋める。部屋の明かりを部屋の位置だけずらして同じように掛ける
     // （掛けないと、ガーランドやランプに照らされた部屋の切り口と、その外の斜線の境目で明るさが段になる）
     if (frame.fullWidth > width || frame.fullHeight > height) {

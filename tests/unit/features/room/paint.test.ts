@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { layoutRoom } from '@/src/features/room/libs/layout';
-import { applyLighting, lightingFor } from '@/src/features/room/renderer/lighting';
+import { applyLighting, lightingFor, lightSampler } from '@/src/features/room/renderer/lighting';
 import { animatedParts, paintStatic } from '@/src/features/room/renderer/paint';
 import { Raster } from '@/src/features/room/renderer/raster';
 
@@ -91,5 +91,44 @@ describe('applyLighting', () => {
     const wy = win.y + Math.floor(win.height / 4);
     expect(r.emissive[wy * 640 + wx]).toBe(1);
     expect(brightness(dark, wx, wy)).toBe(brightness(r.data, wx, wy));
+  });
+});
+
+describe('lightSampler', () => {
+  const layout = layoutRoom(640, 368);
+  const r = new Raster(640, 368);
+  const lights = paintStatic(r, layout, 'night');
+  const box = { x: 0, y: 0, width: 640, height: 368 };
+
+  it('部屋の絵（applyLighting）が各画素に掛けるのと同じ倍率を返す', () => {
+    const lit = lightingFor('dark', 'night');
+    const out = new Uint8ClampedArray(r.data.length);
+    applyLighting(r, out, box, lit, lights);
+    const sample = lightSampler(lit, lights);
+    let checked = 0;
+    for (let y = 0; y < 368; y += 7) {
+      for (let x = 0; x < 640; x += 5) {
+        const p = y * 640 + x;
+        if (r.emissive[p]) continue;
+        const gain = sample(x, y);
+        for (let c = 0; c < 3; c++) {
+          const expected = Math.min(255, r.data[p * 4 + c] * gain[c]);
+          expect(Math.abs(out[p * 4 + c] - expected)).toBeLessThanOrEqual(0.5);
+        }
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+
+  it('ダークの夜は明かりから遠い所を暗く、デスクライトの近くを明るくする。ライトの昼は 1', () => {
+    const sample = lightSampler(lightingFor('dark', 'night'), lights);
+    const lamp = lights.find((l) => l.kind === 'lamp' && l.r > 100);
+    if (!lamp) throw new Error('デスクライトが無い');
+    const far = sample(layout.wallRight - 20, layout.wallTop + 40);
+    const near = sample(Math.floor(lamp.x), Math.floor(lamp.y) + 4);
+    expect(far[0] + far[1] + far[2]).toBeLessThan(1);
+    expect(near[0]).toBeGreaterThan(far[0] * 2);
+    expect(lightSampler(lightingFor('light', 'day'), lights)(100, 100)).toEqual([1, 1, 1]);
   });
 });

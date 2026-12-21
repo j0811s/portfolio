@@ -149,6 +149,8 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
   let pose: RoomPose | null = null;
   let naviLeft = Number.NaN;
   let naviTop = Number.NaN;
+  /** ナビのキャンバスの左上（部屋のドット）。部屋の明かりをナビのドットで引くため */
+  let naviDot = { x: 0, y: 0 };
   /** 座っているときに切り取っている、ナビの入れ物の下の高さ（CSS px） */
   let naviCut = 0;
   let shownPanel: PanelState = null;
@@ -175,8 +177,9 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
    */
   const placeNavi = (p: RoomPose) => {
     const foot = renderer?.footLine() ?? Math.round(NAVI_CELLS * 0.9);
-    const left = (scale.originX + p.x - NAVI_CELLS / 2) * dotCss;
-    const top = (scale.originY + p.footY - foot) * dotCss;
+    naviDot = { x: p.x - NAVI_CELLS / 2, y: p.footY - foot };
+    const left = (scale.originX + naviDot.x) * dotCss;
+    const top = (scale.originY + naviDot.y) * dotCss;
     // キャンバスの下端から背もたれの上端まで
     const cut =
       p.coverY === null ? 0 : Math.max(0, p.footY - foot + NAVI_CELLS - p.coverY) * dotCss;
@@ -387,6 +390,14 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
           },
           // 状態機械を進めるのは部屋のループだけ。レンダラーは直近の姿を描く（マウント時に 1 回進めてあるので null にならない）
           pose: () => (pose ? toNaviPose(pose) : STILL_POSE),
+          // ダークのテーマでは、ナビの体にも立っている場所の部屋の明かりを掛ける（部屋と同じ明かり・同じディザ）。
+          // ライトのテーマは、部屋の夕方・夜の色みがあっても、ナビは今までどおりの明るさで描く
+          light: () => {
+            const sample = theme === 'dark' ? art.lightAt() : null;
+            if (!sample) return null;
+            const { x, y } = naviDot;
+            return (col, row) => sample(x + col, y + row);
+          },
         });
         if (!created) {
           setNaviState('unsupported');

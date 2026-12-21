@@ -6,8 +6,10 @@ import { layoutRoom } from '@/src/features/room/libs/layout';
 import { STEP_DOTS } from '@/src/features/room/libs/roomController';
 import { roomScale } from '@/src/features/room/libs/roomScale';
 
-const { create, idle } = vi.hoisted(() => ({
+const { create, idle, roomLight } = vi.hoisted(() => ({
   create: vi.fn(),
+  /** 部屋の絵（RoomArt.lightAt）が返す、部屋のドットの明かり（null はまだ描いていない） */
+  roomLight: { current: null as ((x: number, y: number) => readonly number[]) | null },
   /** whenIdle に渡されたコールバック（テストが呼んで、ブラウザが空いたことにする） */
   idle: [] as (() => void)[],
 }));
@@ -25,6 +27,9 @@ vi.mock('@/src/features/mascot/components/whenIdle', () => ({
 vi.mock('@/src/features/room/renderer/RoomArt', () => ({
   RoomArt: class {
     draw() {}
+    lightAt() {
+      return roomLight.current;
+    }
   },
 }));
 
@@ -186,6 +191,62 @@ describe('Room', () => {
     await loadNavi();
     expect(room().dataset.navi).toBe('ready');
     expect(talk().disabled).toBe(false);
+  });
+
+  describe('ナビに掛ける部屋の明かり', () => {
+    const renderer = () => ({
+      footLine: () => 36,
+      setBase: vi.fn(),
+      remeasure: vi.fn(),
+      start: vi.fn(),
+      dispose: vi.fn(),
+    });
+    /** レンダラーに渡した、描くたびに明かりを返す関数 */
+    const lightOption = () =>
+      (create.mock.calls[0][1] as { light: () => ((c: number, r: number) => unknown) | null })
+        .light;
+    /** ナビのキャンバスの左上（部屋のドット）。入れ物の translate から求める */
+    const naviOrigin = () => {
+      const navi = room().querySelector('[aria-hidden="true"] > div') as HTMLElement;
+      const [left, top] = (navi.style.transform.match(/-?[\d.]+/g) ?? []).map(Number);
+      return { x: left / scale.dotCss - scale.originX, y: top / scale.dotCss - scale.originY };
+    };
+
+    beforeEach(() => {
+      roomLight.current = (x, y) => [x, y, 0];
+      create.mockReturnValue(renderer());
+    });
+
+    afterEach(() => {
+      roomLight.current = null;
+      delete document.documentElement.dataset.theme;
+    });
+
+    it('ダークでは、ナビのキャンバスのドットの下にある部屋の明かりを渡す', async () => {
+      document.documentElement.dataset.theme = 'dark';
+      render(<Room posts={[]} skillGroups={[]} />);
+      await loadNavi();
+      frame();
+
+      const light = lightOption()();
+      const origin = naviOrigin();
+      expect(light).not.toBeNull();
+      expect(light?.(3, 5)).toEqual([origin.x + 3, origin.y + 5, 0]);
+    });
+
+    it('ライトでは明かりを渡さない（ナビは今までどおりの明るさ）。テーマを変えると渡す', async () => {
+      document.documentElement.dataset.theme = 'light';
+      render(<Room posts={[]} skillGroups={[]} />);
+      await loadNavi();
+      frame();
+      expect(lightOption()()).toBeNull();
+
+      await act(async () => {
+        document.documentElement.dataset.theme = 'dark';
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(lightOption()()).not.toBeNull();
+    });
   });
 
   it('import() が終わる前に外れたら、レンダラーを作らず何も書かない', async () => {
