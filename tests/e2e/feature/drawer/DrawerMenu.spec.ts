@@ -9,6 +9,7 @@ test('ドロワー内にナビゲーションリンクが表示される', async
   const drawer = page.locator('dialog');
   await expect(drawer.getByRole('link', { name: /トップページ/ })).toBeVisible();
   await expect(drawer.getByRole('link', { name: /投稿/ })).toBeVisible();
+  await expect(drawer.getByRole('link', { name: /ナビの部屋/ })).toHaveAttribute('href', '/room/');
   await expect(drawer.getByRole('link', { name: /GitHub/ })).toBeVisible();
 });
 
