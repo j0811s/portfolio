@@ -104,7 +104,10 @@ export class RoomArt {
     this.scene = scene;
     this.canvas.width = frame.fullWidth;
     this.canvas.height = frame.fullHeight;
-    // 部屋のまわり（拡大して描くときの余り）を断面の斜線で埋める。照明は部屋の明るさ（ランプの光は届かない）
+    const base = new Raster(width, height);
+    this.lights = paintStatic(base, layout, scene.time);
+    // 部屋のまわり（拡大して描くときの余り）を断面の斜線で埋める。部屋の明かりを部屋の位置だけずらして同じように掛ける
+    // （掛けないと、ガーランドやランプに照らされた部屋の切り口と、その外の斜線の境目で明るさが段になる）
     if (frame.fullWidth > width || frame.fullHeight > height) {
       const section = new Raster(frame.fullWidth, frame.fullHeight);
       paintSection(section, frame.originX, frame.originY);
@@ -114,12 +117,14 @@ export class RoomArt {
         out.data,
         { x: 0, y: 0, width: frame.fullWidth, height: frame.fullHeight },
         lightingFor(scene.theme, scene.time),
-        []
+        this.lights.map((light) => ({
+          ...light,
+          x: light.x + frame.originX,
+          y: light.y + frame.originY,
+        }))
       );
       ctx.putImageData(out, 0, 0);
     }
-    const base = new Raster(width, height);
-    this.lights = paintStatic(base, layout, scene.time);
     this.parts = animatedParts(layout, scene.time);
     this.base = base;
     this.work = new Raster(width, height);
