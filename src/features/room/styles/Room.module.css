@@ -82,6 +82,13 @@
     box-shadow: var(--neumorphism-shadow-sm-hover);
   }
 
+  /* ナビが出るまでの「ナビと話す」 */
+  .action:disabled {
+    color: var(--text-secondary);
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
   /* 操作の結果（眠った・調べるものが無い）と操作の案内を、部屋の下の端に縦に積む（狭い画面で折り返しても重ならない） */
   .notes {
     position: absolute;
@@ -107,6 +114,21 @@
     text-align: center;
     background-color: var(--bg-primary);
     border-radius: 1rem;
+  }
+
+  /* 操作の案内。指（pointer: coarse）ではタップの案内を、マウス・タッチパッドではキーボードとクリックの案内を出す */
+  .hintCoarse {
+    display: none;
+  }
+
+  @media (pointer: coarse) {
+    .hintFine {
+      display: none;
+    }
+
+    .hintCoarse {
+      display: inline;
+    }
   }
 
   /* 空のときも消さない（ライブリージョンを読み上げの木に残す）。背景と余白だけ消す */

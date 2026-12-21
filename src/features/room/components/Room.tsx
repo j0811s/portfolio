@@ -10,11 +10,14 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { MascotChatBridge } from '@/src/features/mascot/components/chatBridge';
-import { MascotChat } from '@/src/features/mascot/components/MascotChat';
-import { useMascotFaces } from '@/src/features/mascot/hooks/useMascotFaces';
-import type { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
 import {
+  MascotChat,
+  MascotChatBridge,
+  type RobotRenderer,
+  useMascotFaces,
+} from '@/src/features/mascot';
+import {
+  closeChat,
   mountRoom,
   type NaviState,
   type PanelState,
@@ -65,6 +68,7 @@ function runExamine(deps: ExamineDeps, id: FurnitureId | null): void {
 export function Room({ posts, skillGroups }: RoomProps) {
   const rootRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLFieldSetElement>(null);
   const artRef = useRef<HTMLCanvasElement>(null);
   const naviRef = useRef<HTMLDivElement>(null);
   const naviCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -89,13 +93,14 @@ export function Room({ posts, skillGroups }: RoomProps) {
   useEffect(() => {
     const root = rootRef.current;
     const stage = stageRef.current;
+    const toolbar = toolbarRef.current;
     const art = artRef.current;
     const navi = naviRef.current;
     const naviCanvas = naviCanvasRef.current;
-    if (!root || !stage || !art || !navi || !naviCanvas) return;
+    if (!root || !stage || !toolbar || !art || !navi || !naviCanvas) return;
     const deps: ExamineDeps = { controller, chat, openerRef, rootRef, setStatus };
     return mountRoom(
-      { root, stage, art, navi, naviCanvas },
+      { root, stage, toolbar, art, navi, naviCanvas },
       {
         controller,
         chat,
@@ -137,7 +142,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
             <canvas ref={naviCanvasRef} className={styles.naviCanvas} />
           </div>
         </div>
-        <fieldset className={styles.toolbar}>
+        <fieldset ref={toolbarRef} className={styles.toolbar}>
           <legend className="sr-only">ナビへのお願い</legend>
           <div className={styles.actions}>
             <button
@@ -157,8 +162,14 @@ export function Room({ posts, skillGroups }: RoomProps) {
             <button type="button" className={styles.action} onClick={() => runExamine(deps, 'bed')}>
               ベッドで眠る
             </button>
+            {/* ナビが出るまでは押せない（場所だけ取っておき、出たときにボタンの並びを動かさない）。描けなければ出さない */}
             {navi !== 'unsupported' && (
-              <button type="button" className={styles.action} onClick={chat.open}>
+              <button
+                type="button"
+                className={styles.action}
+                disabled={navi !== 'ready'}
+                onClick={chat.open}
+              >
                 ナビと話す
               </button>
             )}
@@ -168,8 +179,17 @@ export function Room({ posts, skillGroups }: RoomProps) {
           <p role="status" className={styles.status}>
             {status}
           </p>
+          {/* キーボード・マウスの案内とタッチの案内を両方置き、CSS（pointer: coarse）で片方だけ出す（読み込み後に文が変わって動かない） */}
           <p id={hintId} className={styles.hint}>
-            ←→ で歩く・↑ で調べる・床や家具のクリックでも動きます
+            <span className={styles.hintFine}>
+              ←→ で歩く・↑ で調べる・床や家具のクリックでも動きます。
+            </span>
+            <span className={styles.hintCoarse}>
+              床や家具をタップすると、歩いて行って調べます。
+            </span>
+            {navi === 'unsupported'
+              ? '上のボタンでも家具を調べられます'
+              : '上のボタンでも、家具を調べたりナビと話したりできます'}
           </p>
         </div>
       </section>
@@ -188,7 +208,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
           anchor={chatAnchor}
           inputRef={chat.inputRef}
           onFace={chat.face}
-          onClose={chat.close}
+          onClose={() => closeChat(chat, rootRef.current ?? document.body)}
         />
       )}
     </>

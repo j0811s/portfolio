@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { timeOfDayAt, timeOfDayOf } from '@/src/features/room/libs/timeOfDay';
-import { jstHourOf } from '@/src/libs/date/formatJstDate';
+import { jstClockOf, jstHourOf } from '@/src/libs/date/formatJstDate';
+
+describe('jstClockOf', () => {
+  it('日本時間の時と分を返す', () => {
+    expect(jstClockOf(Date.parse('2026-01-01T15:04:59.999Z'))).toEqual({ hour: 0, minute: 4 });
+    expect(jstClockOf(Date.parse('2026-01-01T14:59:00.000Z'))).toEqual({ hour: 23, minute: 59 });
+  });
+
+  it('解釈できない時刻は RangeError を投げる', () => {
+    expect(() => jstClockOf(Number.NaN)).toThrow(RangeError);
+  });
+});
 
 describe('jstHourOf', () => {
   it('日本時間の時を返す（UTC 15:00 は翌日の 0 時）', () => {

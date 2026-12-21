@@ -1,18 +1,22 @@
-import type { MascotChatBridge } from '@/src/features/mascot/components/chatBridge';
-import { whenIdle } from '@/src/features/mascot/components/whenIdle';
-import { type ChatAnchor, sameChatAnchor } from '@/src/features/mascot/libs/chatPlacement';
-import type { FaceController } from '@/src/features/mascot/libs/faceController';
-import { devicePxPerDot } from '@/src/features/mascot/libs/grid';
-import type { NaviPose } from '@/src/features/mascot/libs/pose';
-import { warnOnce } from '@/src/features/mascot/libs/warnOnce';
-import type { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
+import {
+  type ChatAnchor,
+  devicePxPerDot,
+  type FaceController,
+  type MascotChatBridge,
+  type NaviPose,
+  type RobotRenderer,
+  sameChatAnchor,
+  warnOnce,
+  whenIdle,
+} from '@/src/features/mascot';
 import { hitTest } from '@/src/features/room/libs/hitTest';
 import { type FurnitureId, layoutRoom, type RoomLayout } from '@/src/features/room/libs/layout';
 import type { RoomController, RoomPose } from '@/src/features/room/libs/roomController';
 import { type TimeOfDay, timeOfDayAt } from '@/src/features/room/libs/timeOfDay';
+import type { ClockTime } from '@/src/features/room/renderer/paint';
 import { RoomArt } from '@/src/features/room/renderer/RoomArt';
 import type { Theme } from '@/src/features/theme';
-import { jstHourOf } from '@/src/libs/date/formatJstDate';
+import { jstClockOf } from '@/src/libs/date/formatJstDate';
 
 /** ナビの絵の大きさ（CSS px の名目。部屋では画面の幅によらず 40 ドット） */
 const NAVI_SIZE = 80;
@@ -20,6 +24,8 @@ const NAVI_SIZE = 80;
 const NAVI_CELLS = 40;
 /** 部屋を進める間隔（15fps） */
 const FRAME_MS = 1000 / 15;
+/** 時計の 1 分（日本時間の分の変わり目は、UTC の分の変わり目と同じ） */
+const MINUTE_MS = 60_000;
 const SLEEPING = 'ナビは眠っています。歩かせると起きます。';
 
 /** ナビを描けるか（three の読み込み待ち・描ける・WebGL2 が使えない） */
@@ -32,6 +38,8 @@ export type RoomElements = {
   root: HTMLElement;
   /** 部屋の絵とナビ。クリックを受ける */
   stage: HTMLElement;
+  /** 操作のボタンの並び。ボタンにフォーカスがあっても、矢印キーで歩かせる */
+  toolbar: HTMLElement;
   art: HTMLCanvasElement;
   navi: HTMLElement;
   naviCanvas: HTMLCanvasElement;
@@ -95,6 +103,16 @@ const STILL_POSE: NaviPose = {
   mark: null,
 };
 
+/**
+ * チャット欄を閉じて、開く前の要素へフォーカスを戻す。その要素が無い・消えた（置き換わった吹き出しのリンクなど）ために
+ * フォーカスが欄の中に残るときは、部屋へ移す（欄が消えて body に落ちないように）
+ */
+export function closeChat(chat: MascotChatBridge, root: HTMLElement): void {
+  const panel = chat.inputRef.current?.closest('dialog');
+  chat.close();
+  if (panel?.contains(document.activeElement)) root.focus();
+}
+
 /** dataset の値が変わったときだけ書く */
 const writeData = (el: HTMLElement, key: string, value: string) => {
   if (el.dataset[key] !== value) el.dataset[key] = value;
@@ -119,6 +137,13 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
   let dotCss = devicePxPerDot(dpr) / dpr;
   let layout: RoomLayout = layoutRoom(1, 1);
   let stageRect = stage.getBoundingClientRect();
+  // 画面の大きさ。毎フレーム transform を書いた直後に読むとレイアウトをやり直させるため、measure で覚えておく
+  let viewportW = 0;
+  let viewportH = 0;
+  // 日本時間の時刻と時間帯。Intl での整形は重いので、分が変わったとき（とタブが見えるようになったとき）だけ読む
+  let clock: ClockTime = { hour: 0, minute: 0 };
+  let time: TimeOfDay = 'day';
+  let nextMinuteAt = Number.NEGATIVE_INFINITY;
   let pose: RoomPose | null = null;
   let naviLeft = Number.NaN;
   let naviTop = Number.NaN;
@@ -129,6 +154,8 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     dpr = window.devicePixelRatio || 1;
     dotCss = devicePxPerDot(dpr) / dpr;
     stageRect = stage.getBoundingClientRect();
+    viewportW = document.documentElement.offsetWidth;
+    viewportH = window.innerHeight;
     layout = layoutRoom(
       Math.max(1, Math.floor(stageRect.width / dotCss)),
       Math.max(1, Math.floor(stageRect.height / dotCss))
@@ -156,12 +183,9 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     const size = NAVI_CELLS * dotCss;
     return {
       x: stageRect.left + naviLeft,
-      y: window.innerHeight - (stageRect.top + naviTop + size),
+      y: viewportH - (stageRect.top + naviTop + size),
       size,
-      viewport: {
-        w: document.documentElement.offsetWidth,
-        h: window.innerHeight - Math.max(0, stageRect.top),
-      },
+      viewport: { w: viewportW, h: viewportH - Math.max(0, stageRect.top) },
     };
   };
 
@@ -189,10 +213,15 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     writeData(root, 'roomPanel', p.panel ?? 'none');
   };
 
+  const readClock = (epoch: number) => {
+    clock = jstClockOf(epoch);
+    time = timeOfDayAt(clock.hour);
+    nextMinuteAt = epoch - (epoch % MINUTE_MS) + MINUTE_MS;
+  };
+
   const step = (now: number) => {
     const epoch = Date.now();
-    const hour = jstHourOf(epoch);
-    const time: TimeOfDay = timeOfDayAt(hour);
+    if (epoch >= nextMinuteAt) readClock(epoch);
     const p = controller.update(now, {
       layout,
       instant: reduced || naviState !== 'ready',
@@ -207,10 +236,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     writeData(root, 'time', time);
     announce(p.state);
     syncPanel(p, anchor);
-    art.draw(layout, { theme, time }, reduced ? null : now / 1000, {
-      hour,
-      minute: new Date(epoch).getUTCMinutes(),
-    });
+    art.draw(layout, { theme, time }, reduced ? null : now / 1000, clock);
   };
 
   let raf = 0;
@@ -234,17 +260,22 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     const now = performance.now();
     controller.activity(now);
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
-    // 部屋（か、何もフォーカスしていないとき）だけで受ける。ボタン・リンク・チャット欄の入力はそのまま
-    if (event.target !== root && event.target !== document.body) return;
+    // 部屋（か、何もフォーカスしていないとき）と、操作のボタン（押したあと・吹き出しを閉じたあとにフォーカスが戻る）で受ける。
+    // ボタンの Enter・Space はボタンのまま。吹き出し・チャット欄の中のリンクや入力はそのまま
+    const onRoom = event.target === root || event.target === document.body;
+    const onToolbar = event.target instanceof Node && el.toolbar.contains(event.target);
+    if (!onRoom && !onToolbar) return;
     const dir = keyDir(event.key);
     if (dir) {
       event.preventDefault();
+      // すぐ移る（動きを減らす設定・ナビを描けない）ときは、押し続けても 1 回押すごとに 1 歩だけ動く
+      if (event.repeat && (reduced || naviState !== 'ready')) return;
       leaveChat();
       hooks.setStatus('');
       controller.press(dir, now);
       return;
     }
-    if (event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+    if (event.key === 'ArrowUp' || (onRoom && (event.key === 'Enter' || event.key === ' '))) {
       event.preventDefault();
       if (!event.repeat) hooks.examine(null);
     }
@@ -300,6 +331,9 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     attributes: true,
     attributeFilter: ['data-theme'],
   });
+  const handleVisibility = () => {
+    if (document.visibilityState === 'visible') readClock(Date.now());
+  };
   const resizeObserver = new ResizeObserver(handleResize);
   resizeObserver.observe(stage);
 
@@ -310,15 +344,19 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
   window.addEventListener('resize', handleResize);
   stage.addEventListener('click', handleClick);
   reducedMotion.addEventListener('change', handleReducedMotion);
+  document.addEventListener('visibilitychange', handleVisibility);
 
   const setNaviState = (next: NaviState) => {
     naviState = next;
     root.dataset.navi = next;
     hooks.setNavi(next);
+    // 話す相手がいなくなったので、開いているチャット欄を閉じる
+    if (next === 'unsupported') closeChat(chat, root);
   };
   root.dataset.navi = 'loading';
   // three は大きいので、ブラウザが空いてから読み込む（部屋の絵とボタンは先に使える）
   const cancelIdle = whenIdle(() => {
+    // バレル（@/src/features/mascot）は型だけを出す。値を経由すると three が部屋のチャンクに入り、先に読み込まれるため、モジュールを直接 import() する
     import('@/src/features/mascot/renderer/RobotRenderer')
       .then(({ RobotRenderer }) => {
         if (disposed) return;
@@ -365,6 +403,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     window.removeEventListener('resize', handleResize);
     stage.removeEventListener('click', handleClick);
     reducedMotion.removeEventListener('change', handleReducedMotion);
+    document.removeEventListener('visibilitychange', handleVisibility);
     chat.dismiss();
     renderer?.dispose();
     hooks.setRenderer(null);
