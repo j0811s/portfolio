@@ -80,8 +80,11 @@ const restoreFailedInput = (failed: string, current: string): string => {
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 };
 
-/** 位置をスタイルにする。top のときは、画面の下からの距離を上からの距離に直す（fixed の 100% は画面の高さ） */
-const placementStyle = (p: ChatPlacement): CSSProperties => ({
+/**
+ * 位置をスタイルにする。top のときは、画面の下からの距離を上からの距離に直す（fixed の 100% は画面の高さ）。
+ * ナビの部屋の吹き出し（RoomPanel）も同じ置き方にする
+ */
+export const placementStyle = (p: ChatPlacement): CSSProperties => ({
   left: `${p.left}px`,
   width: `${p.width}px`,
   maxHeight: `${p.maxHeight}px`,
