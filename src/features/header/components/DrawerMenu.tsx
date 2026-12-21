@@ -6,7 +6,8 @@ import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { isDrawerOpenAtom } from '@/src/features/header/stores/atoms';
+import { usePathname } from 'next/navigation';
+import { drawerOpenedAtAtom } from '@/src/features/header/stores/atoms';
 import { faHouse, faPenToSquare, faRobot } from '@fortawesome/free-solid-svg-icons';
 import { GithubLink } from '@/src/features/header/components/GithubLink';
 
@@ -61,8 +62,27 @@ const MenuList = ({
   );
 
 export default function Drawer({ children }: { children: React.ReactNode }) {
-  const [isDrawerOpen, setIsDrawerOpen] = useAtom(isDrawerOpenAtom);
+  const [openedAt, setOpenedAt] = useAtom(drawerOpenedAtAtom);
+  const pathname = usePathname();
+  const isDrawerOpen = openedAt !== null && openedAt === pathname;
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  // 開いたページから移ったら閉じた扱いに戻す（戻るボタンで元のページへ戻ったときに開き直さないように）
+  useEffect(() => {
+    if (openedAt !== null && openedAt !== pathname) {
+      setOpenedAt(null);
+    }
+  }, [openedAt, pathname, setOpenedAt]);
+
+  // 開いたままページを移ってドロワーが外れたら、スクロールの止めを外す
+  useEffect(() => {
+    if (!isDrawerOpen) {
+      return;
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isDrawerOpen]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -73,7 +93,6 @@ export default function Drawer({ children }: { children: React.ReactNode }) {
     const openDialog = () => {
       dialog.showModal();
       dialog.dataset.open = 'true';
-      setIsDrawerOpen(true);
       document.body.style.overflow = 'hidden';
     };
 
@@ -81,7 +100,7 @@ export default function Drawer({ children }: { children: React.ReactNode }) {
       dialog.dataset.open = '';
       await waitModalAnimation(dialog);
       dialog.close();
-      setIsDrawerOpen(false);
+      setOpenedAt(null);
       document.body.style.overflow = '';
     };
 
@@ -107,7 +126,7 @@ export default function Drawer({ children }: { children: React.ReactNode }) {
       dialog.removeEventListener('click', closeDialog);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isDrawerOpen, setIsDrawerOpen]);
+  }, [isDrawerOpen, setOpenedAt]);
 
   return isDrawerOpen && <MenuList dialogRef={dialogRef}>{children}</MenuList>;
 }
