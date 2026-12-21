@@ -5,8 +5,11 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { type KeyboardEvent, type RefObject, useId } from 'react';
-import { placementStyle } from '@/src/features/mascot/components/MascotChat';
-import { type ChatAnchor, placeChatPanel } from '@/src/features/mascot/libs/chatPlacement';
+import {
+  type ChatAnchor,
+  placeChatPanel,
+  placementStyle,
+} from '@/src/features/mascot/libs/chatPlacement';
 import chatStyles from '@/src/features/mascot/styles/MascotChat.module.css';
 import styles from '@/src/features/room/styles/RoomPanel.module.css';
 import type { RoomPost, RoomSkillGroup } from '@/src/features/room/types';

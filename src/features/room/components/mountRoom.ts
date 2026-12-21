@@ -1,0 +1,372 @@
+import type { MascotChatBridge } from '@/src/features/mascot/components/chatBridge';
+import { whenIdle } from '@/src/features/mascot/components/whenIdle';
+import { type ChatAnchor, sameChatAnchor } from '@/src/features/mascot/libs/chatPlacement';
+import type { FaceController } from '@/src/features/mascot/libs/faceController';
+import { devicePxPerDot } from '@/src/features/mascot/libs/grid';
+import type { NaviPose } from '@/src/features/mascot/libs/pose';
+import { warnOnce } from '@/src/features/mascot/libs/warnOnce';
+import type { RobotRenderer } from '@/src/features/mascot/renderer/RobotRenderer';
+import { hitTest } from '@/src/features/room/libs/hitTest';
+import { type FurnitureId, layoutRoom, type RoomLayout } from '@/src/features/room/libs/layout';
+import type { RoomController, RoomPose } from '@/src/features/room/libs/roomController';
+import { type TimeOfDay, timeOfDayAt } from '@/src/features/room/libs/timeOfDay';
+import { RoomArt } from '@/src/features/room/renderer/RoomArt';
+import type { Theme } from '@/src/features/theme';
+import { jstHourOf } from '@/src/libs/date/formatJstDate';
+
+/** ナビの絵の大きさ（CSS px の名目。部屋では画面の幅によらず 40 ドット） */
+const NAVI_SIZE = 80;
+/** ナビのキャンバスの 1 辺のドット数 */
+const NAVI_CELLS = 40;
+/** 部屋を進める間隔（15fps） */
+const FRAME_MS = 1000 / 15;
+const SLEEPING = 'ナビは眠っています。歩かせると起きます。';
+
+/** ナビを描けるか（three の読み込み待ち・描ける・WebGL2 が使えない） */
+export type NaviState = 'loading' | 'ready' | 'unsupported';
+/** 開いている吹き出し（パソコン・本棚）と、置く元になるナビの位置 */
+export type PanelState = { kind: 'pc' | 'skills'; anchor: ChatAnchor } | null;
+
+export type RoomElements = {
+  /** 部屋（フォーカスを受け、data-room-state などを書く） */
+  root: HTMLElement;
+  /** 部屋の絵とナビ。クリックを受ける */
+  stage: HTMLElement;
+  art: HTMLCanvasElement;
+  navi: HTMLElement;
+  naviCanvas: HTMLCanvasElement;
+};
+
+export type RoomHooks = {
+  controller: RoomController;
+  chat: MascotChatBridge;
+  faces: FaceController;
+  /** useMascotFaces が同期済みのテーマ（同期前は null） */
+  syncedTheme: () => Theme | null;
+  /** 開いている吹き出しの要素（閉じるときに中のフォーカスを部屋へ戻すため） */
+  panel: () => HTMLElement | null;
+  /** 家具を調べる（null なら立っている場所の家具） */
+  examine: (id: FurnitureId | null) => void;
+  setStatus: (status: string) => void;
+  setPanel: (panel: PanelState) => void;
+  setNavi: (navi: NaviState) => void;
+  setRenderer: (renderer: RobotRenderer | null) => void;
+};
+
+/** data-theme（themeInitScript・ThemeProvider が書く）のテーマ。無ければ OS の設定 */
+const readTheme = (): Theme => {
+  const theme = document.documentElement.dataset.theme;
+  if (theme === 'light' || theme === 'dark') return theme;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+};
+
+/** 矢印キー・A・D の向き */
+const keyDir = (key: string): -1 | 1 | null => {
+  if (key === 'ArrowLeft' || key === 'a' || key === 'A') return -1;
+  if (key === 'ArrowRight' || key === 'd' || key === 'D') return 1;
+  return null;
+};
+
+/** 部屋の姿を、レンダラーが描く姿にする（位置は入れ物ごと動かすので、ずれは 0） */
+const toNaviPose = (pose: RoomPose): NaviPose => ({
+  x: 0,
+  y: 0,
+  facing: pose.facing,
+  walking: pose.walking,
+  struggling: false,
+  asleep: pose.asleep,
+  lying: pose.lying,
+  lookAround: pose.lookAround,
+  face: pose.face,
+  mark: pose.mark,
+});
+
+/** 部屋のループが一度も進んでいないときの姿（立って正面を向く） */
+const STILL_POSE: NaviPose = {
+  x: 0,
+  y: 0,
+  facing: 0,
+  walking: false,
+  struggling: false,
+  asleep: false,
+  lying: false,
+  lookAround: false,
+  face: null,
+  mark: null,
+};
+
+/** dataset の値が変わったときだけ書く */
+const writeData = (el: HTMLElement, key: string, value: string) => {
+  if (el.dataset[key] !== value) el.dataset[key] = value;
+};
+
+/**
+ * 部屋を動かす。15fps のループで RoomController を進めて部屋の絵（RoomArt）とナビの位置を書き、
+ * キー・クリック・ポインター・画面の大きさ・テーマ・動きを減らす設定の変化を受ける。
+ * ナビ（RobotRenderer）は three が大きいので、ブラウザが空いてから読み込む。戻り値で止める
+ */
+export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
+  const { root, stage } = el;
+  const { controller, chat } = hooks;
+  const art = new RoomArt(el.art);
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let reduced = reducedMotion.matches;
+  let theme = readTheme();
+  let renderer: RobotRenderer | null = null;
+  let naviState: NaviState = 'loading';
+  let disposed = false;
+  let dpr = window.devicePixelRatio || 1;
+  let dotCss = devicePxPerDot(dpr) / dpr;
+  let layout: RoomLayout = layoutRoom(1, 1);
+  let stageRect = stage.getBoundingClientRect();
+  let pose: RoomPose | null = null;
+  let naviLeft = Number.NaN;
+  let naviTop = Number.NaN;
+  let shownPanel: PanelState = null;
+  let lastState = '';
+
+  const measure = () => {
+    dpr = window.devicePixelRatio || 1;
+    dotCss = devicePxPerDot(dpr) / dpr;
+    stageRect = stage.getBoundingClientRect();
+    layout = layoutRoom(
+      Math.max(1, Math.floor(stageRect.width / dotCss)),
+      Math.max(1, Math.floor(stageRect.height / dotCss))
+    );
+    // 1 ドットを整数のデバイスピクセルにする（キャンバスは 1 ドット = 1 画素で、CSS で拡大する）
+    el.art.style.width = `${layout.width * dotCss}px`;
+    el.art.style.height = `${layout.height * dotCss}px`;
+    naviLeft = Number.NaN;
+  };
+
+  /** ナビの入れ物を、足の線が床・座面・マットレスにそろう位置へ動かす（部屋のドットにそろえる） */
+  const placeNavi = (p: RoomPose) => {
+    const foot = renderer?.footLine() ?? Math.round(NAVI_CELLS * 0.9);
+    const left = (p.x - NAVI_CELLS / 2) * dotCss;
+    const top = (p.footY - foot) * dotCss;
+    if (left === naviLeft && top === naviTop) return;
+    naviLeft = left;
+    naviTop = top;
+    el.navi.style.transform = `translate(${left}px, ${top}px)`;
+    renderer?.setBase(left, -top);
+  };
+
+  /** チャット欄・吹き出しを置く元（ナビのキャンバスの左下。画面の左・下から） */
+  const anchorNow = (): ChatAnchor => {
+    const size = NAVI_CELLS * dotCss;
+    return {
+      x: stageRect.left + naviLeft,
+      y: window.innerHeight - (stageRect.top + naviTop + size),
+      size,
+      viewport: {
+        w: document.documentElement.offsetWidth,
+        h: window.innerHeight - Math.max(0, stageRect.top),
+      },
+    };
+  };
+
+  /** 状態の変わり目で、眠ったことを知らせる（起きたら消す） */
+  const announce = (state: RoomPose['state']) => {
+    if (state === lastState) return;
+    if (state === 'sleeping') hooks.setStatus(SLEEPING);
+    else if (lastState === 'sleeping') hooks.setStatus('');
+    lastState = state;
+  };
+
+  /** 吹き出しを開く・閉じる・ナビに付いて動かす */
+  const syncPanel = (p: RoomPose, anchor: ChatAnchor) => {
+    const next: PanelState =
+      p.panel === 'pc' || p.panel === 'skills' ? { kind: p.panel, anchor } : null;
+    const changed =
+      next?.kind !== shownPanel?.kind ||
+      (next && shownPanel && !sameChatAnchor(next.anchor, shownPanel.anchor));
+    if (changed) {
+      // 操作で吹き出しが閉じたとき、フォーカスが中にあれば部屋へ戻す（body に落とさない）
+      if (!next && hooks.panel()?.contains(document.activeElement)) root.focus();
+      shownPanel = next;
+      hooks.setPanel(next);
+    }
+    writeData(root, 'roomPanel', p.panel ?? 'none');
+  };
+
+  const step = (now: number) => {
+    const epoch = Date.now();
+    const hour = jstHourOf(epoch);
+    const time: TimeOfDay = timeOfDayAt(hour);
+    const p = controller.update(now, {
+      layout,
+      instant: reduced || naviState !== 'ready',
+      night: time === 'night',
+    });
+    pose = p;
+    placeNavi(p);
+    const anchor = anchorNow();
+    chat.publish({ x: anchor.x, y: anchor.y }, 0, anchor.size, anchor.viewport);
+    writeData(root, 'roomState', p.state);
+    writeData(root, 'naviX', String(p.x));
+    writeData(root, 'time', time);
+    announce(p.state);
+    syncPanel(p, anchor);
+    art.draw(layout, { theme, time }, reduced ? null : now / 1000, {
+      hour,
+      minute: new Date(epoch).getUTCMinutes(),
+    });
+  };
+
+  let raf = 0;
+  let last = Number.NEGATIVE_INFINITY;
+  const tick = (now: number) => {
+    raf = requestAnimationFrame(tick);
+    if (now - last < FRAME_MS - 1) return;
+    last = now;
+    step(now);
+  };
+
+  measure();
+  step(performance.now());
+  raf = requestAnimationFrame(tick);
+
+  const leaveChat = () => {
+    if (chat.getAnchor()) chat.dismiss();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    const now = performance.now();
+    controller.activity(now);
+    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    // 部屋（か、何もフォーカスしていないとき）だけで受ける。ボタン・リンク・チャット欄の入力はそのまま
+    if (event.target !== root && event.target !== document.body) return;
+    const dir = keyDir(event.key);
+    if (dir) {
+      event.preventDefault();
+      leaveChat();
+      hooks.setStatus('');
+      controller.press(dir, now);
+      return;
+    }
+    if (event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      if (!event.repeat) hooks.examine(null);
+    }
+  };
+  const handleKeyUp = (event: KeyboardEvent) => {
+    const dir = keyDir(event.key);
+    if (dir) controller.release(dir, performance.now());
+  };
+  const handleBlur = () => {
+    const now = performance.now();
+    controller.release(-1, now);
+    controller.release(1, now);
+  };
+  const handlePointerMove = (event: PointerEvent) => {
+    controller.activity(performance.now());
+    renderer?.setPointer(event.clientX, event.clientY);
+  };
+  const handleClick = (event: MouseEvent) => {
+    if (!pose) return;
+    const rect = stage.getBoundingClientRect();
+    const hit = hitTest(
+      layout,
+      pose,
+      (event.clientX - rect.left) / dotCss,
+      (event.clientY - rect.top) / dotCss,
+      naviState === 'ready'
+    );
+    hooks.setStatus('');
+    if (hit.kind === 'navi') {
+      chat.open();
+    } else if (hit.kind === 'examine') {
+      hooks.examine(hit.id);
+    } else {
+      leaveChat();
+      controller.walkTo(hit.x, performance.now());
+    }
+  };
+  const handleResize = () => {
+    const previous = dpr;
+    measure();
+    if (renderer && (window.devicePixelRatio || 1) !== previous) renderer.setSize(NAVI_SIZE);
+    if (pose) placeNavi(pose);
+    renderer?.remeasure();
+  };
+  const handleReducedMotion = () => {
+    reduced = reducedMotion.matches;
+    renderer?.setReducedMotion(reduced);
+  };
+  const themeObserver = new MutationObserver(() => {
+    theme = readTheme();
+  });
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme'],
+  });
+  const resizeObserver = new ResizeObserver(handleResize);
+  resizeObserver.observe(stage);
+
+  window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('blur', handleBlur);
+  window.addEventListener('pointermove', handlePointerMove, { passive: true });
+  window.addEventListener('resize', handleResize);
+  stage.addEventListener('click', handleClick);
+  reducedMotion.addEventListener('change', handleReducedMotion);
+
+  const setNaviState = (next: NaviState) => {
+    naviState = next;
+    root.dataset.navi = next;
+    hooks.setNavi(next);
+  };
+  root.dataset.navi = 'loading';
+  // three は大きいので、ブラウザが空いてから読み込む（部屋の絵とボタンは先に使える）
+  const cancelIdle = whenIdle(() => {
+    import('@/src/features/mascot/renderer/RobotRenderer')
+      .then(({ RobotRenderer }) => {
+        if (disposed) return;
+        const created = RobotRenderer.create(el.naviCanvas, {
+          size: NAVI_SIZE,
+          theme: hooks.syncedTheme() ?? readTheme(),
+          reducedMotion: reduced,
+          faces: hooks.faces,
+          onFaceChange: (face) => {
+            el.navi.dataset.face = face;
+          },
+          // 状態機械を進めるのは部屋のループだけ。レンダラーは直近の姿を描く（マウント時に 1 回進めてあるので null にならない）
+          pose: () => (pose ? toNaviPose(pose) : STILL_POSE),
+        });
+        if (!created) {
+          setNaviState('unsupported');
+          return;
+        }
+        renderer = created;
+        hooks.setRenderer(created);
+        // 入れ物を今の位置へ置いてから測り直す（測った中心と setBase の基準をそろえる）
+        naviLeft = Number.NaN;
+        if (pose) placeNavi(pose);
+        created.remeasure();
+        created.start();
+        setNaviState('ready');
+      })
+      .catch((error: unknown) => {
+        warnOnce('room-renderer', `ナビを読み込めなかったため表示しません: ${String(error)}`);
+        if (!disposed) setNaviState('unsupported');
+      });
+  });
+
+  return () => {
+    disposed = true;
+    cancelIdle();
+    cancelAnimationFrame(raf);
+    themeObserver.disconnect();
+    resizeObserver.disconnect();
+    window.removeEventListener('keydown', handleKeyDown);
+    window.removeEventListener('keyup', handleKeyUp);
+    window.removeEventListener('blur', handleBlur);
+    window.removeEventListener('pointermove', handlePointerMove);
+    window.removeEventListener('resize', handleResize);
+    stage.removeEventListener('click', handleClick);
+    reducedMotion.removeEventListener('change', handleReducedMotion);
+    chat.dismiss();
+    renderer?.dispose();
+    hooks.setRenderer(null);
+  };
+}

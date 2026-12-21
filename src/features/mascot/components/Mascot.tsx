@@ -79,6 +79,13 @@ const placeHome = (
 const poseName = (pose: TripPose): 'lie' | 'walk' | 'stand' =>
   pose.lying ? 'lie' : pose.walking ? 'walk' : 'stand';
 
+/** 出かける流れの状態と姿を data-trip・data-pose に書く（CSS と e2e が読む） */
+const writeTripData = (wrapper: HTMLElement, pose: TripPose) => {
+  if (wrapper.dataset.trip !== pose.state) wrapper.dataset.trip = pose.state;
+  const name = poseName(pose);
+  if (wrapper.dataset.pose !== name) wrapper.dataset.pose = name;
+};
+
 type MascotProps = {
   /** 404 ページ用。最初に ? を出して見回す（迷子）。マウント時の値だけを使う */
   lost?: boolean;
@@ -171,22 +178,15 @@ export function Mascot({ lost = false }: MascotProps) {
       // 描くたびに出かける流れを進める。画面の幅・高さ（ヘッダーに覆われた分を除く。覗く高さの上限）と家は Mascot が持つ。
       // RobotRenderer は次に位置を測るとき、入れ物がこの姿の分だけ動いている前提で差し引くため、同じ呼び出しの中で書く
       pose: (now, frame) => {
-        const viewport = currentViewport();
-        const pose = trip.update(now, {
-          ...frame,
-          viewportW: viewport.w,
-          viewportH: viewport.h,
-          home,
-        });
+        const { w: viewportW, h: viewportH } = currentViewport();
+        const pose = trip.update(now, { ...frame, viewportW, viewportH, home });
         if (pose.x !== tripX || pose.y !== tripY) {
           tripX = pose.x;
           tripY = pose.y;
           // ドラッグ中・滑っている間の位置は bindBodyDrag の rAF が書く（15fps の描画に位置の更新を縛らない）
           if (!free) applyTransform();
         }
-        if (wrapper.dataset.trip !== pose.state) wrapper.dataset.trip = pose.state;
-        const name = poseName(pose);
-        if (wrapper.dataset.pose !== name) wrapper.dataset.pose = name;
+        writeTripData(wrapper, pose);
         return pose;
       },
     });

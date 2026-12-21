@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { Viewport } from './placement';
 
 /** チャット欄を置く元になる、マスコットの位置と画面の大きさ */
@@ -110,3 +111,15 @@ export const sameChatAnchor = (a: ChatAnchor, b: ChatAnchor): boolean =>
   a.size === b.size &&
   a.viewport.w === b.viewport.w &&
   a.viewport.h === b.viewport.h;
+
+/**
+ * 位置をスタイルにする。top のときは、画面の下からの距離を上からの距離に直す（fixed の 100% は画面の高さ）。
+ * チャット欄（MascotChat）とナビの部屋の吹き出し（RoomPanel）が使う
+ */
+export const placementStyle = (p: ChatPlacement): CSSProperties => ({
+  left: `${p.left}px`,
+  width: `${p.width}px`,
+  maxHeight: `${p.maxHeight}px`,
+  ...(p.edge === 'bottom' ? { bottom: `${p.y}px` } : { top: `calc(100% - ${p.y}px)` }),
+  ...(p.tailX === null ? {} : { '--tail-x': `${p.tailX}px` }),
+});
