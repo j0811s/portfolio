@@ -109,8 +109,15 @@ const SIZES = {
   },
 } as const;
 
-/** ベッドの幅の下限（これより狭い部屋では家具が詰まる） */
+/** ベッドの幅の下限（寝転んだナビと掛け布団が収まる幅） */
 const MIN_BED = 44;
+/**
+ * ベッドが MIN_BED に収まらない狭い部屋（幅 280px の折りたたみスマホなど）で、ほかの家具を削れる下限。
+ * 前から順に、下限まで削る（机はモニターが天板に載る幅まで）
+ */
+const SHRINK_MIN = { desk: 38, shelf: 18, chair: 8, marginLeft: 0, marginRight: 0 } as const;
+/** 家具が重ならず壁の中に収まる、いちばん小さい部屋（ドット）。これより小さい部屋は扱わない */
+export const MIN_ROOM = { width: 130, height: 100 } as const;
 /** 机（天板の上のモニターまで）の高さ */
 const DESK_HEIGHT = 58;
 /** 椅子の座面の高さ（床の奥の線から） */
@@ -127,8 +134,8 @@ const GARLAND_Y = 14;
 const DECOR_TOP = 30;
 /** 窓の下端（窓台）を床の上端からどれだけ上に置くか。下の家具（植物・本棚）に重ならない高さ */
 const WINDOW_SILL_GAP = 60;
-/** 窓の下限の高さ */
-const WINDOW_MIN_HEIGHT = 24;
+/** 窓の下限の高さ。これより低くしか掛けられない（背の低い横向きのスマホ）ときは、窓を掛けない */
+const WINDOW_MIN_HEIGHT = 16;
 /** 窓の周り（カーテン・カーテンレール・窓台）が窓の外へはみ出す量。窓の絵を毎フレーム描き直す範囲 */
 export const WINDOW_MARGIN = { x: 20, top: 10, bottom: 10 } as const;
 
@@ -156,13 +163,36 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
   const backY = floorY + 5;
   const walkY = floorY + floorHeight - 5;
 
-  // 床の家具を左から並べる
-  const deskX = wallLeft + s.marginLeft;
-  const chairX = deskX + s.desk + 2;
-  const deskRight = chairX + s.chair;
+  // 床の家具を左から並べる。ベッドが MIN_BED に収まらなければ、机・本棚・椅子・余白を削る
+  let short = Math.max(
+    0,
+    s.marginLeft +
+      s.desk +
+      2 +
+      s.chair +
+      2 * s.gap +
+      s.shelf +
+      MIN_BED +
+      s.marginRight -
+      (wallRight - wallLeft)
+  );
+  const cut = (value: number, min: number): number => {
+    const amount = Math.min(short, value - min);
+    short -= amount;
+    return value - amount;
+  };
+  const deskWidth = cut(s.desk, SHRINK_MIN.desk);
+  const shelfWidth = cut(s.shelf, SHRINK_MIN.shelf);
+  const chairWidth = cut(s.chair, SHRINK_MIN.chair);
+  const marginLeft = cut(s.marginLeft, SHRINK_MIN.marginLeft);
+  const marginRight = cut(s.marginRight, SHRINK_MIN.marginRight);
+
+  const deskX = wallLeft + marginLeft;
+  const chairX = deskX + deskWidth + 2;
+  const deskRight = chairX + chairWidth;
   const shelfX = deskRight + s.gap;
-  const shelfRight = shelfX + s.shelf;
-  const bedRight = wallRight - s.marginRight;
+  const shelfRight = shelfX + shelfWidth;
+  const bedRight = wallRight - marginRight;
   const bedWidth = Math.max(MIN_BED, Math.min(s.bed, bedRight - (shelfRight + s.gap)));
   const bedX = bedRight - bedWidth;
 
@@ -179,13 +209,16 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     wallLeft + WINDOW_MARGIN.x,
     wallRight - WINDOW_MARGIN.x - windowWidth
   );
+  // 窓台は床から WINDOW_SILL_GAP 上、窓の上端はガーランドの下（DECOR_TOP）まで。入らなければ掛けない
   const windowBottom = floorY - WINDOW_SILL_GAP;
-  const windowHeight = clamp(
-    windowBottom - (wallTop + DECOR_TOP + WINDOW_MARGIN.top),
-    WINDOW_MIN_HEIGHT,
-    s.windowMaxHeight
+  const windowHeight = Math.min(
+    s.windowMaxHeight,
+    windowBottom - (wallTop + DECOR_TOP + WINDOW_MARGIN.top)
   );
-  const windowY = windowBottom - windowHeight;
+  const win: Rect | null =
+    windowHeight >= WINDOW_MIN_HEIGHT
+      ? { x: windowX, y: windowBottom - windowHeight, width: windowWidth, height: windowHeight }
+      : null;
 
   const furniture: Furniture[] = [
     {
@@ -194,33 +227,32 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
       y: backY - DESK_HEIGHT,
       width: deskRight - deskX,
       height: DESK_HEIGHT,
-      spotX: chairX + Math.round(s.chair / 2),
+      spotX: chairX + Math.round(chairWidth / 2),
       action: 'pc',
     },
     {
       id: 'shelf',
       x: shelfX,
       y: backY - s.shelfHeight,
-      width: s.shelf,
+      width: shelfWidth,
       height: s.shelfHeight,
-      spotX: shelfX + Math.round(s.shelf / 2),
+      spotX: shelfX + Math.round(shelfWidth / 2),
       action: 'skills',
     },
-    {
-      id: 'window',
-      x: windowX,
-      y: windowY,
-      width: windowWidth,
-      height: windowHeight,
-      spotX: windowX + Math.round(windowWidth / 2),
-      action: null,
-    },
   ];
+  if (win) {
+    furniture.push({
+      id: 'window',
+      ...win,
+      spotX: win.x + Math.round(win.width / 2),
+      action: null,
+    });
+  }
 
   // 植物は本棚とベッドのあいだに入るときだけ置く。広い部屋は窓の右、狭い部屋はあいだの真ん中
   const plantRoom = freeRight - freeLeft - 2 * s.gap;
   if (plantRoom >= s.plant) {
-    const preferred = narrow ? freeCenter : windowX + windowWidth + 24;
+    const preferred = narrow || !win ? freeCenter : win.x + win.width + 24;
     const center = clamp(
       preferred,
       freeLeft + s.gap + Math.ceil(s.plant / 2),
@@ -263,16 +295,14 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     floorY,
     backY,
     deskX,
-    deskWidth: s.desk,
+    deskWidth,
     chairX,
-    chairWidth: s.chair,
+    chairWidth,
     shelfX,
-    shelfWidth: s.shelf,
+    shelfWidth,
     shelfHeight: s.shelfHeight,
-    windowX,
-    windowY,
-    windowWidth,
-    windowHeight,
+    win,
+    freeCenter,
     bedX,
     bedWidth,
     plantRight: plant ? plant.x + plant.width : null,
@@ -292,7 +322,7 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     maxX,
     narrow,
     furniture,
-    seat: { x: chairX + Math.round(s.chair / 2), y: backY - SEAT_HEIGHT },
+    seat: { x: chairX + Math.round(chairWidth / 2), y: backY - SEAT_HEIGHT },
     pillow: { x: bedX + PILLOW_FROM_LEFT, y: backY - MATTRESS_HEIGHT },
     decor,
   };
@@ -313,10 +343,10 @@ type DecorInput = {
   shelfX: number;
   shelfWidth: number;
   shelfHeight: number;
-  windowX: number;
-  windowY: number;
-  windowWidth: number;
-  windowHeight: number;
+  /** 窓（掛けられなければ null） */
+  win: Rect | null;
+  /** 本棚とベッドのあいだの床の真ん中（窓が無いときに時計を掛ける） */
+  freeCenter: number;
   bedX: number;
   bedWidth: number;
   plantRight: number | null;
@@ -334,15 +364,21 @@ export const overlaps = (a: Rect, b: Rect, gap = 0): boolean =>
 /** 壁の飾り。窓の周り（毎フレーム描き直す範囲）には置かない */
 function layoutDecor(d: DecorInput): RoomDecor {
   const top = d.wallTop + DECOR_TOP;
-  const windowLeft = d.windowX - WINDOW_MARGIN.x;
-  const windowRight = d.windowX + d.windowWidth + WINDOW_MARGIN.x;
+  const { win } = d;
+  // 窓とその周り（カーテン・窓台）。窓が無ければ null
+  const windowArea: Rect | null = win && {
+    x: win.x - WINDOW_MARGIN.x,
+    y: win.y - WINDOW_MARGIN.top,
+    width: win.width + WINDOW_MARGIN.x * 2,
+    height: win.height + WINDOW_MARGIN.top + WINDOW_MARGIN.bottom,
+  };
   const deskTop = d.backY - 30;
 
   const wallShelves: { x: number; y: number; width: number; plant: boolean }[] = [];
   const shelfWidth = Math.round(d.deskWidth * 0.8);
   const lowShelfY = deskTop - 44;
   // 窓に重ならない幅に収める
-  const shelfMaxWidth = Math.min(shelfWidth, windowLeft - (d.deskX - 2) - 2);
+  const shelfMaxWidth = Math.min(shelfWidth, (windowArea?.x ?? d.wallRight) - (d.deskX - 2) - 2);
   if (lowShelfY >= top + 14 && shelfMaxWidth >= 24) {
     wallShelves.push({ x: d.deskX - 2, y: lowShelfY, width: shelfMaxWidth, plant: true });
     // 縦に長い部屋では、もう 1 段上に棚を足す
@@ -359,12 +395,7 @@ function layoutDecor(d: DecorInput): RoomDecor {
 
   // 壁で使っている場所（窓とその周り・棚と載せた物・床の家具）。ポスターと時計は、ここに重ならない所にだけ置く
   const used: Rect[] = [
-    {
-      x: windowLeft,
-      y: d.windowY - WINDOW_MARGIN.top,
-      width: windowRight - windowLeft,
-      height: d.windowHeight + WINDOW_MARGIN.top + WINDOW_MARGIN.bottom,
-    },
+    ...(windowArea ? [windowArea] : []),
     ...wallShelves.map((s) => ({ x: s.x, y: s.y - 18, width: s.width, height: 22 })),
     ...d.floorItems,
   ];
@@ -379,15 +410,17 @@ function layoutDecor(d: DecorInput): RoomDecor {
     posters.push(poster);
     used.push(poster);
   };
-  // 時計を先に置く: 広い部屋は窓の右、狭い部屋は窓の上（入らなければ置かない）
-  const clockRect = d.narrow
-    ? {
-        x: d.windowX + Math.round(d.windowWidth / 2) - 8,
-        y: d.windowY - WINDOW_MARGIN.top - 18,
-        width: 16,
-        height: 16,
-      }
-    : { x: windowRight + 14, y: d.windowY + 2, width: 16, height: 16 };
+  // 時計を先に置く: 広い部屋は窓の右、狭い部屋は窓の上、窓が無ければ壁の上の真ん中（入らなければ置かない）
+  const clockRect = !win
+    ? { x: d.freeCenter - 8, y: top, width: 16, height: 16 }
+    : d.narrow
+      ? {
+          x: win.x + Math.round(win.width / 2) - 8,
+          y: win.y - WINDOW_MARGIN.top - 18,
+          width: 16,
+          height: 16,
+        }
+      : { x: win.x + win.width + WINDOW_MARGIN.x + 14, y: win.y + 2, width: 16, height: 16 };
   let clock: { x: number; y: number } | null = null;
   if (fits(clockRect)) {
     clock = { x: clockRect.x + 8, y: clockRect.y + 8 };
@@ -401,7 +434,9 @@ function layoutDecor(d: DecorInput): RoomDecor {
   } else {
     // 狭い部屋では、ベッドの上か、窓の右
     addPoster({ x: d.bedX + 8, y: d.backY - 84, width: 20, height: 26 });
-    addPoster({ x: windowRight + 2, y: d.backY - 84, width: 20, height: 26 });
+    if (windowArea) {
+      addPoster({ x: windowArea.x + windowArea.width + 2, y: d.backY - 84, width: 20, height: 26 });
+    }
   }
   // 縦に長い部屋では、ベッドの上の高いところにも
   addPoster({
@@ -419,7 +454,8 @@ function layoutDecor(d: DecorInput): RoomDecor {
 
   const hangX = Math.round(d.width * 0.38);
   const hangLamp =
-    !d.narrow && (hangX + 8 < windowLeft || hangX - 8 > windowRight)
+    !d.narrow &&
+    (!windowArea || hangX + 8 < windowArea.x || hangX - 8 > windowArea.x + windowArea.width)
       ? { x: hangX, length: Math.round((d.floorY - d.wallTop) * 0.12) }
       : null;
 
