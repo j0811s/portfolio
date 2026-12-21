@@ -1,5 +1,8 @@
 import type { MarkName } from './faces';
 
+/** 横向きの段階（−2: 左、0: 正面、2: 右） */
+export type TurnStep = -2 | 0 | 2;
+
 /**
  * RobotRenderer が描くナビの姿。出かける流れ（TripController）と部屋（RoomController）が返す。
  * レンダラーは姿の出どころを知らず、描くたびに呼び出し側から受け取る
@@ -11,8 +14,11 @@ export type NaviPose = {
    */
   x: number;
   y: number;
-  /** 体の向きの段階。null ならポインターの方を向く */
-  facing: -2 | 0 | 2 | null;
+  /**
+   * 体の向き。横向きの段階か、'back'（半回転して背中を見せ、顔の画面を描かない。動きを減らす設定でも同じ）。
+   * null ならポインターの方を向く。寝転ぶ（lying）ときは使わない
+   */
+  facing: TurnStep | 'back' | null;
   /** 足を交互に上げて歩く */
   walking: boolean;
   /** つままれてジタバタする（walking のとき、足を歩くときより速く動かす） */

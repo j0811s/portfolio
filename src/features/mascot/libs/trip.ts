@@ -1,5 +1,5 @@
 import { DOT_CSS_PX } from './grid';
-import type { NaviPose } from './pose';
+import type { NaviPose, TurnStep } from './pose';
 
 /** 最後の操作からこの時間（ミリ秒）が経つと、マスコットは家から出かける */
 export const OUT_MS = 10_000;
@@ -83,7 +83,11 @@ export type TripEnv = {
  * facing が null になるのは家だけ。asleep は家で最後の操作から SLEEP_MS 以上、lying は asleep かつ reduced でないとき、
  * lookAround は覗いているあいだと迷子のとき、struggling はつままれているとき
  */
-export type TripPose = NaviPose & { state: TripState };
+export type TripPose = Omit<NaviPose, 'facing'> & {
+  state: TripState;
+  /** 出かける流れは背中を見せない（背中を見せるのは、ナビの部屋で椅子に座ったときだけ） */
+  facing: TurnStep | null;
+};
 
 /** 状態ごとの見た目（asleep のときは update が face・mark を null にする） */
 type Look = Pick<TripPose, 'facing' | 'walking' | 'face' | 'mark'>;
@@ -433,7 +437,7 @@ export class TripController {
     } else {
       const base = LOOKS[this.state];
       // + 0 は -0（0 × −1）を 0 にする（toEqual や表示で -0 が出ないように）
-      const facing = base.facing === null ? null : ((base.facing * this.dir + 0) as -2 | 0 | 2);
+      const facing = base.facing === null ? null : ((base.facing * this.dir + 0) as TurnStep);
       look = { ...base, facing };
     }
     if (asleep) {

@@ -21,13 +21,12 @@ import {
   type MarkName,
 } from '@/src/features/mascot/libs/faces';
 import {
+  bodyTurn,
   cellsFor,
   devicePxPerDot,
   eyeOffset,
   type MascotSize,
   normalizePointer,
-  TURN_RAD_PER_STEP,
-  turnStep,
 } from '@/src/features/mascot/libs/grid';
 import { paletteFor } from '@/src/features/mascot/libs/palette';
 import type { NaviPose, PoseSource } from '@/src/features/mascot/libs/pose';
@@ -73,6 +72,9 @@ const EYE_Y = 0.08;
 const FACE_Z = 0.53;
 const SCREEN_Y = 0.04;
 const FOOT_XS = [-0.28, 0.28] as const;
+/** 背中の通気口の幅と高さ（体の座標。背もたれに隠れない上の方に横に 3 本） */
+const BACK_VENT_W = 0.4;
+const BACK_VENT_YS = [0.26, 0.16, 0.06] as const;
 const ANTENNA_X = 0.35;
 /** 眠っているときの視線（見本の値） */
 const SLEEP_NY = 0.3;
@@ -140,7 +142,7 @@ export class RobotRenderer {
   private readonly getPose: PoseSource;
   private onFaceChange: (face: ShownFace) => void;
   private reducedMotion: boolean;
-  private colors = { dark: '', glow: '', dim: '' };
+  private colors = { dark: '', glow: '', dim: '', vent: '' };
 
   private size: MascotSize = 80;
   /** 呼び出し側が決めた 1 ドットのデバイスピクセル数。null なら devicePxPerDot(dpr) */
@@ -450,6 +452,7 @@ export class RobotRenderer {
       dark: palette.dark,
       glow: palette.glow,
       dim: `#${this.glowColor.clone().lerp(screen, 0.7).getHexString()}`,
+      vent: `#${new Color(palette.body).lerp(new Color(palette.dark), 0.5).getHexString()}`,
     };
   }
 
@@ -515,6 +518,7 @@ export class RobotRenderer {
     if (sleeping) return { nx: 0, ny: SLEEP_NY };
     if (this.reducedMotion) return { nx: 0, ny: 0 };
     if (pose.lookAround) return LOOK_AROUND[Math.floor(t / LOOK_STEP_S) % LOOK_AROUND.length];
+    if (pose.facing === 'back') return { nx: 0, ny: 0 };
     if (pose.facing !== null) return { nx: pose.facing / 2, ny: 0 };
     if (!this.pointer) return { nx: 0, ny: 0 };
     return normalizePointer(this.pointer.x, this.pointer.y, this.centerOnScreen(), {
@@ -560,8 +564,7 @@ export class RobotRenderer {
       feetOff = leftUp ? [-2, -1] : [-1, -2];
     }
 
-    const step = sleeping || lying || reduced ? 0 : (pose.facing ?? turnStep(nx));
-    const rotY = step * TURN_RAD_PER_STEP;
+    const { step, rotY, back } = bodyTurn(pose, nx, sleeping || reduced);
     this.robot.rotation.y = rotY;
     this.robot.updateMatrixWorld(true);
 
@@ -652,8 +655,14 @@ export class RobotRenderer {
     );
     rightCol = Math.max(rightCol, col - (lamp - 1) / 2 + lamp);
 
-    // 顔の画面の中身
-    if (shown === 'eyes' || shown === 'sleep') {
+    // 顔の画面の中身。背中を見せるときは、画面が体の向こう側に隠れるので描かず、背中の通気口を描く（体と一緒に屈伸する）
+    if (back) {
+      const w = this.dots(BACK_VENT_W);
+      for (const vy of BACK_VENT_YS) {
+        const q = this.toCell(0, vy, -FACE_Z);
+        put(Math.round(q.x - w / 2), Math.round(q.y), w, 1, this.colors.vent);
+      }
+    } else if (shown === 'eyes' || shown === 'sleep') {
       const blink = !reduced && !sleeping && t % BLINK_PERIOD_S < BLINK_S;
       const w = this.dots(0.12);
       const h = sleeping || blink ? 1 : Math.max(2, this.dots(0.18));

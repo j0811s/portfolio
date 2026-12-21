@@ -1,3 +1,5 @@
+import type { NaviPose } from './pose';
+
 /** マスコットの表示サイズ（CSS px）。幅 768px 以上は 80、未満は 60 */
 export type MascotSize = 80 | 60;
 
@@ -29,6 +31,25 @@ export function devicePxPerDot(dpr: number): number {
 export function turnStep(nx: number): -2 | -1 | 0 | 1 | 2 {
   // + 0 で -0 を 0 にする
   return (clamp(Math.round(nx * 2), -2, 2) + 0) as -2 | -1 | 0 | 1 | 2;
+}
+
+/** 体の回し方。step は横向きの段階（正面・背中は 0）、rotY は体を回す角度（rad）、back は背中を見せる（顔の画面を描かない） */
+export type BodyTurn = { step: -2 | -1 | 0 | 1 | 2; rotY: number; back: boolean };
+
+/**
+ * 姿と視線の横位置（−1〜1）から、体の回し方を決める。寝転ぶときは正面のまま倒す。
+ * 背中は、眠っている・動きを減らす設定（still）でも見せる（座った姿が設定で変わらないように）。
+ * ほかの向きは、still なら正面、決まった向きが無ければ視線の方を向く
+ */
+export function bodyTurn(
+  pose: Pick<NaviPose, 'facing' | 'lying'>,
+  nx: number,
+  still: boolean
+): BodyTurn {
+  if (pose.lying) return { step: 0, rotY: 0, back: false };
+  if (pose.facing === 'back') return { step: 0, rotY: Math.PI, back: true };
+  const step = still ? 0 : (pose.facing ?? turnStep(nx));
+  return { step, rotY: step * TURN_RAD_PER_STEP, back: false };
 }
 
 /** 中心からの距離を、その側の画面の端までの距離で割って −1〜1 にする（端までの距離が 0 なら 0） */
