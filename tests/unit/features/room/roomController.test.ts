@@ -28,8 +28,7 @@ const spot = (id: string): number => {
 
 /** from から to まで 1 フレームずつ進め、最後の姿を返す */
 function run(c: RoomController, from: number, to: number, env: RoomEnv): RoomPose {
-  let pose = c.update(from, env);
-  for (let now = from + FRAME; now <= to; now += FRAME) pose = c.update(now, env);
+  for (let now = from; now < to; now += FRAME) c.update(now, env);
   return c.update(to, env);
 }
 
@@ -350,6 +349,65 @@ describe('RoomController（画面の大きさが変わる）', () => {
     c.examine('bed', t0 + 2 * FRAME);
     c.update(t0 + 3 * FRAME, env);
     expect(c.update(t0 + 4 * FRAME, instant).x).toBe(layout.pillow.x);
+  });
+});
+
+describe('RoomController（時間の進み方・設定の切り替わり）', () => {
+  it('前の update から長く空いても（タブが隠れていた）、進めるのは MAX_DT_MS の分だけで瞬間移動しない', () => {
+    const c = started();
+    c.walkTo(layout.maxX, t0);
+    const x0 = c.update(t0 + FRAME, day).x;
+    const pose = c.update(t0 + FRAME + 10_000, day);
+    expect(pose.state).toBe('walking');
+    // 遠くても MAX_WALK_S で着く速さ。0.25 秒ぶん（と丸め）より先には進まない
+    const speed = Math.max(WALK_SPEED, (layout.maxX - spot('desk')) / MAX_WALK_S);
+    expect(pose.x - x0).toBeGreaterThan(0);
+    expect(pose.x - x0).toBeLessThanOrEqual(Math.ceil(speed * 0.25) + 1);
+  });
+
+  it('歩いている途中で、すぐ移る設定（動きを減らす・ナビを描けない）になると、すぐ着く', () => {
+    const c = started();
+    c.examine('shelf', t0);
+    expect(c.update(t0 + FRAME, day).state).toBe('walking');
+    expect(c.update(t0 + 2 * FRAME, instant)).toMatchObject({
+      state: 'using',
+      x: spot('shelf'),
+      panel: 'skills',
+    });
+  });
+
+  it('昼に家具を眺めているうちに夜になると、次はベッドへ行って眠る', () => {
+    const c = started();
+    expect(c.update(t0 + FRAME, night).state).toBe('visiting');
+    const walking = c.update(t0 + VISIT_MS, night);
+    expect(walking.state).toBe('walking');
+    expect(walking.facing).toBe(2);
+    const { pose } = advanceUntil(c, night, t0 + VISIT_MS, (p) => p.state === 'sleeping');
+    expect(pose).toMatchObject({ lying: true, x: layout.pillow.x });
+  });
+
+  it('昼に立っているうちに夜になると、操作が無いまま WANDER_AFTER_MS 経ってベッドへ行く', () => {
+    const c = started(instant);
+    c.walkTo(300, t0);
+    expect(c.update(t0 + FRAME, instant).state).toBe('idle');
+    expect(c.update(t0 + WANDER_AFTER_MS - FRAME, { ...night, instant: true }).state).toBe('idle');
+    expect(c.update(t0 + WANDER_AFTER_MS, { ...night, instant: true })).toMatchObject({
+      state: 'sleeping',
+      x: layout.pillow.x,
+    });
+  });
+
+  it.each([
+    ['desk', 'pc'],
+    ['shelf', 'skills'],
+  ] as const)('%s を調べているときにもう一度調べても、歩き直さずそのまま', (id, panel) => {
+    const c = started(instant);
+    c.examine(id, t0);
+    const using = c.update(t0 + FRAME, instant);
+    expect(using).toMatchObject({ state: 'using', panel });
+    expect(c.examine(id, t0 + 2 * FRAME)).toBe(panel);
+    expect(c.current).toEqual({ kind: 'using', id });
+    expect(c.update(t0 + 3 * FRAME, day)).toMatchObject({ state: 'using', x: using.x, panel });
   });
 });
 

@@ -32,6 +32,17 @@ describe('hitTest', () => {
     expect(hitTest(layout, pose, pose.x, layout.walkY - 5, true)).toEqual({ kind: 'navi' });
   });
 
+  it('ベッドで寝転んでいるナビは、重なっているベッドより先に見る（見えていなければベッド）', () => {
+    const lying = new RoomController(0).update(0, { ...env, night: true });
+    const x = layout.pillow.x;
+    const y = layout.pillow.y - 3;
+    const bed = layout.furniture.find((f) => f.id === 'bed');
+    // 押した点は、寝転んだナビとベッドの両方の範囲に入っている
+    expect(bed && x >= bed.x && x < bed.x + bed.width && y >= bed.y).toBe(true);
+    expect(hitTest(layout, lying, x, y, true)).toEqual({ kind: 'navi' });
+    expect(hitTest(layout, lying, x, y, false)).toEqual({ kind: 'examine', id: 'bed' });
+  });
+
   it('机・本棚・ベッドをクリックすると調べる', () => {
     const pose = standingAt(300);
     for (const id of ['desk', 'shelf', 'bed']) {
