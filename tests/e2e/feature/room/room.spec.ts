@@ -1,4 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { layoutRoom } from '@/src/features/room/libs/layout';
+import { furnitureAt } from '@/src/features/room/libs/roomController';
 
 // 部屋の状態は WebGL・キャンバスの描画を読まずに、部屋の要素の data-room-state・data-navi-x・data-navi・data-time で確かめる
 
@@ -23,6 +25,34 @@ const skipUnlessNavi = async (page: Page, browserName: string) => {
 };
 
 const naviX = async (r: Locator) => Number(await r.getAttribute('data-navi-x'));
+
+/** 1 ドットの CSS の大きさ（mountRoom と同じく devicePxPerDot(dpr) / dpr） */
+const dotCssOf = (page: Page) =>
+  page.evaluate(() => {
+    const dpr = window.devicePixelRatio || 1;
+    return Math.max(1, Math.round(2 * dpr)) / dpr;
+  });
+
+/**
+ * 床の、調べる家具の無い場所（本棚とベッドのあいだ）。mountRoom と同じ大きさの部屋の配置から決める。
+ * クリックする点は CSS px（部屋の左上から）、x は部屋のドット
+ */
+const emptyFloor = async (page: Page, r: Locator) => {
+  const box = await r.boundingBox();
+  if (!box) throw new Error('部屋が無い');
+  const dot = await dotCssOf(page);
+  const layout = layoutRoom(Math.floor(box.width / dot), Math.floor(box.height / dot));
+  const find = (id: string) => {
+    const f = layout.furniture.find((item) => item.id === id);
+    if (!f) throw new Error(`${id} が無い`);
+    return f;
+  };
+  const shelf = find('shelf');
+  const x = Math.round((shelf.x + shelf.width + find('bed').x) / 2);
+  expect(furnitureAt(layout, x)).toBeNull();
+  // ドットの左寄りを押す（真ん中だと四捨五入で隣のドットになる）
+  return { x, clientX: box.x + (x + 0.25) * dot, clientY: box.y + box.height - 30 };
+};
 
 /** 条件を満たすまで時計を 100ms ずつ進める（時計は install のあとも実時間で進むため、時間を決め打ちしない） */
 const advanceUntil = async (page: Page, done: () => Promise<boolean>, limitMs = 10_000) => {
@@ -53,6 +83,14 @@ test.describe('ページ', () => {
     // 部屋はヘッダーの下から画面の下まで広がる
     const box = await room(page).boundingBox();
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeCloseTo(innerHeight, 0);
+  });
+
+  test('操作の案内は、指ならタップの案内、マウスならキーボードの案内を出す', async ({ page }) => {
+    await openRoom(page);
+    const coarse = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches);
+    const hint = room(page).getByText(/上のボタンでも/);
+    await expect(hint.getByText('←→ で歩く', { exact: false })).toBeVisible({ visible: !coarse });
+    await expect(hint.getByText('タップすると', { exact: false })).toBeVisible({ visible: coarse });
   });
 
   test('昼は窓の外が昼で、ナビは机にいる', async ({ page }) => {
@@ -99,6 +137,12 @@ test.describe('調べる', () => {
     await expect(dialog).toHaveCount(0);
     await expect(button).toBeFocused();
     await expect(room(page)).toHaveAttribute('data-room-state', 'idle');
+
+    // フォーカスがボタンに戻ったままでも、矢印キーで歩く
+    const before = await naviX(room(page));
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => naviX(room(page))).toBeGreaterThan(before);
+    await expect(button).toBeFocused();
   });
 
   test('本棚: スキルの一覧が出て、閉じるボタンで閉じる', async ({ page }) => {
@@ -135,10 +179,10 @@ test.describe('調べる', () => {
     await expect(page.getByRole('dialog', { name: '本棚：スキル' })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // 部屋の真ん中（窓の前）には調べるものが無い
-    const box = await r.boundingBox();
-    if (!box) throw new Error('部屋が無い');
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height - 30);
+    // 本棚とベッドのあいだの床には調べるものが無い
+    const floor = await emptyFloor(page, r);
+    await page.mouse.click(floor.clientX, floor.clientY);
+    await expect(r).toHaveAttribute('data-navi-x', String(floor.x));
     await expect(r).toHaveAttribute('data-room-state', 'idle');
     await r.focus();
     await page.keyboard.press('ArrowUp');
@@ -165,10 +209,7 @@ test.describe('歩く', () => {
     const r = room(page);
     const box = await r.boundingBox();
     if (!box) throw new Error('部屋が無い');
-    const dotCss = await page.evaluate(() => {
-      const dpr = window.devicePixelRatio || 1;
-      return Math.max(1, Math.round(2 * dpr)) / dpr;
-    });
+    const dotCss = await dotCssOf(page);
     const clickX = box.width * 0.6;
     await page.mouse.click(box.x + clickX, box.y + box.height - 30);
     const target = Math.round(clickX / dotCss);
