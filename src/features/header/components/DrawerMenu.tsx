@@ -2,7 +2,7 @@
 
 import styles from '@/src/features/header/styles/Drawer.module.css';
 import { useAtom } from 'jotai';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -65,24 +65,29 @@ export default function Drawer({ children }: { children: React.ReactNode }) {
   const [openedAt, setOpenedAt] = useAtom(drawerOpenedAtAtom);
   const pathname = usePathname();
   const isDrawerOpen = openedAt !== null && openedAt === pathname;
+  // 閉じるアニメーションの途中。リンクで同じレイアウトの別のページへ移っても、閉じ終わるまで描き続ける
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const shown = isDrawerOpen || closing;
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  // 開いたページから移ったら閉じた扱いに戻す（戻るボタンで元のページへ戻ったときに開き直さないように）
+  // 開いたページから移ったら閉じた扱いに戻す（戻るボタンで元のページへ戻ったときに開き直さないように）。
+  // ルートグループをまたいでヘッダーが作り直されたときは、新しいドロワーがここで閉じた扱いにする
   useEffect(() => {
-    if (openedAt !== null && openedAt !== pathname) {
+    if (!closing && openedAt !== null && openedAt !== pathname) {
       setOpenedAt(null);
     }
-  }, [openedAt, pathname, setOpenedAt]);
+  }, [closing, openedAt, pathname, setOpenedAt]);
 
   // 開いたままページを移ってドロワーが外れたら、スクロールの止めを外す
   useEffect(() => {
-    if (!isDrawerOpen) {
+    if (!shown) {
       return;
     }
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isDrawerOpen]);
+  }, [shown]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -97,11 +102,18 @@ export default function Drawer({ children }: { children: React.ReactNode }) {
     };
 
     const closeDialog = async () => {
+      if (closingRef.current) {
+        return;
+      }
+      closingRef.current = true;
+      setClosing(true);
       dialog.dataset.open = '';
       await waitModalAnimation(dialog);
       dialog.close();
       setOpenedAt(null);
       document.body.style.overflow = '';
+      closingRef.current = false;
+      setClosing(false);
     };
 
     const handleKeyDown = async (e: KeyboardEvent) => {
@@ -128,5 +140,5 @@ export default function Drawer({ children }: { children: React.ReactNode }) {
     };
   }, [isDrawerOpen, setOpenedAt]);
 
-  return isDrawerOpen && <MenuList dialogRef={dialogRef}>{children}</MenuList>;
+  return shown && <MenuList dialogRef={dialogRef}>{children}</MenuList>;
 }

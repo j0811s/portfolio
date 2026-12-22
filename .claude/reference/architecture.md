@@ -94,7 +94,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 | `agent-view/` | agent view（Markdown の生テキスト表示）の部品。`AgentView`（`<pre>` と操作ボタン）・`CopyMarkdownButton`・`ViewSwitcher`（human / agent の切り替え） |
 | `resume/`    | 職務経歴書ページ（`ResumeDocument`）の表示部品 |
 | `skills/`    | スキルセット一覧。アイコンの下に名前を文字で出し、アイコンは `alt=""`（名前を 2 回読ませない） |
-| `header/`    | グローバルヘッダー。ハンバーガーメニュー（`DrawerMenu`。`<dialog>` の `showModal()`）は、開くボタンと同じ左側から出る幅 320px（画面の 85% まで）のパネルで、背景は `--bg-primary`、影はニューモーフィズム（`--neumorphism-shadow`）。リンクは凸のカードでホバーで押し込んだ影になり、閉じるボタンは共通の `CtaActionButton` のまま。パネルの外は黒で覆わず、`--bg-primary` を 60% 重ねてぼかす（ライト・ダークとも背景色に追従する）。動きを減らす設定ではスライドとフェードをしない |
+| `header/`    | グローバルヘッダー。ハンバーガーメニュー（`DrawerMenu`。`<dialog>` の `showModal()`）は、開くボタンと同じ左側から出る幅 320px（画面の 85% まで）のパネルで、背景は `--bg-primary`、影はニューモーフィズム（`--neumorphism-shadow`）。リンクは凸のカードでホバーで押し込んだ影になり、閉じるボタンは共通の `CtaActionButton` のまま。パネルの外は黒で覆わず、`--bg-primary` を 60% 重ねてぼかす（ライト・ダークとも背景色に追従する）。動きを減らす設定ではスライドとフェードをしない。開閉は真偽値ではなく、開いたページのパス（`drawerOpenedAtAtom`）を持ち、今の `usePathname()` と同じときだけ開いている扱いにする。ナビの部屋（`(room)`）とほかのページ（`(login)`）はルートグループが違い、移るとヘッダーが作り直されるため、真偽値だと移った先の新しいドロワーが開いたまま始まっていた。開いたページから移ったら null に戻す（戻るボタンで開き直さない）。リンクで閉じるときは、閉じるアニメーションが終わるまで描き続ける（同じレイアウトの中の移動でパネルが途中で消えないように） |
 | `footer/`    | グローバルフッター（ナビゲーション・PageTop）                                             |
 | `theme/`     | ダーク/ライトテーマ切替（Jotai + Cookie）                                                 |
 | `skeleton/`  | ローディングスケルトン                                                                    |
