@@ -9,6 +9,7 @@ import { faBars } from '@fortawesome/free-solid-svg-icons';
 
 export default function DrawerOpenButton() {
   const setDrawerOpenedAt = useSetAtom(drawerOpenedAtAtom);
+  // react-doctor-disable-next-line react-doctor/rerender-defer-reads-hook -- 開いたページを DrawerMenu の usePathname と同じ形で持つため。window.location.pathname だと末尾の / の扱いが食い違いうる。再描画はページの移動のときだけ
   const pathname = usePathname();
 
   return (
