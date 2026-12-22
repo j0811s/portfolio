@@ -1,0 +1,68 @@
+/* レイヤーの順番。本番ビルドで CSS がまとめられ、このファイルが index.css より先に読み込まれても順番を保つため（index.css と同じ並び） */
+@layer reset, variables, base, components, feature, page, utilities, overwrite;
+
+@layer feature {
+  /* ナビの頭の上に出す返事の吹き出し。位置と幅の上限は NaviBubble が style に書く（placeChatPanel）。
+     ゲームの吹き出しらしく、テーマによらず白地に濃い枠にする（部屋の明るさがどちらでも読める）。
+     飾りなので、下にある部屋のクリックを邪魔しない */
+  .bubble {
+    position: fixed;
+    z-index: 2;
+    width: max-content;
+    padding: 0.375rem 0.625rem;
+    font-size: var(--font-size-s);
+    line-height: 1.6;
+    color: #222;
+    pointer-events: none;
+    background-color: #fff;
+    border: 2px solid #222;
+    border-radius: 4px;
+    transform: translateX(calc(-1 * var(--tail)));
+  }
+
+  /* しっぽ（枠と同じ色の三角） */
+  .bubble::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: var(--tail);
+    border: 8px solid transparent;
+    border-top-color: #222;
+    border-bottom: 0;
+    transform: translateX(-50%);
+  }
+
+  /* 長い返事は 5 行で切る（全文はチャットログにある） */
+  .text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: 5;
+  }
+
+  /* 出しておく時間（animation-duration）は NaviBubble が書く。動きを減らす設定では、消えていく動きをせずに外れる */
+  @media (prefers-reduced-motion: no-preference) {
+    .bubble {
+      animation: navi-bubble linear forwards;
+    }
+  }
+
+  @keyframes navi-bubble {
+    from {
+      opacity: 0;
+    }
+
+    3% {
+      opacity: 1;
+    }
+
+    93% {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0;
+    }
+  }
+}

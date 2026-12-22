@@ -8,7 +8,9 @@ export type Arrival =
   /** 家具を調べる（パソコン・本棚は吹き出しを出し、ベッドは眠る） */
   | { kind: 'use'; id: FurnitureId }
   /** ひとりで見に行く（しばらく眺めてから次へ） */
-  | { kind: 'visit'; id: FurnitureId };
+  | { kind: 'visit'; id: FurnitureId }
+  /** チャットログに隠れない場所まで出てきて話す */
+  | { kind: 'talk' };
 
 /** 吹き出しを出して調べている家具 */
 export type UsingId = 'desk' | 'shelf';
@@ -27,7 +29,7 @@ export type RoomState =
   | { kind: 'visiting'; id: FurnitureId; until: number }
   /** ベッドで寝転んで眠る。動かすと起きる */
   | { kind: 'sleeping' }
-  /** チャット欄を開いて話している。その場で止まる */
+  /** チャットで話している。その場で止まる（歩かせる・調べると終わる） */
   | { kind: 'chatting' };
 
 export type RoomStateName = RoomState['kind'];
@@ -184,18 +186,24 @@ export class RoomController {
     return target.action;
   }
 
-  /** チャット欄を開いた（ChatTalker）。眠っていれば起こし、その場で止まって話す */
-  talk(now: number): boolean {
-    if (!this.env || this.x === null) return false;
+  /**
+   * チャットで話しかけた。眠っていれば起こし、その場で止まって話す。
+   * minX（部屋のドット）より左にいるなら、チャットログの下に隠れているので、そこまで出てきてから話す（null なら動かない）
+   */
+  talk(now: number, minX: number | null): void {
+    const env = this.env;
+    if (!env || this.x === null) return;
     this.command(now);
-    this.state = { kind: 'chatting' };
-    return true;
+    const targetX = this.clampX(Math.max(this.x, minX ?? this.x), env.layout);
+    this.startWalk(targetX, { kind: 'talk' }, now, true);
   }
 
-  /** チャット欄を閉じた（ChatTalker） */
+  /** チャットログをたたんだ */
   endTalk(now: number): void {
     this.lastInput = now;
-    if (this.state.kind === 'chatting') this.state = { kind: 'idle' };
+    const s = this.state;
+    const talking = s.kind === 'chatting' || (s.kind === 'walking' && s.arrival.kind === 'talk');
+    if (talking) this.state = { kind: 'idle' };
   }
 
   /** 吹き出し（パソコン・本棚）を閉じた。椅子・本棚の前に立つ */
@@ -317,6 +325,9 @@ export class RoomController {
       case 'visit':
         if (arrival.id === 'bed') this.state = { kind: 'sleeping' };
         else this.state = { kind: 'visiting', id: arrival.id, until: now + VISIT_MS };
+        return;
+      case 'talk':
+        this.state = { kind: 'chatting' };
         return;
     }
   }

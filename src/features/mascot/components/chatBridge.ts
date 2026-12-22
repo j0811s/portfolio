@@ -4,7 +4,7 @@ import type { ChatFaceEvent, FaceController } from '@/src/features/mascot/libs/f
 import type { Point, Viewport } from '@/src/features/mascot/libs/placement';
 
 /**
- * 話す姿を切り替える状態機械（出かける流れの TripController・部屋の RoomController）。
+ * 話す姿を切り替える状態機械（出かける流れの TripController）。
  * talk は話し始められたか（つままれているときなどは false で、欄を開かない）を返す
  */
 export type ChatTalker = {

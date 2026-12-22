@@ -21,6 +21,16 @@ export type ChatErrorReason =
 
 export type ChatError = ChatErrorReason & { at: number };
 
+const ERROR_TEXT: Record<ChatErrorReason['kind'], string> = {
+  unauthorized: 'ログイン状態を確認できませんでした。ログインし直してください。',
+  tooMany: 'たくさんお話ししたから、少し休ませてね。ちょっと待ってから、また話しかけて！',
+  unavailable: 'いまはお話しできないみたい。また今度話しかけてね。',
+  failed: 'うまく話せなかったみたい。もう一度送ってみてね。',
+};
+
+/** 返事を受け取れなかった理由の文（ログインページへのリンクも出すなら ChatErrorMessage） */
+export const chatErrorText = (error: ChatErrorReason): string => ERROR_TEXT[error.kind];
+
 export type MascotConversation = {
   /** 送った発言と返事（あいさつは含まない）。返事を受け取れなかった発言は外す */
   entries: readonly ChatEntry[];

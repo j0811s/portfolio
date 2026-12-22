@@ -39,19 +39,27 @@ const MIN_HEIGHT = 220;
 /** しっぽを欄の角から離す距離（角丸にかからないように） */
 const TAIL_INSET = 24;
 
+/** 欄の幅の上限と、上に置くのに要る高さ */
+export type ChatPanelSize = { maxWidth: number; minHeight: number };
+
+const CHAT_PANEL_SIZE: ChatPanelSize = { maxWidth: MAX_WIDTH, minHeight: MIN_HEIGHT };
+
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), Math.max(min, max));
 
 /**
  * チャット欄を置く場所を決める。
  *
- * マスコットの上（頭の上の吹き出し）に置き、MIN_HEIGHT が入らなければ横（右、入らなければ左）に、
- * それも入らなければ下に置く。どこにも MIN_HEIGHT が入らない（背の低い画面）ときは、いちばん高さのとれる場所にする。
+ * マスコットの上（頭の上の吹き出し）に置き、minHeight が入らなければ横（右、入らなければ左）に、
+ * それも入らなければ下に置く。どこにも minHeight が入らない（背の低い画面）ときは、いちばん高さのとれる場所にする。
  * 欄は画面の内側（ヘッダーの下）に収め、高さが足りない分は欄の中でスクロールする
  */
-export function placeChatPanel(anchor: ChatAnchor): ChatPlacement {
+export function placeChatPanel(
+  anchor: ChatAnchor,
+  { maxWidth, minHeight }: ChatPanelSize = CHAT_PANEL_SIZE
+): ChatPlacement {
   const { w, h } = anchor.viewport;
-  const width = Math.max(0, Math.min(MAX_WIDTH, w - MARGIN * 2));
+  const width = Math.max(0, Math.min(maxWidth, w - MARGIN * 2));
   const center = anchor.x + anchor.size / 2;
   const centeredLeft = clamp(center - width / 2, MARGIN, w - MARGIN - width);
   // マスコットの上端（画面の下から）
@@ -99,7 +107,7 @@ export function placeChatPanel(anchor: ChatAnchor): ChatPlacement {
 
   const candidates = [above, beside, below].filter((c): c is ChatPlacement => c !== null);
   return (
-    candidates.find((c) => c.maxHeight >= MIN_HEIGHT) ??
+    candidates.find((c) => c.maxHeight >= minHeight) ??
     candidates.reduce((best, c) => (c.maxHeight > best.maxHeight ? c : best))
   );
 }

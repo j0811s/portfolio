@@ -3,10 +3,16 @@
 // このバレルを 'use client' にするとサーバーからは読めるが、下の部品がすべてログイン後のページの最初の JavaScript に入る
 export { MascotClient } from './components/MascotClient';
 
-// ナビの部屋（src/features/room）と共有する部品。部屋は左下のマスコットと同じレンダラー・表情・チャット欄でナビを出す
-export { MascotChatBridge } from './components/chatBridge';
-export { MascotChat } from './components/MascotChat';
+// ナビの部屋（src/features/room）と共有する部品。部屋は左下のマスコットと同じレンダラー・表情・会話の流れでナビを出す
+export { ChatErrorMessage } from './components/ChatErrorMessage';
 export { whenIdle } from './components/whenIdle';
+export {
+  CHAT_GREETING,
+  type ChatEntry,
+  chatErrorText,
+  isSendKey,
+  useMascotConversation,
+} from './hooks/useMascotConversation';
 export { useMascotFaces } from './hooks/useMascotFaces';
 export {
   type ChatAnchor,
@@ -14,7 +20,7 @@ export {
   placementStyle,
   sameChatAnchor,
 } from './libs/chatPlacement';
-export type { FaceController } from './libs/faceController';
+export type { ChatFaceEvent, FaceController } from './libs/faceController';
 export type { MarkName } from './libs/faces';
 export { devicePxPerDot } from './libs/grid';
 export type { NaviPose } from './libs/pose';

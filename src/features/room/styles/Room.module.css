@@ -89,17 +89,40 @@
     box-shadow: none;
   }
 
-  /* 操作の結果（眠った・調べるものが無い）と操作の案内を、部屋の下の端に縦に積む（狭い画面で折り返しても重ならない） */
-  .notes {
+  /* 部屋の下の端。左にチャットログ、残りに操作の案内を並べる（重ならない）。狭い画面では、ログの下に案内を積む。
+     すき間のクリックは部屋へ通す */
+  .hud {
     position: absolute;
-    right: 0.5rem;
-    bottom: 0.25rem;
-    left: 0.5rem;
+    right: 1rem;
+    bottom: 0.75rem;
+    left: 1rem;
     display: flex;
+    gap: 0.75rem;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+
+  @media (max-width: 767px) {
+    .hud {
+      flex-direction: column;
+      gap: 0.5rem;
+      align-items: stretch;
+    }
+
+    /* 開いたログがナビの頭より上まで伸びないよう、話しているあいだは操作の案内を出さない */
+    .chatExpanded .hint {
+      display: none;
+    }
+  }
+
+  /* 操作の結果（眠った・調べるものが無い）と操作の案内を縦に積む（狭い画面で折り返しても重ならない） */
+  .notes {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
     flex-direction: column;
     align-items: center;
     gap: 0.25rem;
-    pointer-events: none;
   }
 
   /* 絵の上でも読めるよう背景を敷く */

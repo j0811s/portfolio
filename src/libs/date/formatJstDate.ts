@@ -75,6 +75,17 @@ export const jstClockOf = (epochMs: number): { hour: number; minute: number } =>
 };
 
 /**
+ * 時刻（エポックミリ秒）の、日本時間の `HH:MM`。ナビの部屋のチャットログの行に出す。
+ * 解釈できない時刻は `RangeError` を投げる。
+ *
+ * @example formatJstClock(Date.parse('2026-01-01T15:04:00.000Z')) // '00:04'
+ */
+export const formatJstClock = (epochMs: number): string => {
+  const { hour, minute } = jstClockOf(epochMs);
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+};
+
+/**
  * 時刻（エポックミリ秒）の、日本時間の時（0〜23）。ナビの部屋の窓の空（昼・夕方・夜）を決める。
  * 解釈できない時刻は `RangeError` を投げる。
  *

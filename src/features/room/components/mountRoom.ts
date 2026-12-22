@@ -1,13 +1,13 @@
 import {
   type ChatAnchor,
   type FaceController,
-  type MascotChatBridge,
   type NaviPose,
   type RobotRenderer,
   sameChatAnchor,
   warnOnce,
   whenIdle,
 } from '@/src/features/mascot';
+import { BUBBLE_MAX_WIDTH, type NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
 import { hitTest } from '@/src/features/room/libs/hitTest';
 import { type FurnitureId, layoutRoom, type RoomLayout } from '@/src/features/room/libs/layout';
 import type { RoomController, RoomPose } from '@/src/features/room/libs/roomController';
@@ -26,6 +26,8 @@ const NAVI_CELLS = 40;
 const FRAME_MS = 1000 / 15;
 /** 時計の 1 分（日本時間の分の変わり目は、UTC の分の変わり目と同じ） */
 const MINUTE_MS = 60_000;
+/** 話すときに、チャットログの右端から体の中心まで空ける幅（CSS px）。頭の上の吹き出しがログに重ならないようにする */
+const TALK_CLEARANCE = BUBBLE_MAX_WIDTH / 2 + 8;
 const SLEEPING = 'ナビは眠っています。歩かせると起きます。';
 
 /** ナビを描けるか（three の読み込み待ち・描ける・WebGL2 が使えない） */
@@ -38,8 +40,6 @@ export type RoomElements = {
   root: HTMLElement;
   /** 部屋の絵とナビ。クリックを受ける */
   stage: HTMLElement;
-  /** 操作のボタンの並び。ボタンにフォーカスがあっても、矢印キーで歩かせる */
-  toolbar: HTMLElement;
   art: HTMLCanvasElement;
   navi: HTMLElement;
   naviCanvas: HTMLCanvasElement;
@@ -47,18 +47,29 @@ export type RoomElements = {
 
 export type RoomHooks = {
   controller: RoomController;
-  chat: MascotChatBridge;
+  /** ナビの今の位置（頭の上の吹き出しが読む） */
+  anchors: NaviAnchorStore;
   faces: FaceController;
   /** useMascotFaces が同期済みのテーマ（同期前は null） */
   syncedTheme: () => Theme | null;
   /** 開いている吹き出しの要素（閉じるときに中のフォーカスを部屋へ戻すため） */
   panel: () => HTMLElement | null;
+  /** チャットログの要素（ナビがログの横へ出てくる・ナビを描けずに外すとき、中のフォーカスを部屋へ戻すため） */
+  chatLog: () => HTMLElement | null;
+  /** ナビに話しかける（チャットログを開いて、入力欄へフォーカスを移す） */
+  openChat: () => void;
   /** 家具を調べる（null なら立っている場所の家具） */
   examine: (id: FurnitureId | null) => void;
   setStatus: (status: string) => void;
   setPanel: (panel: PanelState) => void;
   setNavi: (navi: NaviState) => void;
   setRenderer: (renderer: RobotRenderer | null) => void;
+};
+
+export type MountedRoom = {
+  /** ナビに話す姿をさせる（チャットログを開いた・入力欄にフォーカスした） */
+  talk: () => void;
+  dispose: () => void;
 };
 
 /** data-theme（themeInitScript・ThemeProvider が書く）のテーマ。無ければ OS の設定 */
@@ -103,16 +114,6 @@ const STILL_POSE: NaviPose = {
   mark: null,
 };
 
-/**
- * チャット欄を閉じて、開く前の要素へフォーカスを戻す。その要素が無い・消えた（置き換わった吹き出しのリンクなど）ために
- * フォーカスが欄の中に残るときは、部屋へ移す（欄が消えて body に落ちないように）
- */
-export function closeChat(chat: MascotChatBridge, root: HTMLElement): void {
-  const panel = chat.inputRef.current?.closest('dialog');
-  chat.close();
-  if (panel?.contains(document.activeElement)) root.focus();
-}
-
 /** dataset の値が変わったときだけ書く */
 const writeData = (el: HTMLElement, key: string, value: string) => {
   if (el.dataset[key] !== value) el.dataset[key] = value;
@@ -121,11 +122,11 @@ const writeData = (el: HTMLElement, key: string, value: string) => {
 /**
  * 部屋を動かす。15fps のループで RoomController を進めて部屋の絵（RoomArt）とナビの位置を書き、
  * キー・クリック・ポインター・画面の大きさ・テーマ・動きを減らす設定の変化を受ける。
- * ナビ（RobotRenderer）は three が大きいので、ブラウザが空いてから読み込む。戻り値で止める
+ * ナビ（RobotRenderer）は three が大きいので、ブラウザが空いてから読み込む
  */
-export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
+export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
   const { root, stage } = el;
-  const { controller, chat } = hooks;
+  const { controller } = hooks;
   const art = new RoomArt(el.art);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduced = reducedMotion.matches;
@@ -194,7 +195,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     renderer?.setBase(left, -top);
   };
 
-  /** チャット欄・吹き出しを置く元（ナビのキャンバスの左下。画面の左・下から） */
+  /** 吹き出しを置く元（ナビのキャンバスの左下。画面の左・下から） */
   const anchorNow = (): ChatAnchor => {
     const size = NAVI_CELLS * dotCss;
     return {
@@ -203,6 +204,18 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
       size,
       viewport: { w: viewportW, h: viewportH - Math.max(0, stageRect.top) },
     };
+  };
+
+  /**
+   * チャットログにも、頭の上の吹き出しがログにも重ならない、いちばん左の x（部屋のドット）。
+   * ログが部屋の幅いっぱいに広がる狭い画面では、出てくる場所が無いので null（今の場所で話す）
+   */
+  const clearOfChatLog = (): number | null => {
+    const log = hooks.chatLog();
+    if (!log) return null;
+    const left = log.getBoundingClientRect().right + TALK_CLEARANCE - stageRect.left;
+    const x = Math.ceil(left / dotCss) - scale.originX;
+    return x <= layout.maxX ? x : null;
   };
 
   /** 状態の変わり目で、眠ったことを知らせる（起きたら消す） */
@@ -246,7 +259,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     pose = p;
     placeNavi(p);
     const anchor = anchorNow();
-    chat.publish({ x: anchor.x, y: anchor.y }, 0, anchor.size, anchor.viewport);
+    hooks.anchors.publish(anchor);
     writeData(root, 'roomState', p.state);
     writeData(root, 'naviX', String(p.x));
     writeData(root, 'time', time);
@@ -268,25 +281,21 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
   step(performance.now());
   raf = requestAnimationFrame(tick);
 
-  const leaveChat = () => {
-    if (chat.getAnchor()) chat.dismiss();
-  };
-
   const handleKeyDown = (event: KeyboardEvent) => {
     const now = performance.now();
     controller.activity(now);
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
-    // 部屋（か、何もフォーカスしていないとき）と、操作のボタン（押したあと・吹き出しを閉じたあとにフォーカスが戻る）で受ける。
-    // ボタンの Enter・Space はボタンのまま。吹き出し・チャット欄の中のリンクや入力はそのまま
+    // 部屋（か、何もフォーカスしていないとき）と、部屋の中のボタン（操作のボタンと、チャットログをたたむボタン。
+    // 押したあと・吹き出しを閉じたあとにフォーカスが残る）で受ける。
+    // ボタンの Enter・Space はボタンのまま。吹き出しの中のリンクや、チャットログの入力欄はそのまま
     const onRoom = event.target === root || event.target === document.body;
-    const onToolbar = event.target instanceof Node && el.toolbar.contains(event.target);
-    if (!onRoom && !onToolbar) return;
+    const onButton = event.target instanceof HTMLButtonElement && root.contains(event.target);
+    if (!onRoom && !onButton) return;
     const dir = keyDir(event.key);
     if (dir) {
       event.preventDefault();
       // すぐ移る（動きを減らす設定・ナビを描けない）ときは、押し続けても 1 回押すごとに 1 歩だけ動く
       if (event.repeat && (reduced || naviState !== 'ready')) return;
-      leaveChat();
       hooks.setStatus('');
       controller.press(dir, now);
       return;
@@ -321,11 +330,10 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
     );
     hooks.setStatus('');
     if (hit.kind === 'navi') {
-      chat.open();
+      hooks.openChat();
     } else if (hit.kind === 'examine') {
       hooks.examine(hit.id);
     } else {
-      leaveChat();
       controller.walkTo(hit.x, performance.now());
     }
   };
@@ -367,9 +375,12 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
   const setNaviState = (next: NaviState) => {
     naviState = next;
     root.dataset.navi = next;
+    // 話す相手がいないので、チャットログは出さない。フォーカスが中にあれば部屋へ移す（body に落とさない）
+    if (next === 'unsupported') {
+      controller.endTalk(performance.now());
+      if (hooks.chatLog()?.contains(document.activeElement)) root.focus();
+    }
     hooks.setNavi(next);
-    // 話す相手がいなくなったので、開いているチャット欄を閉じる
-    if (next === 'unsupported') closeChat(chat, root);
   };
   root.dataset.navi = 'loading';
   // three は大きいので、ブラウザが空いてから読み込む（部屋の絵とボタンは先に使える）
@@ -418,22 +429,24 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): () => void {
       });
   });
 
-  return () => {
-    disposed = true;
-    cancelIdle();
-    cancelAnimationFrame(raf);
-    themeObserver.disconnect();
-    resizeObserver.disconnect();
-    window.removeEventListener('keydown', handleKeyDown);
-    window.removeEventListener('keyup', handleKeyUp);
-    window.removeEventListener('blur', handleBlur);
-    window.removeEventListener('pointermove', handlePointerMove);
-    window.removeEventListener('resize', handleResize);
-    stage.removeEventListener('click', handleClick);
-    reducedMotion.removeEventListener('change', handleReducedMotion);
-    document.removeEventListener('visibilitychange', handleVisibility);
-    chat.dismiss();
-    renderer?.dispose();
-    hooks.setRenderer(null);
+  return {
+    talk: () => controller.talk(performance.now(), clearOfChatLog()),
+    dispose: () => {
+      disposed = true;
+      cancelIdle();
+      cancelAnimationFrame(raf);
+      themeObserver.disconnect();
+      resizeObserver.disconnect();
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('resize', handleResize);
+      stage.removeEventListener('click', handleClick);
+      reducedMotion.removeEventListener('change', handleReducedMotion);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      renderer?.dispose();
+      hooks.setRenderer(null);
+    },
   };
 }
