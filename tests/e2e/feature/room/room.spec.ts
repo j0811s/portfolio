@@ -240,42 +240,107 @@ test.describe('歩く', () => {
 });
 
 test.describe('話す', () => {
+  const REPLY = 'ここはぼくの部屋だよ！';
+  const chatLog = (page: Page) => page.getByRole('region', { name: 'ナビとのチャット' });
+  const chatInput = (page: Page) => page.getByRole('textbox', { name: 'ナビに話しかける' });
+  const chatToggle = (page: Page) => page.getByRole('button', { name: 'ナビとのチャット' });
+  const isState = async (r: Locator, state: string) =>
+    (await r.getAttribute('data-room-state')) === state;
+
   test.beforeEach(async ({ page, browserName }) => {
     await page.route(/\/api\/chat\/?$/, async (route) => {
-      await route.fulfill({ status: 200, json: { reply: 'ここはぼくの部屋だよ！' } });
+      await route.fulfill({ status: 200, json: { reply: REPLY } });
     });
     await openRoom(page);
     await skipUnlessNavi(page, browserName);
   });
 
-  test('ナビをクリックするとチャット欄が開き、話しているあいだはその場にいる', async ({ page }) => {
+  test('ナビをクリックするとチャットログが開き、返事がログと頭の上の吹き出しに出る', async ({
+    page,
+  }) => {
     const r = room(page);
     const navi = r.locator('canvas').nth(1);
     const box = await navi.boundingBox();
     if (!box) throw new Error('ナビが無い');
+    await expect(chatToggle(page)).toHaveAttribute('aria-expanded', 'false');
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 
-    const dialog = page.getByRole('dialog', { name: 'ナビとおしゃべり' });
-    await expect(dialog).toBeVisible();
-    await expect(r).toHaveAttribute('data-room-state', 'chatting');
-    await expect(dialog.getByRole('textbox')).toBeFocused();
-    await dialog.getByRole('textbox').fill('こんにちは');
-    await dialog.getByRole('textbox').press('Enter');
-    await expect(dialog.getByText('ここはぼくの部屋だよ！', { exact: true })).toBeVisible();
-    await expect(r).toHaveAttribute('data-room-state', 'chatting');
+    await expect(chatToggle(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(chatInput(page)).toBeFocused();
+    await advanceUntil(page, () => isState(r, 'chatting'));
 
-    await dialog.getByRole('textbox').press('Escape');
-    await expect(dialog).toHaveCount(0);
-    await expect(r).toHaveAttribute('data-room-state', 'idle');
+    await chatInput(page).fill('こんにちは');
+    await chatInput(page).press('Enter');
+    const lines = chatLog(page).getByRole('listitem');
+    await expect(lines.nth(-2)).toHaveText(/^\[12:0\d\] あなた: こんにちは$/);
+    await expect(lines.last()).toHaveText(/^\[12:0\d\] ナビ: ここはぼくの部屋だよ！$/);
+
+    const bubble = page.locator('[data-navi-bubble]');
+    await expect(bubble).toHaveText(REPLY);
+    await advanceUntil(page, async () => (await bubble.count()) === 0);
+    await expect(lines.last()).toContainText(REPLY);
   });
 
-  test('キーボードでは「ナビと話す」ボタンから開ける', async ({ page }) => {
+  test('広い画面では、ナビと吹き出しがチャットログに隠れない', async ({ page, isMobile }) => {
+    test.skip(isMobile, '狭い画面では、ログが部屋の幅いっぱいに広がる');
+    const r = room(page);
+    await page.getByRole('button', { name: 'ナビと話す' }).click();
+    await advanceUntil(page, () => isState(r, 'chatting'));
+    await chatInput(page).fill('こんにちは');
+    await chatInput(page).press('Enter');
+
+    const log = await chatLog(page).boundingBox();
+    const navi = await r.locator('canvas').nth(1).boundingBox();
+    const bubble = await page.locator('[data-navi-bubble]').boundingBox();
+    if (!log || !navi || !bubble) throw new Error('ログ・ナビ・吹き出しのどれかが無い');
+    expect(navi.x).toBeGreaterThanOrEqual(log.x + log.width);
+    expect(bubble.x).toBeGreaterThanOrEqual(log.x + log.width);
+  });
+
+  test('入力欄で打つキーではナビが動かず、部屋の操作ではログを開いたまま動く', async ({ page }) => {
+    const r = room(page);
+    await page.getByRole('button', { name: 'ナビと話す' }).click();
+    await advanceUntil(page, () => isState(r, 'chatting'));
+    const before = await naviX(r);
+
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp']) {
+      await page.keyboard.down(key);
+      await page.clock.runFor(500);
+      await page.keyboard.up(key);
+    }
+    await page.keyboard.type('add');
+    await page.clock.runFor(500);
+    await expect(chatInput(page)).toHaveValue('add');
+    expect(await naviX(r)).toBe(before);
+    await expect(r).toHaveAttribute('data-room-state', 'chatting');
+
+    await r.focus();
+    await page.keyboard.down('ArrowLeft');
+    await advanceUntil(page, async () => (await naviX(r)) < before);
+    await page.keyboard.up('ArrowLeft');
+    await expect(chatToggle(page)).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('キーボードで開き、Escape でたたむとフォーカスが戻る。たたんでも会話は残る', async ({
+    page,
+  }) => {
     const button = page.getByRole('button', { name: 'ナビと話す' });
     await button.focus();
     await page.keyboard.press('Enter');
-    const dialog = page.getByRole('dialog', { name: 'ナビとおしゃべり' });
-    await expect(dialog.getByRole('textbox')).toBeFocused();
+    await expect(chatInput(page)).toBeFocused();
+    await page.keyboard.type('hello');
+    await page.keyboard.press('Enter');
+    await expect(chatLog(page).getByRole('listitem').last()).toContainText(REPLY);
+
     await page.keyboard.press('Escape');
     await expect(button).toBeFocused();
+    await expect(chatToggle(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(chatInput(page)).toHaveCount(0);
+    await advanceUntil(page, () => isState(room(page), 'idle'));
+
+    await chatToggle(page).click();
+    await expect(chatLog(page).getByRole('listitem').last()).toContainText(REPLY);
+    await chatToggle(page).click();
+    await expect(chatInput(page)).toHaveCount(0);
   });
 });
