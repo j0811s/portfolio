@@ -90,4 +90,11 @@ describe('placeChatPanel', () => {
     // 上は 200 − 12 − 92 = 96、横は 80 − 12 = 68、下は 0
     expect(p).toMatchObject({ edge: 'bottom', y: 92, maxHeight: 96 });
   });
+
+  it('幅と要る高さを渡せる（要る高さが 0 なら、低い画面でも横や下に回さず頭の上に置く）', () => {
+    const low = { w: 1280, h: 200 };
+    const p = placeChatPanel(anchor(600, 20, 80, low), { maxWidth: 260, minHeight: 0 });
+
+    expect(p).toMatchObject({ width: 260, edge: 'bottom', y: 112, tailX: 130 });
+  });
 });

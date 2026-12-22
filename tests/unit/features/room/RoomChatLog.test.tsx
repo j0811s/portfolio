@@ -1,0 +1,265 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { createRef, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BUBBLE_MS } from '@/src/features/room/components/NaviBubble';
+import { NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
+import { RoomChatLog } from '@/src/features/room/components/RoomChatLog';
+
+/** fetch の返事（必要なところだけ） */
+const respond = (status: number, body: unknown) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => body,
+});
+
+const NOON = Date.parse('2026-06-01T12:00:00+09:00');
+const REPLY = 'ここはぼくの部屋だよ！';
+
+type HarnessProps = {
+  onTalk: () => void;
+  onFace: () => void;
+  ready: boolean;
+  panelOpen: boolean;
+};
+
+/** Room の代わりに、開閉の state と、フォーカスの行き先（部屋・開くボタン）だけを持つ */
+function Harness({ onTalk, onFace, ready, panelOpen }: HarnessProps) {
+  const [expanded, setExpanded] = useState(true);
+  const [roomRef] = useState(() => createRef<HTMLElement>());
+  const [logRef] = useState(() => createRef<HTMLElement>());
+  const [inputRef] = useState(() => createRef<HTMLInputElement>());
+  const [anchors] = useState(() => {
+    const store = new NaviAnchorStore();
+    store.publish({ x: 600, y: 100, size: 120, viewport: { w: 1280, h: 736 } });
+    return store;
+  });
+  return (
+    <>
+      <section ref={roomRef} aria-label="部屋" tabIndex={-1} />
+      <button type="button" onClick={() => inputRef.current?.focus()}>
+        話す
+      </button>
+      <RoomChatLog
+        ready={ready}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+        onTalk={onTalk}
+        onFace={onFace}
+        anchors={anchors}
+        panelOpen={panelOpen}
+        logRef={logRef}
+        inputRef={inputRef}
+        roomRef={roomRef}
+      />
+    </>
+  );
+}
+
+const setup = (props: Partial<HarnessProps> = {}) => {
+  const all = { onTalk: vi.fn(), onFace: vi.fn(), ready: true, panelOpen: false, ...props };
+  const { rerender } = render(<Harness {...all} />);
+  return {
+    ...all,
+    update: (next: Partial<HarnessProps>) => rerender(<Harness {...all} {...next} />),
+  };
+};
+
+const input = () => screen.getByRole('textbox', { name: 'ナビに話しかける' }) as HTMLInputElement;
+const toggle = () => screen.getByRole('button', { name: 'ナビとのチャット' });
+const lines = () => screen.getAllByRole('listitem').map((li) => li.textContent);
+const bubble = () => document.querySelector('[data-navi-bubble]');
+/** 読み上げられる文（返事・失敗） */
+const spoken = () =>
+  [...document.querySelectorAll('[aria-live="polite"]')].map((e) => e.textContent);
+
+/** 打って Enter で送り、返事が届くまで進める */
+const say = async (text: string) => {
+  fireEvent.change(input(), { target: { value: text } });
+  await act(async () => void fireEvent.keyDown(input(), { key: 'Enter' }));
+};
+
+describe('RoomChatLog', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn().mockResolvedValue(respond(200, { reply: REPLY }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers({ now: NOON });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('名前の付いた領域に、日本時間の時刻つきで、お知らせ・ナビ・あなたの行を並べる', async () => {
+    setup();
+    const log = screen.getByRole('region', { name: 'ナビとのチャット' });
+    expect(within(log).getByRole('list')).toBeTruthy();
+
+    vi.setSystemTime(NOON + 5 * 60_000);
+    await say('やあ');
+
+    const [entered, greeting, you, navi] = lines();
+    expect(entered).toBe('[12:00] * ナビの部屋に入りました');
+    expect(greeting).toMatch(/^\[12:00\] ナビ: こんにちは/);
+    expect(you).toBe('[12:05] あなた: やあ');
+    expect(navi).toBe(`[12:05] ナビ: ${REPLY}`);
+  });
+
+  it('返事を待っているあいだは「考え中…」を出し、次の発言を送らない', async () => {
+    let resolve: (value: unknown) => void = () => {};
+    fetchMock.mockReturnValue(new Promise((r) => (resolve = r)));
+    setup();
+
+    await say('ひとつめ');
+    expect(lines().at(-1)).toBe('[12:00] ナビ: 考え中…');
+    await say('ふたつめ');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => resolve(respond(200, { reply: REPLY })));
+    expect(screen.queryByText(/考え中/)).toBeNull();
+  });
+
+  it('変換を確定する Enter では送らない', () => {
+    setup();
+    fireEvent.change(input(), { target: { value: 'やあ' } });
+    fireEvent.keyDown(input(), { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(input(), { key: 'Enter', keyCode: 229 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('スマホの「送信」キー（form の送信）でも送る', async () => {
+    setup();
+    fireEvent.change(input(), { target: { value: 'やあ' } });
+    await act(async () => void fireEvent.submit(input()));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('失敗したら、お知らせの行と読み上げで知らせ、発言を入力欄に戻す。ログイン切れならリンクを添える', async () => {
+    fetchMock.mockResolvedValue(respond(401, { error: 'Unauthorized' }));
+    setup();
+
+    await say('やあ');
+
+    expect(lines().at(-1)).toMatch(/^\[12:00\] \* ログイン状態を確認できませんでした/);
+    expect(screen.getAllByRole('link', { name: 'ログインページへ' })).toHaveLength(1);
+    expect(spoken()[1]).toMatch(/^ログイン状態を確認できませんでした/);
+    expect(input().value).toBe('やあ');
+  });
+
+  it('待っているあいだに打った文は、戻した発言の後ろに空白を挟んで残す（1 行の入力欄は改行を持てない）', async () => {
+    let resolve: (value: unknown) => void = () => {};
+    fetchMock.mockReturnValue(new Promise((r) => (resolve = r)));
+    setup();
+    await say('ひとつめ');
+    fireEvent.change(input(), { target: { value: 'ふたつめ' } });
+    await act(async () => resolve(respond(502, {})));
+    expect(input().value).toBe('ひとつめ ふたつめ');
+  });
+
+  it('入力欄にフォーカスすると話しかけたことを伝える。ナビが出るまでは入力できない', () => {
+    const { onTalk, update } = setup({ ready: false });
+    expect(input().disabled).toBe(true);
+
+    update({ ready: true });
+    act(() => input().focus());
+    expect(onTalk).toHaveBeenCalledTimes(1);
+  });
+
+  describe('頭の上の吹き出し', () => {
+    it('最新の返事を出し、しばらく経つと消える。支援技術には出さない', async () => {
+      setup();
+      expect(bubble()).toBeNull();
+      await say('やあ');
+
+      expect(bubble()?.textContent).toBe(REPLY);
+      expect(bubble()?.getAttribute('aria-hidden')).toBe('true');
+      act(() => vi.advanceTimersByTime(BUBBLE_MS - 1));
+      expect(bubble()).not.toBeNull();
+      act(() => vi.advanceTimersByTime(1));
+      expect(bubble()).toBeNull();
+    });
+
+    it('消える前に次の返事が来たら、出し直して数え直す（同じ文でも）', async () => {
+      setup();
+      await say('ひとつめ');
+      act(() => vi.advanceTimersByTime(BUBBLE_MS - 1000));
+      await say('ふたつめ');
+      act(() => vi.advanceTimersByTime(BUBBLE_MS - 1));
+      expect(bubble()?.textContent).toBe(REPLY);
+    });
+
+    it('パソコン・本棚の吹き出しが出ているあいだは出さない', async () => {
+      const { update } = setup();
+      await say('やあ');
+      update({ panelOpen: true });
+      expect(bubble()).toBeNull();
+    });
+  });
+
+  describe('たたむ・開く', () => {
+    it('ボタンでたたむと見出しだけになり、開くと話の続きがある', async () => {
+      setup();
+      await say('やあ');
+
+      act(() => input().focus());
+      fireEvent.click(toggle());
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByRole('list')).toBeNull();
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(document.activeElement).toBe(toggle());
+
+      fireEvent.click(toggle());
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
+      expect(lines()).toContain('[12:00] あなた: やあ');
+    });
+
+    it('Escape でたたみ、入ってくる前の要素へフォーカスを戻す', () => {
+      setup();
+      const opener = screen.getByRole('button', { name: '話す' });
+      act(() => opener.focus());
+      fireEvent.click(opener);
+      expect(document.activeElement).toBe(input());
+
+      fireEvent.keyDown(input(), { key: 'Escape', isComposing: true });
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
+      fireEvent.keyDown(input(), { key: 'Escape' });
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(opener);
+    });
+
+    it('戻る要素が無ければ、部屋へフォーカスを移す', () => {
+      setup();
+      act(() => input().focus());
+      fireEvent.keyDown(input(), { key: 'Escape' });
+      expect(document.activeElement).toBe(screen.getByRole('region', { name: '部屋' }));
+    });
+
+    it('待っている途中でたたんでも取り消さず、返事を頭の上と読み上げに出す', async () => {
+      let resolve: (value: unknown) => void = () => {};
+      fetchMock.mockReturnValue(new Promise((r) => (resolve = r)));
+      setup();
+      await say('やあ');
+      fireEvent.click(toggle());
+      await act(async () => resolve(respond(200, { reply: REPLY })));
+
+      expect(bubble()?.textContent).toBe(REPLY);
+      expect(spoken()[0]).toBe(REPLY);
+      fireEvent.click(toggle());
+      expect(lines().at(-1)).toBe(`[12:00] ナビ: ${REPLY}`);
+    });
+  });
+
+  it('同じ文の返事が続いても、読み上げの器の中身を入れ替えて読み上げ直す。自分の発言は読み上げない', async () => {
+    setup();
+    await say('ひとつめ');
+    const first = document.querySelector('[aria-live="polite"]')?.firstChild;
+    expect(spoken()).toEqual([REPLY, '']);
+    await say('ふたつめ');
+    expect(spoken()).toEqual([REPLY, '']);
+    expect(document.querySelector('[aria-live="polite"]')?.firstChild).not.toBe(first);
+  });
+});
