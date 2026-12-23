@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+// react-doctor-disable-next-line react-doctor/no-flush-sync -- ログの大きさを測る・タップの処理の中で入力欄にフォーカスするには、先に描く必要がある。View Transitions は使っていない
 import { flushSync } from 'react-dom';
 import { type RobotRenderer, useMascotFaces } from '@/src/features/mascot';
 import {
