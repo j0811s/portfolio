@@ -15,12 +15,14 @@
   ],
   "scripts": {
     "dev": "next dev -p 3000",
+    "dev:safe": "RESEND_API_KEY= ANTHROPIC_API_KEY= GA_ID= GTM_ID= next dev -p 3000",
     "build": "next build",
     "start": "next start",
     "lint": "biome lint src",
     "lint:fix": "biome lint --write src",
     "format": "biome format --write src",
     "check": "biome check src",
+    "doctor": "react-doctor . --verbose --no-score",
     "e2e": "playwright test",
     "e2e:report": "playwright show-report",
     "e2e:codegen": "playwright codegen http://localhost:3000",
@@ -87,6 +89,7 @@
     "jsdom": "31.0.1",
     "lighthouse": "13.9.1",
     "lint-staged": "17.7.0",
+    "react-doctor": "0.9.23",
     "refa": "0.12.1",
     "typescript": "5.9.3",
     "vitest": "5.1.2"

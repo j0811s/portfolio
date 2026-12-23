@@ -36,7 +36,7 @@ gh issue list --state all --limit 200 --json number,title,state,labels
 
 ```bash
 npm run check 2>&1 | tail -40                          # Biome の warning
-npx -y react-doctor@latest . --verbose --no-score 2>&1 | tail -60  # React の問題（優先度「高」「中」のみ採用）
+npm run doctor 2>&1 | tail -60  # React の問題（優先度「高」「中」のみ採用）
 git grep -n -E 'TODO|FIXME|HACK|XXX' -- src tests
 ```
 
