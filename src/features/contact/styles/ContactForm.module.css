@@ -36,7 +36,8 @@
     font-size: 1rem;
     font-family: inherit;
     padding: 0.75em 1em;
-    border: 1px solid var(--input-border);
+    /* 強制カラーモードで枠として見える（FormInput と同じ） */
+    border: 1px solid transparent;
     border-radius: 10px;
     box-shadow: var(--neumorphism-shadow-sm-hover);
     width: 100%;
