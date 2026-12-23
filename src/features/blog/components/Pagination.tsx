@@ -18,7 +18,7 @@ type PaginationParam = {
 
 /**
  * ページ番号の表示。数字だけだと読み上げが「リンク、2」になり何の数字か分からないため、
- * 見た目には出さない「ページ目」を続けて「2 ページ目」と読ませる（#96。aria-label は div では無視されうるため使わない）。
+ * 見た目には出さない「ページ目」を続けて「2 ページ目」と読ませる（aria-label は div では無視されうるため使わない）。
  * `.sr-only` は絶対配置でブロック扱いになるため、ブラウザが計算する名前は数字との間に空白が入る
  */
 const pageLabel = (label: number) => (
@@ -47,7 +47,7 @@ export default function Pagination({ pager, type, onPageChange }: PaginationPara
   if (!totalCount) return;
 
   /**
-   * ページ番号のリンク先。`trailingSlash: true` に合わせて末尾を `/` にし、1 ページ目は canonical と同じ一覧の先頭を指す（#78）。
+   * ページ番号のリンク先。`trailingSlash: true` に合わせて末尾を `/` にし、1 ページ目は canonical と同じ一覧の先頭を指す。
    * `type` が無いときは統合した一覧（`/blog/?page=N`）を指す（`/blog/page/N/` は転送するだけのルートのため）。
    */
   const pageHref = (page: number): string => {

@@ -58,7 +58,7 @@ const INVALID_QUERY = Symbol('invalid query');
  * クエリの値を範囲付きの整数として読む。未指定・空文字は `undefined`（microCMS の既定値を使う）。
  *
  * `Number()` は `'1e2'` を 100、`' 1'` を 1、`'1.5'` を 1.5 にするため、先に文字列の形（`0` か `1-9` で始まる数字の並び）で
- * 確かめる。範囲外や形が違う値は microCMS に送ると 400 になり、`notFound()` 経由で 404 を返してしまうため（#73）、
+ * 確かめる。範囲外や形が違う値は microCMS に送ると 400 になり、`notFound()` 経由で 404 を返してしまうため、
  * 呼び出し側で 400 を返して microCMS には送らない。
  */
 const parseIntegerQuery = (
@@ -117,7 +117,7 @@ app.get('/draft/disable', async (c) => {
 
 // ブログ一覧
 app.get('/blog', async (c) => {
-  // 本文も検索対象（content[contains]）のため、未ログインで呼べると一致の有無から本文を推測できる（#102）。
+  // 本文も検索対象（content[contains]）のため、未ログインで呼べると一致の有無から本文を推測できる。
   // クエリの検証や microCMS への問い合わせより前に確かめる
   const session = await getServerSession(authOptions);
   if (!session) {

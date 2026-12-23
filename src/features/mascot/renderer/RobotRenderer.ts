@@ -121,7 +121,7 @@ const ZZZ_RISE = 6;
 /** 寝転んだときの Z の左端（キャンバスの幅に対する割合。見本の値） */
 const ZZZ_X_RATE = 0.66;
 
-/** 表示しない理由は 1 種類として 1 回だけ出す（以前の 1 つのフラグと同じ） */
+/** 表示しない理由は 1 種類として 1 回だけ出す */
 const warnRenderer = (message: string): void => warnOnce('renderer', message);
 
 /**

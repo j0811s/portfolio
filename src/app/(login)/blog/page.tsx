@@ -12,7 +12,7 @@ type Props = {
   searchParams: Promise<{ q?: string; page?: string }>;
 };
 
-/** `?page=` を読む。未指定や不正な値（`1e2`・`01`・巨大な値など）は 1 ページ目にする（#81） */
+/** `?page=` を読む。未指定や不正な値（`1e2`・`01`・巨大な値など）は 1 ページ目にする */
 const parsePage = (value: string | undefined): number =>
   value === undefined ? 1 : (parsePageNumber(value) ?? 1);
 
