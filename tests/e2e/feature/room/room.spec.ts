@@ -213,6 +213,90 @@ test.describe('調べる', () => {
   });
 });
 
+test.describe('調べられる家具の縁取り', () => {
+  const near = (r: Locator) => r.locator('[data-near]');
+
+  /** 家具の絵の真ん中の、画面の座標 */
+  const centerOf = async (page: Page, r: Locator, id: string) => {
+    const { layout, at } = await roomGeometry(page, r);
+    const f = layout.furniture.find((item) => item.id === id);
+    if (!f) throw new Error(`${id} が無い`);
+    return { spotX: f.spotX, ...at(Math.round(f.x + f.width / 2), Math.round(f.y + f.height / 2)) };
+  };
+
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openRoom(page);
+  });
+
+  test('マウスを合わせた家具だけを縁取り、飾りと床では縁取らない', async ({ page, isMobile }) => {
+    test.skip(isMobile, '指には「合わせる」が無い');
+    const r = room(page);
+    await expect(r).toHaveAttribute('data-room-highlight', 'none');
+    const stage = r.locator('[data-pointing]');
+
+    const bed = await centerOf(page, r, 'bed');
+    await page.mouse.move(bed.clientX, bed.clientY);
+    await expect(r).toHaveAttribute('data-room-highlight', 'bed');
+    await expect(stage).toHaveCSS('cursor', 'pointer');
+
+    const plant = await centerOf(page, r, 'plant');
+    await page.mouse.move(plant.clientX, plant.clientY);
+    await expect(r).toHaveAttribute('data-room-highlight', 'none');
+    await expect(stage).not.toHaveCSS('cursor', 'pointer');
+
+    await page.getByRole('button', { name: '本棚を調べる' }).hover();
+    await expect(r).toHaveAttribute('data-room-highlight', 'shelf');
+  });
+
+  test('ひとりで机にいるあいだは出さず、歩かせて家具の前で止まると縁取りと調べ方を出す', async ({
+    page,
+    isMobile,
+  }) => {
+    const r = room(page);
+    await expect(r).toHaveAttribute('data-room-state', 'visiting');
+    await expect(near(r)).toHaveCount(0);
+
+    // 机の前の床を押して立たせる
+    const { layout, at } = await roomGeometry(page, r);
+    const desk = await centerOf(page, r, 'desk');
+    const floor = at(desk.spotX, layout.walkY + 2);
+    await page.mouse.click(floor.clientX, floor.clientY);
+    await expect(r).toHaveAttribute('data-room-state', 'idle');
+    await expect(r).toHaveAttribute('data-room-highlight', 'desk');
+    await expect(near(r).getByText(isMobile ? 'タップで調べる' : '↑ 調べる')).toBeVisible();
+
+    // 家具の無い床へ歩くと消える
+    const empty = await emptyFloor(page, r);
+    await page.mouse.click(empty.clientX, empty.clientY);
+    await expect(r).toHaveAttribute('data-room-highlight', 'none');
+    await expect(near(r)).toHaveCount(0);
+  });
+
+  test('調べ方の文字を押すと、その家具を調べる', async ({ page }) => {
+    const r = room(page);
+    const { layout, at } = await roomGeometry(page, r);
+    const { spotX } = await centerOf(page, r, 'desk');
+    const floor = at(spotX, layout.walkY + 2);
+    await page.mouse.click(floor.clientX, floor.clientY);
+    await near(r).click();
+    await expect(page.getByRole('dialog', { name: 'パソコン：最新の投稿' })).toBeVisible();
+    // 調べているあいだは、同じ家具を縁取らない
+    await expect(near(r)).toHaveCount(0);
+  });
+
+  test('操作のボタンにキーボードでフォーカスすると、その家具を縁取る', async ({ page }) => {
+    const r = room(page);
+    await r.focus();
+    // WebKit は既定では Tab でボタンに止まらないので、キー操作のあとに focus() して :focus-visible にする
+    await page.keyboard.press('Shift');
+    await page.getByRole('button', { name: 'ベッドで眠る' }).focus();
+    await expect(r).toHaveAttribute('data-room-highlight', 'bed');
+    await r.focus();
+    await expect(r).toHaveAttribute('data-room-highlight', 'none');
+  });
+});
+
 test.describe('歩く', () => {
   test.beforeEach(async ({ page }) => {
     await openRoom(page);

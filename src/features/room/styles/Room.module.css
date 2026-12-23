@@ -19,10 +19,29 @@
   .stage {
     position: absolute;
     inset: 0;
-    cursor: pointer;
     touch-action: manipulation;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 調べられる家具とナビの上だけ、指の形にする */
+  .stage[data-pointing="true"] {
+    cursor: pointer;
+  }
+
+  /* ナビが前に立っている家具の上の「↑ 調べる」。位置は Room が style に書く */
+  .near {
+    position: absolute;
+    padding: 0.0625rem 0.5rem;
+    font-size: var(--font-size-s);
+    line-height: 1.5;
+    color: var(--text-primary);
+    white-space: nowrap;
+    cursor: pointer;
+    background-color: var(--bg-primary);
+    border: 1px solid var(--input-border);
+    border-radius: 1rem;
+    transform: translate(-50%, calc(-100% - 0.5rem));
   }
 
   /* 1 ドット = 1 画素の絵を、整数のデバイスピクセルに拡大する（大きさは Room が style に書く） */
