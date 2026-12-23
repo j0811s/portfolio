@@ -29,7 +29,7 @@
     cursor: pointer;
   }
 
-  /* ナビが前に立っている家具の上の「↑ 調べる」。位置は Room が style に書く */
+  /* ナビが前に立っている家具の上の案内（「↑ のぞく」など）。位置は Room が style に書く */
   .near {
     position: absolute;
     padding: 0.0625rem 0.5rem;

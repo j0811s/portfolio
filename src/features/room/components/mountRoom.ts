@@ -24,7 +24,7 @@ import { jstClockOf } from '@/src/libs/date/formatJstDate';
 /** ナビの絵の大きさ（CSS px の名目。部屋では画面の幅によらず 40 ドットで、1 ドットは部屋と同じ大きさ） */
 const NAVI_SIZE = 80;
 /** ナビのキャンバスの 1 辺のドット数 */
-const NAVI_CELLS = 40;
+export const NAVI_CELLS = 40;
 /** 部屋を進める間隔（15fps） */
 const FRAME_MS = 1000 / 15;
 /** 時計の 1 分（日本時間の分の変わり目は、UTC の分の変わり目と同じ） */
@@ -40,7 +40,7 @@ export type NaviState = 'loading' | 'ready' | 'unsupported';
 /** 開いている吹き出し（パソコン・本棚）と、置く元になるナビの位置 */
 export type PanelState = { kind: 'pc' | 'skills'; anchor: ChatAnchor } | null;
 
-/** ナビが前に立っている家具と、「↑ 調べる」を出す位置（家具の上の真ん中。stage の左上からの CSS px） */
+/** ナビが前に立っている家具と、案内（「↑ のぞく」など）を出す位置（家具の上の真ん中。stage の左上からの CSS px） */
 export type NearFurniture = { id: FurnitureId; x: number; y: number } | null;
 
 export type RoomElements = {
@@ -282,7 +282,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     writeData(root, 'roomPanel', p.panel ?? 'none');
   };
 
-  /** 前に立っている家具の「↑ 調べる」を出す・消す */
+  /** 前に立っている家具の案内を出す・消す */
   const syncNear = (p: RoomPose) => {
     const f = layout.furniture.find((item) => item.id === p.near);
     const next: NearFurniture = f
@@ -411,7 +411,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
   };
   const handleClick = (event: MouseEvent) => {
     if (!pose) return;
-    // 「タップで調べる」の文字は家具の外側（上）にあるので、当たり判定より先に見る
+    // 案内（「タップでのぞく」など）の文字は家具の外側（上）にあるので、当たり判定より先に見る
     if (shownNear && event.target instanceof Element && event.target.closest('[data-near]')) {
       hooks.examine(shownNear.id);
       return;
