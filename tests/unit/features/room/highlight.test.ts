@@ -88,14 +88,43 @@ describe('furnitureOutline', () => {
         expect(outline).toEqual([]);
         continue;
       }
-      const xs = outline.map((p) => p.x);
-      const ys = outline.map((p) => p.y);
-      expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
-      expect(Math.max(...xs)).toBeLessThan(width);
-      expect(Math.max(...ys)).toBeLessThan(height);
-      // 四角い枠ではなく、絵の左右の端のすぐ外を通る
-      expect(Math.min(...xs)).toBeLessThan(f.x + f.width / 2);
-      expect(Math.max(...xs)).toBeGreaterThan(f.x + f.width / 2);
+      expect(outline.length).toBeGreaterThan(0);
+      for (const { x, y } of outline) {
+        expect(x >= 0 && x < width && y >= 0 && y < height).toBe(true);
+      }
     }
+  });
+
+  const furniture = (id: string) => {
+    const f = layout.furniture.find((item) => item.id === id);
+    if (!f) throw new Error(`${id} が無い`);
+    return f;
+  };
+
+  it('本棚（長方形の絵）は、絵のすぐ外側の 1 ドットをぐるりと囲む', () => {
+    const f = furniture('shelf');
+    const top = layout.backY - f.height;
+    const actual = new Set(furnitureOutline(layout, 'shelf').map((p) => `${p.x},${p.y}`));
+    const expected = new Set<string>();
+    for (let x = f.x; x < f.x + f.width; x++) {
+      expected.add(`${x},${top - 1}`);
+      expected.add(`${x},${layout.backY}`);
+    }
+    for (let y = top; y < layout.backY; y++) {
+      expected.add(`${f.x - 1},${y}`);
+      expected.add(`${f.x + f.width},${y}`);
+    }
+    expect(actual).toEqual(expected);
+  });
+
+  it('机は手前の椅子も含めて囲む（椅子の背もたれの中には線を引かず、脚のまわりを通る）', () => {
+    const outline = furnitureOutline(layout, 'desk');
+    const { x, y, width, backTop } = layout.seat;
+    const insideBack = outline.filter(
+      (p) => Math.abs(p.x - x) < width / 2 - 2 && p.y > backTop + 2 && p.y < y
+    );
+    expect(insideBack).toEqual([]);
+    // 椅子の支柱（幅 2 ドット）のすぐ左
+    expect(outline).toContainEqual({ x: x - 2, y: y + 5 });
   });
 });
