@@ -33,7 +33,8 @@ type ChatLogDragOptions = {
  * チャットログを、見出しをつかんで部屋の中だけで動かす。戻り値の handleProps を見出しのボタンに渡す。
  *
  * 位置は CSS の置き場所（右下）からのずれで持ち、transform を直接書く（動かすたびに会話の行を描き直さないため）。
- * 置きたい位置（wanted）と、部屋に収めた位置（applied）を分けて持つ。開いて収まらなくなっても、たたむと置いた場所に戻る
+ * 置きたい位置（wanted）と、部屋に収めた位置（applied）を分けて持つ（部屋が狭くなって寄せても、広くなれば戻る）。
+ * 開閉は左上を基準にする。たたむと、見出しは開いていたときの左上に残る
  */
 export function useChatLogDrag({ logRef, roomRef, expanded }: ChatLogDragOptions) {
   const wantedRef = useRef<Offset>({ x: 0, y: 0 });
@@ -41,9 +42,13 @@ export function useChatLogDrag({ logRef, roomRef, expanded }: ChatLogDragOptions
   const grabRef = useRef<Grab | null>(null);
   /** 最後に押してから動かしたか（離したあとの click で開閉しないため） */
   const draggedRef = useRef(false);
-  const applyRef = useRef(() => {
+  /** 最後に置いたときの、部屋の左上から見たログの左上 */
+  const cornerRef = useRef<Offset>({ x: 0, y: 0 });
+  const expandedRef = useRef(expanded);
+  /** 置きたい位置を部屋に収めて書く。keepCorner なら、最後の左上をそのまま置きたい位置にする */
+  const applyRef = useRef((keepCorner = false) => {
     const log = logRef.current;
-    const room = roomRef.current;
+    const room = roomRef.current?.getBoundingClientRect();
     if (!log || !room) return;
     const now = log.getBoundingClientRect();
     const { x, y } = appliedRef.current;
@@ -53,19 +58,35 @@ export function useChatLogDrag({ logRef, roomRef, expanded }: ChatLogDragOptions
       top: now.top - y,
       bottom: now.bottom - y,
     };
-    const next = fitInRoom(wantedRef.current, base, room.getBoundingClientRect());
+    if (keepCorner) {
+      const corner = cornerRef.current;
+      wantedRef.current = {
+        x: room.left + corner.x - base.left,
+        y: room.top + corner.y - base.top,
+      };
+    }
+    const next = fitInRoom(wantedRef.current, base, room);
+    cornerRef.current = { x: base.left + next.x - room.left, y: base.top + next.y - room.top };
     if (next.x === x && next.y === y) return;
     appliedRef.current = next;
     log.style.transform = `translate(${next.x}px, ${next.y}px)`;
   });
 
-  // 開くと上へ伸びるので、描く前に収め直す（ナビが出てくる場所も、このあとログの位置を測って決める）
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 開閉で大きさが変わったときに収め直す
-  useLayoutEffect(() => applyRef.current(), [expanded]);
+  // 開閉で大きさが変わったら、描く前に置き直す（ナビが出てくる場所も、このあとログの位置を測って決める）。
+  // まだ動かしていないログを開くときだけは、CSS の置き場所（右下）のまま開く
+  useLayoutEffect(() => {
+    const toggled = expandedRef.current !== expanded;
+    expandedRef.current = expanded;
+    const untouched = appliedRef.current.x === 0 && appliedRef.current.y === 0;
+    applyRef.current(toggled && !(expanded && untouched));
+  }, [expanded]);
 
   useEffect(() => {
     const observer = new ResizeObserver(() => applyRef.current());
-    for (const el of [logRef.current, roomRef.current]) if (el) observer.observe(el);
+    // 狭い画面では、ログの下に積む案内の高さが変わるとログも動くので、入れ物（parentElement）も見る
+    for (const el of [logRef.current, logRef.current?.parentElement, roomRef.current]) {
+      if (el) observer.observe(el);
+    }
     return () => observer.disconnect();
   }, [logRef, roomRef]);
 

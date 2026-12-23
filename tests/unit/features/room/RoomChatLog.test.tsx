@@ -297,7 +297,7 @@ describe('RoomChatLog', () => {
   });
 
   describe('つかんで動かす', () => {
-    /** 部屋は 1000×600、ログは（16, 388）の 440×200。ログの位置は transform の分だけずれる */
+    /** 部屋は 1000×600。ログは右下（右端 984・下端 588）にそろい、開くと 440×200、たたむと 160×36。transform の分だけずれる */
     beforeEach(() => {
       HTMLElement.prototype.setPointerCapture = vi.fn();
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
@@ -308,7 +308,9 @@ describe('RoomChatLog', () => {
         }
         // jsdom は 0 の y を省く（translate(24px)）
         const [x = 0, y = 0] = (this.style.transform.match(/-?[0-9.]+/g) ?? []).map(Number);
-        return DOMRect.fromRect({ x: 16 + x, y: 388 + y, width: 440, height: 200 });
+        const open = this.querySelector('[aria-expanded="true"]') !== null;
+        const [width, height] = open ? [440, 200] : [160, 36];
+        return DOMRect.fromRect({ x: 984 - width + x, y: 588 - height + y, width, height });
       });
     });
 
@@ -328,11 +330,11 @@ describe('RoomChatLog', () => {
 
     it('見出しをつかむと動き、離しても開閉しない。もう一度つかむと、置いた場所から動く', () => {
       setup();
-      drag(100, -50);
-      expect(place()).toEqual({ left: 116, top: 338 });
+      drag(-100, -50);
+      expect(place()).toEqual({ left: 444, top: 338 });
       expect(toggle().getAttribute('aria-expanded')).toBe('true');
       drag(10, 10);
-      expect(place()).toEqual({ left: 126, top: 348 });
+      expect(place()).toEqual({ left: 454, top: 348 });
     });
 
     it('部屋の外へは出ない。外まで引っぱった分は、次につかんだときに残らない', () => {
@@ -348,7 +350,6 @@ describe('RoomChatLog', () => {
     it('ほとんど動かさずに離したら、クリックとして開閉する。動かしたあとのキーボードの操作でも開閉する', () => {
       setup();
       drag(2, 2);
-      expect(place()).toEqual({ left: 16, top: 388 });
       expect(toggle().getAttribute('aria-expanded')).toBe('false');
       drag(100, 0);
       expect(toggle().getAttribute('aria-expanded')).toBe('false');
@@ -356,16 +357,32 @@ describe('RoomChatLog', () => {
       expect(toggle().getAttribute('aria-expanded')).toBe('true');
     });
 
+    it('たたむと、見出しは開いていたときの左上に残る。開き直しても左上は動かず、収まらないときだけ内側へ寄る', () => {
+      setup();
+      fireEvent.click(toggle());
+      expect(place()).toEqual({ left: 544, top: 388 });
+      fireEvent.click(toggle());
+      expect(place()).toEqual({ left: 544, top: 388 });
+
+      fireEvent.click(toggle());
+      drag(5000, 5000);
+      expect(place()).toEqual({ left: 840, top: 564 });
+      fireEvent.click(toggle(), { detail: 0 });
+      expect(place()).toEqual({ left: 560, top: 400 });
+      fireEvent.click(toggle(), { detail: 0 });
+      expect(place()).toEqual({ left: 560, top: 400 });
+    });
+
     it('Shift+矢印キーでも動かし、部屋の矢印キーには渡さない', () => {
       setup();
       const onWindow = vi.fn();
       window.addEventListener('keydown', onWindow);
-      fireEvent.keyDown(toggle(), { key: 'ArrowRight', shiftKey: true });
+      fireEvent.keyDown(toggle(), { key: 'ArrowLeft', shiftKey: true });
       fireEvent.keyDown(toggle(), { key: 'ArrowUp', shiftKey: true });
-      expect(place()).toEqual({ left: 40, top: 364 });
+      expect(place()).toEqual({ left: 520, top: 364 });
       expect(onWindow).not.toHaveBeenCalled();
       fireEvent.keyDown(toggle(), { key: 'ArrowRight' });
-      expect(place()).toEqual({ left: 40, top: 364 });
+      expect(place()).toEqual({ left: 520, top: 364 });
       expect(onWindow).toHaveBeenCalledTimes(1);
       window.removeEventListener('keydown', onWindow);
     });

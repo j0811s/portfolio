@@ -345,6 +345,24 @@ test.describe('話す', () => {
     await expectInside();
   });
 
+  test('右下で開いたチャットログをたたむと、見出しは開いていたときの左上に残る', async ({
+    page,
+  }) => {
+    const corner = async () => {
+      const box = await chatLog(page).boundingBox();
+      if (!box) throw new Error('ログが無い');
+      return { x: box.x, y: box.y };
+    };
+    await chatToggle(page).click();
+    await expect(chatInput(page)).toBeVisible();
+    const opened = await corner();
+    await chatToggle(page).click();
+    await expect(chatInput(page)).toHaveCount(0);
+    const closed = await corner();
+    expect(Math.abs(closed.x - opened.x)).toBeLessThan(1);
+    expect(Math.abs(closed.y - opened.y)).toBeLessThan(1);
+  });
+
   test('入力欄で打つキーではナビが動かず、部屋の操作ではログを開いたまま動く', async ({ page }) => {
     const r = room(page);
     await page.getByRole('button', { name: 'ナビと話す' }).click();
