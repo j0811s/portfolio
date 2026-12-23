@@ -361,6 +361,7 @@ test.describe('話す', () => {
 
   test('ナビをクリックするとチャットログが開き、返事がログと頭の上の吹き出しに出る', async ({
     page,
+    isMobile,
   }) => {
     const r = room(page);
     const navi = r.locator('canvas').nth(1);
@@ -381,8 +382,39 @@ test.describe('話す', () => {
 
     const bubble = page.locator('[data-navi-bubble]');
     await expect(bubble).toHaveText(REPLY);
+    // 狭い画面では、開いたログの見出しに重なるので、ログをたたんでいるあいだだけ見せる
+    await expect(bubble).toBeVisible({ visible: !isMobile });
+    await chatToggle(page).click();
+    await expect(bubble).toBeVisible();
+    await chatToggle(page).click();
     await advanceUntil(page, async () => (await bubble.count()) === 0);
     await expect(lines.last()).toContainText(REPLY);
+  });
+
+  test('スマホの横向きで開いても、上のボタンを隠さない。向きを戻すと右下に戻る', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, '画面の向きが変わるのはスマホ・タブレット');
+    const portrait = page.viewportSize();
+    if (!portrait) throw new Error('画面の大きさが無い');
+    const before = await chatLog(page).boundingBox();
+
+    await page.setViewportSize({ width: 750, height: 300 });
+    await chatToggle(page).click();
+    const button = await page.getByRole('button', { name: 'ナビと話す' }).boundingBox();
+    const log = await chatLog(page).boundingBox();
+    if (!before || !button || !log) throw new Error('ログ・ボタンのどれかが無い');
+    expect(log.y).toBeGreaterThanOrEqual(button.y + button.height);
+
+    await chatToggle(page).click();
+    await page.setViewportSize(portrait);
+    await expect
+      .poll(async () => {
+        const after = await chatLog(page).boundingBox();
+        return after && Math.abs(after.x - before.x) + Math.abs(after.y - before.y);
+      })
+      .toBeLessThan(2);
   });
 
   test('広い画面では、ナビと吹き出しがチャットログに隠れない', async ({ page, isMobile }) => {

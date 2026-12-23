@@ -37,7 +37,7 @@ type ChatLogDragOptions = {
  * 動かすたびに会話の行を描き直さないよう、state にせず transform を直接書く
  */
 export function useChatLogDrag({ logRef, roomRef, expanded }: ChatLogDragOptions) {
-  /** 置きたい左上。null なら、まだ動かしていないので CSS の置き場所（右下）のまま */
+  /** 置きたい左上。null なら CSS の置き場所（右下）のまま */
   const wantedRef = useRef<Point | null>(null);
   /** 部屋に収めた、今の左上 */
   const shownRef = useRef<Point>({ x: 0, y: 0 });
@@ -79,6 +79,22 @@ export function useChatLogDrag({ logRef, roomRef, expanded }: ChatLogDragOptions
     }
     return () => observer.disconnect();
   }, [logRef, roomRef]);
+
+  // 画面の向きが変わると、置いた場所がボタンなどに重なりうるので、CSS の置き場所（右下）に戻す
+  useEffect(() => {
+    const portrait = window.matchMedia('(orientation: portrait)');
+    const reset = () => {
+      // つかんでいる最中なら離す（続きの move が、向きが変わる前の場所へ戻さないように）
+      grabRef.current = null;
+      logRef.current
+        ?.querySelector<HTMLElement>('[data-dragging]')
+        ?.removeAttribute('data-dragging');
+      wantedRef.current = null;
+      placeRef.current();
+    };
+    portrait.addEventListener('change', reset);
+    return () => portrait.removeEventListener('change', reset);
+  }, [logRef]);
 
   const moveTo = (corner: Point) => {
     wantedRef.current = corner;

@@ -241,7 +241,7 @@ export function RoomChatLog({
                 maxLength={CHAT_USER_MAX_LENGTH}
                 autoComplete="off"
                 enterKeyHint="send"
-                placeholder={`Enter で発言（${CHAT_USER_MAX_LENGTH} 文字まで）`}
+                placeholder={`メッセージを入力（${CHAT_USER_MAX_LENGTH} 文字まで）`}
               />
             </form>
           </>
