@@ -59,7 +59,7 @@ npm run build
 ### 4. コードレビュー
 
 1. `git diff HEAD` で変更内容を確認する（未コミット変更が無い場合は `git diff main...HEAD`）
-2. `.tsx` / `.jsx` の変更がある場合は `/react-doctor` を実行し、指摘が 0 件になるまで修正する。誤検知・意図的なものは、`.claude/reference/architecture.md` の「react-doctor」の節に従って理由付きで抑制する
+2. `.tsx` / `.jsx` の変更がある場合は `npm run doctor` を実行し、指摘が 0 件になるまで修正する。誤検知・意図的なものは、`.claude/reference/architecture.md` の「react-doctor」の節に従って理由付きで抑制する
 3. `code-reviewer` エージェントを起動する（常時）
 4. 変更内容に応じて追加エージェントを起動する：
 

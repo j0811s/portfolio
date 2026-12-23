@@ -138,7 +138,7 @@ Noto Sans JP と JetBrains Mono は `src/app/layout.tsx` で `next/font/google` 
 
 ## react-doctor
 
-`npx -y react-doctor@latest . --verbose --no-score` の指摘は 0 件を維持する（`--no-score` はスコアの API・共有 URL・クラッシュ報告に、プロジェクト名やスコアを送らないため）。誤検知・意図的なものは該当行の直前に `react-doctor-disable-next-line <rule> -- <理由>` を書いて抑制する（現在 9 箇所: `LoginForm` の callbackUrl、`DrawerOpenButton` の usePathname、`DrawerMenu` の閉じるアニメーションを待ってからの状態の更新、`Room` の flushSync、`credentialsSignIn.ts` の 401 を含む応答の読み取り、`offline/page.tsx` の a 要素、`site.ts` の `new URL`、`PageTop` / `DrawerMenu` のポータル先 `document.body`）。
+`npm run doctor`（`react-doctor . --verbose --no-score`。版は `package.json` で固定し、毎回最新を取る `npx react-doctor@latest` と、それを呼ぶ自分用の `/react-doctor` スキルは使わない）の指摘は 0 件を維持する（`--no-score` はスコアの API・共有 URL・クラッシュ報告に、プロジェクト名やスコアを送らないため。依存の名前と版は、脆弱性の照会で `firewall-api.socket.dev` に送られる）。誤検知・意図的なものは該当行の直前に `react-doctor-disable-next-line <rule> -- <理由>` を書いて抑制する（現在 9 箇所: `LoginForm` の callbackUrl、`DrawerOpenButton` の usePathname、`DrawerMenu` の閉じるアニメーションを待ってからの状態の更新、`Room` の flushSync、`credentialsSignIn.ts` の 401 を含む応答の読み取り、`offline/page.tsx` の a 要素、`site.ts` の `new URL`、`PageTop` / `DrawerMenu` のポータル先 `document.body`）。
 
 ## マスコット
 
@@ -274,13 +274,13 @@ Node.js のバージョンは 2 か所で決まる。ローカル（nvm など�
 
 ## 依存パッケージの install script（allowScripts）
 
-npm 11.20 は、`package.json` の `allowScripts` に無い依存パッケージの install script を**実行したうえで**警告を出す（`--strict-allow-scripts` ならエラー。npm の docs には「既定でブロック」とあるが、11.20.0 の実装は警告だけ）。`false` にしたパッケージの install script だけが実行されない。次の 3 つは install script が要らないので、`false` で明示的に拒否している（#67。`sass` の依存だった `@parcel/watcher` は、`sass` を削除したので外した。#113）。拒否する前はこれらの install script が実行されていた（ネイティブビルドやビルド済みバイナリのダウンロード）。
+npm 11.20 は、`package.json` の `allowScripts` に無い依存パッケージの install script を**実行したうえで**警告を出す（npm の docs には「既定でブロック」とあるが、11.20.0 の実装は警告だけ）。そのため `.npmrc` に `strict-allow-scripts=true` を書き、一覧に無いものがあれば実行する前に `ESTRICTALLOWSCRIPTS` のエラーで止める（手元・CI・Vercel の `npm install`・`npm ci` に効く）。`false` にしたパッケージの install script だけが実行されない。次の 3 つは install script が要らないので、`false` で明示的に拒否している（#67。`sass` の依存だった `@parcel/watcher` は、`sass` を削除したので外した。#113）。拒否する前はこれらの install script が実行されていた（ネイティブビルドやビルド済みバイナリのダウンロード）。
 
 - `@mongodb-js/zstd` — `just-bash` の optionalDependencies（zstd 圧縮のネイティブ実装）。`just-bash` は 404 ページのターミナル演出でブラウザ内だけで使い、ブラウザ用バンドルはこれを読み込まない（Node 用バンドルも遅延 import で、無くても落ちない）
 - `node-liblzma` — 同じく `just-bash` の optionalDependencies（xz 圧縮）。理由は `@mongodb-js/zstd` と同じ。macOS ではネイティブビルドに失敗して optional として外れるため、ローカルには入っておらず、`npm install-scripts deny` では指定できない（`package.json` を直接編集した）
 - `fsevents` — `vite`（Vitest）の optionalDependencies で macOS だけに入る。実際のパッケージには install script も `binding.gyp` も無く、ビルド済みの `fsevents.node` を同梱している。lockfile の `hasInstallScript: true` に由来する警告を消すための記録
 
-依存の更新で install script を持つパッケージが増えると、`npm install` で同じ警告が出るので、そのつど要否を確かめて `deny` か `approve` で記録する。ネイティブビルドを走らせないよう、`npm install-scripts approve --all` は使わない。`npm install-scripts prune`（インストールされていないパッケージの行を消す）は、Linux では `fsevents` が、macOS では `node-liblzma` が入らないため、実行するとその行が消える。prune の後は消えた行を戻す。
+依存の更新で install script を持つパッケージが増えると、`npm install` がこのエラーで止まるので、そのつど要否を確かめて `deny` か `approve` で記録する。ネイティブビルドを走らせないよう、`npm install-scripts approve --all` は使わない。`npm install-scripts prune`（インストールされていないパッケージの行を消す）は、Linux では `fsevents` が、macOS では `node-liblzma` が入らないため、実行するとその行が消える。prune の後は消えた行を戻す。
 
 ## 対象ブラウザ（browserslist）
 
