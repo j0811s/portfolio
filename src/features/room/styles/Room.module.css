@@ -39,7 +39,7 @@
     white-space: nowrap;
     cursor: pointer;
     background-color: var(--bg-primary);
-    border: 1px solid var(--input-border);
+    border: 1px solid var(--control-border);
     border-radius: 1rem;
     transform: translate(-50%, calc(-100% - 0.5rem));
   }

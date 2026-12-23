@@ -14,16 +14,14 @@ test('誤ったIDとパスワードを入力するとエラーメッセージが
   ).toBeVisible();
 });
 
-// 入力欄は影だけでは境界が背景に対して 3:1 に届かないため、下の辺に線を付けている。
-// FormInput の CSS が他の層に負けて線が消えないことを、本番ビルドで確かめる
-test('入力欄の下の辺に線がある', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'light' });
+// 入力欄の見た目は影だけで作っている。FormInput の CSS が他の層に負けて影が消えると、
+// 入力欄の場所が分からなくなるため、本番ビルドで確かめる
+test('入力欄に影があり、囲む線は見えない', async ({ page }) => {
   await page.goto('/auth/?callbackUrl=%2F');
   const input = page.getByRole('textbox', { name: 'ID' });
-  await expect(input).toHaveCSS('border-bottom-width', '1px');
-  await expect(input).toHaveCSS('border-bottom-style', 'solid');
-  // ライトの --input-border（#7d808a）
-  await expect(input).toHaveCSS('border-bottom-color', 'rgb(125, 128, 138)');
+  await expect(input).toHaveCSS('box-shadow', /inset/);
+  await expect(input).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+  await expect(input).toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)');
 });
 
 test('正しいIDとパスワードを入力するとTOPに遷移する', async ({ page }) => {

@@ -52,10 +52,10 @@
      */
     --code-block-border: transparent;
     /*
-     * 入力欄の下の辺の線。部品の境界は背景に対して 3:1 以上が必要なため（WCAG 1.4.11）、影だけに頼らず線を出す。
+     * ナビの部屋の「調べる」の枠線。絵の上でも部品の境界が分かるよう、背景に対して 3:1 以上にする（WCAG 1.4.11）。
      * ライト #7d808a は背景 #e8eaf0 に対して 3.28:1、ダーク #6b6e78 は背景 #1a1c1e に対して 3.36:1
      */
-    --input-border: #7d808a;
+    --control-border: #7d808a;
     /*
      * スキルのアイコン（microCMS の画像）の縁取り。黒っぽいロゴ（GitHub・WordPress など）はダークの背景に溶けるため、
      * ダークだけ 1px ぼかした白い影（drop-shadow）でロゴの輪郭を縁取る。ライトでは付けない。
@@ -79,7 +79,7 @@
     --text-on-theme-primary: #1a1c1e;
     --error: #e53935;
     --code-block-border: transparent;
-    --input-border: #7d808a;
+    --control-border: #7d808a;
     --focus-ring-field: #c55a00;
     --icon-outline: none;
   }
@@ -99,7 +99,7 @@
     --text-on-theme-primary: #000000;
     --error: #f87171;
     --code-block-border: #474c53;
-    --input-border: #6b6e78;
+    --control-border: #6b6e78;
     --focus-ring-field: #3a7fa8;
     --icon-outline: drop-shadow(0 0 1px rgb(255 255 255 / 0.9));
   }
@@ -120,7 +120,7 @@
       --text-on-theme-primary: #000000;
       --error: #f87171;
       --code-block-border: #474c53;
-      --input-border: #6b6e78;
+      --control-border: #6b6e78;
       --focus-ring-field: #3a7fa8;
       --icon-outline: drop-shadow(0 0 1px rgb(255 255 255 / 0.9));
     }

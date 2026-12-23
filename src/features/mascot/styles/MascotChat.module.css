@@ -142,8 +142,8 @@
     line-height: 1.5;
     color: var(--text-primary);
     background-color: var(--bg-primary);
+    /* 強制カラーモードで枠として見える（FormInput と同じ） */
     border: 1px solid transparent;
-    border-bottom-color: var(--input-border);
     border-radius: 10px;
     box-shadow: var(--neumorphism-shadow-sm-hover);
     resize: none;
