@@ -19,7 +19,7 @@
    * :focus-within にするとリセット・検索ボタンをクリックしたときもフォームに出るので、入力欄に限る
    */
   .form:has(.input:focus-visible) {
-    outline: 2px solid var(--focus-ring);
+    outline: 2px solid var(--focus-ring-field);
     outline-offset: 2px;
   }
 

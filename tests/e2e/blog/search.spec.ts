@@ -60,7 +60,7 @@ test('ページ番号のボタンを押すと、フォーカスが先頭の見�
   await expect(page.getByRole('searchbox', { name: 'ブログ記事を検索' })).toBeFocused();
 });
 
-test('キーボードでフォーカスすると、検索欄はフォーム全体に、ボタンはそれ自身に文字色のリングが出る', async ({
+test('キーボードでフォーカスすると、検索欄はフォーム全体に入力欄の色の、ボタンはそれ自身に文字色のリングが出る', async ({
   page,
   browserName,
 }) => {
@@ -70,7 +70,8 @@ test('キーボードでフォーカスすると、検索欄はフォーム全�
   const searchbox = page.getByRole('searchbox', { name: 'ブログ記事を検索' });
   const submit = form.getByRole('button', { name: '検索' });
 
-  // 文字色（--text-primary）。リングは --focus-ring でこの色にそろえる
+  // 入力欄のリングは --focus-ring-field（ライト）、ボタンのリングは --focus-ring（文字色 --text-primary と同じ）
+  const fieldColor = 'rgb(197, 90, 0)';
   const textColor = await page.evaluate(() => getComputedStyle(document.body).color);
   const outlineOf = (locator: typeof form) =>
     locator.evaluate((el) => {
@@ -81,7 +82,7 @@ test('キーボードでフォーカスすると、検索欄はフォーム全�
   await expect(form).toHaveCSS('outline-style', 'none');
 
   await searchbox.focus();
-  expect(await outlineOf(form)).toEqual({ style: 'solid', width: '2px', color: textColor });
+  expect(await outlineOf(form)).toEqual({ style: 'solid', width: '2px', color: fieldColor });
 
   // 検索欄 → 検索ボタンへ Tab で移ると、リングはボタンに移り、フォームからは消える
   // Safari（WebKit）は既定の設定では Tab でボタンに移らず、Option（Alt）+ Tab で移る

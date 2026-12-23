@@ -148,6 +148,10 @@
     resize: none;
   }
 
+  .input:focus-visible {
+    outline-color: var(--focus-ring-field);
+  }
+
   .footer {
     display: flex;
     align-items: center;

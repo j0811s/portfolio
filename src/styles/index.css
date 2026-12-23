@@ -41,6 +41,12 @@
      */
     --focus-ring: var(--text-primary);
     /*
+     * 入力欄のフォーカスリングの色。入力欄はマウスで押してもリングが出て、文字色（ほぼ黒）だと重く見えるため、ブランドカラー寄りにする。
+     * ライト #c55a00（--theme-primary を濃くしたオレンジ）は背景 #e8eaf0 に対して 3.6:1、
+     * ダーク #3a7fa8（--theme-primary と同じ）は背景 #1a1c1e に対して 3.9:1
+     */
+    --focus-ring-field: #c55a00;
+    /*
      * コードブロックの枠線。コードの背景（hybrid の #1d1f21）は、ライトのページ背景とは差が大きい。
      * ダークのページ背景 #1a1c1e とはほぼ同じ（1.03:1）ため、ダークだけ枠線を出す
      */
@@ -74,6 +80,7 @@
     --error: #e53935;
     --code-block-border: transparent;
     --input-border: #7d808a;
+    --focus-ring-field: #c55a00;
     --icon-outline: none;
   }
 
@@ -93,6 +100,7 @@
     --error: #f87171;
     --code-block-border: #474c53;
     --input-border: #6b6e78;
+    --focus-ring-field: #3a7fa8;
     --icon-outline: drop-shadow(0 0 1px rgb(255 255 255 / 0.9));
   }
 
@@ -113,6 +121,7 @@
       --error: #f87171;
       --code-block-border: #474c53;
       --input-border: #6b6e78;
+      --focus-ring-field: #3a7fa8;
       --icon-outline: drop-shadow(0 0 1px rgb(255 255 255 / 0.9));
     }
   }
