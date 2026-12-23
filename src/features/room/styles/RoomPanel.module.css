@@ -391,6 +391,12 @@
       background-color: CanvasText;
     }
 
+    /* 雲の飾りは消し、dialog の枠だけにする */
+    .dream::before,
+    .dream.withTail::after {
+      display: none;
+    }
+
     .close,
     .dreamNext {
       border: 1px solid;

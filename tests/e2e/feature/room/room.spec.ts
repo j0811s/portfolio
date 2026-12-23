@@ -182,7 +182,9 @@ test.describe('調べる', () => {
   test('ベッド: 夢に過去の投稿が出て、閉じても眠ったまま。投稿を押すと記事へ移る', async ({ page }) => {
     const r = room(page);
     const button = page.getByRole('button', { name: 'ベッドで眠る' });
-    await button.click();
+    // WebKit はクリックでボタンにフォーカスを移さないので、戻り先を確かめるためにキーボードで押す
+    await button.focus();
+    await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: '夢：過去の投稿' });
     await expect(dialog).toBeFocused();
     await expect(r).toHaveAttribute('data-room-panel', 'dream');
@@ -212,6 +214,8 @@ test.describe('調べる', () => {
     await expect(r).toHaveAttribute('data-room-state', 'sleeping');
     await expect(r.getByRole('status')).toHaveText(/眠っています/);
 
+    // 夢の吹き出しへフォーカスが移ってから、部屋へ戻す
+    await expect(page.getByRole('dialog', { name: '夢：過去の投稿' })).toBeFocused();
     await r.focus();
     await page.keyboard.press('ArrowLeft');
     await expect(r).not.toHaveAttribute('data-room-state', 'sleeping');

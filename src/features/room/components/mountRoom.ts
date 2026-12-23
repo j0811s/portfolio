@@ -38,7 +38,7 @@ const SLEEPING = 'ナビは眠っています。歩かせると起きます。';
 
 /** ナビを描けるか（three の読み込み待ち・描ける・WebGL2 が使えない） */
 export type NaviState = 'loading' | 'ready' | 'unsupported';
-/** 開いている吹き出し（パソコン・本棚）と、置く元になるナビの位置 */
+/** 開いている吹き出し（パソコン・本棚・夢）と、置く元になるナビの位置 */
 export type PanelState = { kind: RoomPanelKind; anchor: ChatAnchor } | null;
 
 /** ナビが前に立っている家具と、案内（「↑ のぞく」など）を出す位置（家具の上の真ん中。stage の左上からの CSS px） */

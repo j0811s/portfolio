@@ -6,7 +6,7 @@ import type { Furniture, FurnitureAction, FurnitureId, RoomLayout } from './layo
 export type Arrival =
   /** その場に立つ（床のクリック・矢印キー） */
   | { kind: 'stand' }
-  /** 家具を調べる（パソコン・本棚は吹き出しを出し、ベッドは眠る） */
+  /** 家具を調べる（パソコン・本棚は吹き出しを出し、ベッドは眠って夢を見る） */
   | { kind: 'use'; id: FurnitureId }
   /** ひとりで見に行く（しばらく眺めてから次へ） */
   | { kind: 'visit'; id: FurnitureId }
@@ -173,7 +173,7 @@ export class RoomController {
 
   /**
    * 家具を調べる。id が無ければ、立っている位置の家具（furnitureAt）。
-   * 家具まで歩いてから、パソコン・本棚は吹き出しを出し、ベッドは眠る。
+   * 家具まで歩いてから、パソコン・本棚は吹き出しを出し、ベッドは眠って夢を見る。
    * 調べられる家具が無ければ何もせず null を返す
    */
   examine(id: FurnitureId | null, now: number): FurnitureAction | null {

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { pickDream } from '@/src/features/room/libs/dream';
+import { pickDream, splitPosts } from '@/src/features/room/libs/dream';
 
 const posts = ['a', 'b', 'c'];
+
+describe('splitPosts', () => {
+  it('最新の 3 件はパソコン、それより前の投稿は夢に分ける', () => {
+    expect(splitPosts([1, 2, 3, 4, 5])).toEqual({ latest: [1, 2, 3], past: [4, 5] });
+    expect(splitPosts([1, 2])).toEqual({ latest: [1, 2], past: [] });
+  });
+});
 
 describe('pickDream', () => {
   it('乱数に応じて、どの投稿も選ばれうる', () => {
