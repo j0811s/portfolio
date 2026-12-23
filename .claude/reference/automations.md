@@ -14,7 +14,7 @@
 
 | スキル | 提供元 | 用途 |
 |--------|--------|------|
-| `/pre-push` | `.claude/skills/` | push・PR 作成前の品質ゲート（check → test → e2e またはビルド → コードレビュー） |
+| `/pre-push` | `.claude/skills/` | push・PR 作成前の品質ゲート（check → test（カバレッジは参考） → e2e またはビルド → コードレビュー） |
 | `/wrap-up` | `.claude/skills/` | セッション終了時に `docs/sessions/` にセッションサマリーを書く（コミットはしない。`/wrap-up` と打ったときだけ動く） |
 | `/biome-autofix` | `.claude/skills/` | `biome check --write src` で自動修正（import の並び替えを含む）を一括適用し、残りを報告 |
 | `/verify-auth-boundary` | `.claude/skills/` | 未ログインで届くパスが公開すると決めたものだけであることを、すべてのパスについて検証する。matcher・ルート・Next.js の版を変えたときに使う |
@@ -43,7 +43,7 @@
 
 ## CI（GitHub Actions）
 
-`.github/workflows/check.yml` が PR と `main` への push（`src/`・`tests/`・依存や設定ファイルの変更時のみ）で `npm run check`・`npm run test` を実行する。
+`.github/workflows/check.yml` が PR と `main` への push（`src/`・`tests/`・依存や設定ファイルの変更時のみ）で `npm run check`・`npm run test` を実行する。カバレッジは CI では測らない。push の前に `/pre-push` が `npm run coverage` で測って参考にし、目安を下回っても push は止めない。
 
 `.github/workflows/e2e.yml` が Playwright の e2e を流す。PR（`src/`・`tests/e2e/`・`public/`・依存や設定ファイルの変更時のみ）では `guest` と `Desktop Chrome`（その依存の `setup`）だけを、手動実行（`workflow_dispatch`）ではすべてのプロジェクトを流す。定期実行はしない（すべてのプロジェクトは push の前に `/pre-push` が手元で流すため）。ビルドで microCMS から取得するため、リポジトリの Secrets に `MICROCMS_SERVICE_DOMAIN`・`MICROCMS_API_KEY`・`MICROCMS_HISTORY_SERVICE_DOMAIN`・`MICROCMS_HISTORY_API_KEY` が要る（API キーは GET だけを許した CI 専用のものにする）。ログインの `AUTH_USERNAME`・`AUTH_PASSWORD` と NextAuth の鍵 `AUTH_SECRET`（本番と同じ名前）は、ジョブの中で実行ごとにでたらめな値を作る（e2e のサーバーはジョブの中で起動し、照合する側も入力する側も同じ環境変数を読むため。本番の値を GitHub に置かない）。Resend・GA・GTM は `playwright.config.ts` が空にする。レポート・トレース・スクリーンショットは artifact に上げず、CI ではトレースとスクリーンショットも取らない（公開リポジトリの artifact は誰でも取得でき、トレースにはログインのパスワードとセッションの Cookie が、画面にはログインが必要なページの中身が入るため）。失敗は github レポーターの注釈とログで追い、詳しくは手元で再現する。CI では `forbidOnly` で `test.only` の取り残しを失敗にする。本物の microCMS に依存し、不安定なテストを洗い出している途中のため、今は必須のチェックにしていない（`/pre-push` の e2e は引き続き必須）。
 
