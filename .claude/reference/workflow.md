@@ -8,7 +8,7 @@ poteto-mode の手順のうち、次のものはこのリポジトリの手順�
 
 | poteto-mode | このリポジトリ |
 | --- | --- |
-| Prove It Works・push 前の確認 | `/pre-push`。push の前に必ず通す |
+| Prove It Works・push 前の確認 | `/pre-push`。push の前に必ず通す（カバレッジもここで測る。参考にするだけで、通過は必須にしない） |
 | trunk から worktree を作って作業する | 使わない。手元の作業ツリーで main からブランチを切る（e2e が手元の `.env.local` を読むため） |
 | コミット前の `/deslop`（cursor-team-kit） | 入っていないので飛ばし、返答に `Skipped in Claude Code: /deslop. cursor-team-kit が入っていない。` と書く |
 | no-comments（コメントの見直し） | pstack がユーザーの実行だけを許すため、Claude は起動も再現もしない。`/pre-push` の結果の表で `/pstack:no-comments` の実行を促し、push・PR の作成は止めない。JSDoc を足す手順は持たない |

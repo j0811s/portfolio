@@ -76,15 +76,20 @@ npm run lint:fix     # Biome lint 自動修正
 npm run format       # Biome フォーマット自動修正
 npm run check        # Biome lint + format チェック
 npm run test         # ユニットテスト (Vitest)
-npm run coverage     # カバレッジレポート
+npm run coverage     # ユニットテスト + カバレッジ (目安を下回ると終了コードが 1 になる。詳しくは coverage/index.html)
 npm run e2e          # E2E テスト (Playwright。毎回本番ビルドしてポート 3100 で起動)
 npm run e2e:report   # Playwright HTML レポート表示
 npm run e2e:codegen  # E2E テスト自動生成
+npm run lighthouse   # 主なページの Lighthouse スコアを表で出す (合格ラインを下回ると失敗する)
 ```
+
+`npm run lighthouse` は、本番ビルドを手元の `next start` で動かして測ります。Vercel 本番のスコアではありません（通信や CDN の差を含まない）。合格ラインは `tests/lighthouse/scores.spec.ts` の `PASS_SCORES`（ページごとの例外は `TARGETS`）にあり、レポートは `lighthouse-report/` に残ります。CI では流しません。
+
+カバレッジの目安は `vitest.config.mts` の `thresholds` にあります。`src/` の ts/tsx をすべて数え、テストから読まれないファイルは 0% になります。ユニットテストだけの値で、E2E で通る画面は数に入りません。
 
 ## CI
 
-`.github/workflows/check.yml` が PR と `main` への push（`src/`・`tests/`・依存や設定ファイルの変更時のみ）で `npm run check`（Biome lint + format）と `npm run test`（Vitest）を実行します。
+`.github/workflows/check.yml` が PR と `main` への push（`src/`・`tests/`・依存や設定ファイルの変更時のみ）で `npm run check`（Biome lint + format）と `npm run test`（Vitest）を実行します。カバレッジは CI では測らず、手元の `npm run coverage` の値を参考にします（目安を下回ってもマージは止まりません）。
 
 `main` はリポジトリルールセットで保護されており、変更は PR 経由のみで、Check が通過していない PR はマージできません。
 
@@ -192,8 +197,9 @@ scripts/
 
 tests/
 ├── unit/                 # Vitest
-└── e2e/                  # Playwright
-    └── guest/            # 未ログインで実行するテスト（認証ミドルウェアの対象外パス・robots.txt）。auth/page.spec.ts も未ログインで実行
+├── e2e/                  # Playwright
+│   └── guest/            # 未ログインで実行するテスト（認証ミドルウェアの対象外パス・robots.txt）。auth/page.spec.ts も未ログインで実行
+└── lighthouse/           # Lighthouse の計測（Playwright で実行。npm run e2e と CI には入らない）
 ```
 
 `public/sw.js` — 手書きの Service Worker。`/_next/static/*` を cache-first、ページ遷移を network-first でキャッシュし、オフライン時は事前キャッシュ済みの `/offline/`（スタイル込み）にフォールバックする。プリキャッシュとランタイムキャッシュ（件数上限付き）を別キャッシュに分離している。

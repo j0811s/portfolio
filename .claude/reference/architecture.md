@@ -293,6 +293,8 @@ Biome（`biome.json`）で lint とフォーマットを一元管理する。ESL
 ## テスト構成
 
 - **ユニットテスト**: Vitest + jsdom。`tests/unit/` 以下に配置。セットアップファイルは `tests/unit/setup.ts`。`vitest.config.mts` でタイムゾーンを本番（Vercel）と同じ UTC に固定している（日本時間のマシンでも、環境のタイムゾーンに依存する日付の整形を検出できるように。#113）。
+  - カバレッジ（`npm run coverage`。`@vitest/coverage-v8`）は `src/` の ts/tsx をすべて数え、テストから読まれないファイルは 0% になる。目安は全体に対する値で、`vitest.config.mts` の `thresholds` だけに置く（フロントエンドでよく使われる値に合わせ、functions だけは実測に合わせて低くしている）。下回ると `npm run coverage` が失敗する。`/pre-push` は値を参考として報告するだけで止めず、CI では測らない。
+  - e2e で通る画面は数に入らない。そのため、`RobotRenderer`（WebGL の描画）や、ほとんどの `page.tsx`・`layout.tsx` は、e2e で確かめていても 0% と出る。
 - **e2e テスト**: Playwright。`tests/e2e/` 以下に配置。手元では `.env.local` から `AUTH_USERNAME` / `AUTH_PASSWORD` を読み込む。CI（`.github/workflows/e2e.yml`）では、ジョブが実行ごとに作った値を使う（「Claude Code 自動化」の CI の節）。
   - `auth.setup.ts` でログインし、ストレージ状態を `playwright/.auth/storageState.json` に保存する。
   - ほとんどのテストプロジェクトは `setup` に依存し、そのストレージ状態を使用する。
@@ -301,3 +303,9 @@ Biome（`biome.json`）で lint とフォーマットを一元管理する。ESL
   - e2e 用サーバーの環境変数で `NODE_ENV=production`（dotenv で読み込んだ `.env.local` の値が引き継がれるとビルドが失敗するため）、`RESEND_API_KEY` を空（モックが外れても本物のメールを送らない）、`ANTHROPIC_API_KEY` を空（`page.route` の差し替えが外れても本物の Claude API を呼ばない）、`GA_ID`・`GTM_ID` を空（本番のアナリティクスにテストのページビューを送らない。外部スクリプトで load が遅れるのも防ぐ）、`NEXTAUTH_URL` を 3100 に上書きする。
   - `serviceWorkers: 'block'` を既定にしている。Service Worker がページを制御すると `page.route` のモックがすり抜け、実 API にリクエストが届くため（オフラインのテストのみ `test.use({ serviceWorkers: 'allow' })`）。
   - retries は使わない（不安定さを隠さない）。手元では失敗時に `trace: 'retain-on-failure'` でトレースを残す。CI（`CI` 環境変数があるとき）はトレースとスクリーンショットを取らず（公開リポジトリのため）、レポーターは `github`（PR の注釈）と `list`、`forbidOnly` で `test.only` の取り残しを失敗にする。
+- **Lighthouse**: `npm run lighthouse`（`playwright.lighthouse.config.ts`・`tests/lighthouse/scores.spec.ts`）。e2e のサーバー（本番ビルド + ポート 3100）とログイン（`auth.setup.ts`）を使い、主なページを既定のモバイル設定で 1 回ずつ測って表を出す。手元の `next start` の値で、Vercel 本番の値ではない。`npm run e2e` と CI には入らない。
+  - 合格ラインは `scores.spec.ts` の `PASS_SCORES`（分類ごと）に置き、ページごとの例外は `TARGETS` の `passScores` に、減点の理由になる audit と一緒に書く。下回ると、全ページの表とレポートを残したうえで失敗する。記事は最新の 1 件を測るため、合格ラインは公開中の全記事の最低点から決めている（Performance は揺れの分だけさらに下げる）。`-g` でページを絞ると合格ラインは判定しない。
+  - レポート（HTML・JSON）は `lighthouse-report/` に出し、実行のたびに空にする。ログイン後の画面が写るため、コミットも公開もしない。
+  - 計測するブラウザは `channel: 'chromium'`（新しい headless）。Playwright の既定の headless shell は WebGL を CPU で描き、three を使うページの TBT が本物の Chrome の数倍になる。
+  - ページごとに、空のプロファイルでブラウザを起動し直す。Lighthouse は計測の前に HTTP キャッシュと Service Worker を消すが、Cookie は消さないため、ログインしたまま初回の表示を測れる（`disableStorageReset` は指定しない）。
+  - Lighthouse を更新すると、点数の付け方が変わって合格ラインと合わなくなることがある。更新したら測り直して見直す。

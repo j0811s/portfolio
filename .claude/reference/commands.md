@@ -8,10 +8,11 @@ npm run lint:fix     # Biome lint 自動修正 (src/)
 npm run format       # Biome フォーマット自動修正 (src/)
 npm run check        # Biome lint + format チェック (src/)
 npm run test         # Vitest ユニットテスト（ウォッチモード）
-npm run coverage     # Vitest カバレッジレポート
+npm run coverage     # Vitest ユニットテスト + カバレッジ（1回実行。目安を下回ると終了コードが 1 になる。詳しくは coverage/index.html）
 npm run e2e          # Playwright e2e テスト（毎回本番ビルドしてポート 3100 で起動。1〜2分かかる）
 npm run e2e:report   # Playwright HTML レポートを開く
 npm run e2e:codegen  # e2e テストをインタラクティブに生成（起動中の開発サーバー localhost:3000 に対して記録する）
+npm run lighthouse   # 主なページの Lighthouse スコアを表で出す（合格ラインを下回ると失敗する。e2e と同じく本番ビルドしてポート 3100 で起動。約1分かかる）
 ```
 
 単一のユニットテストファイルを実行：
