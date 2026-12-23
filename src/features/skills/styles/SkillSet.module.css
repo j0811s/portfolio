@@ -30,7 +30,7 @@
     margin-top: 1.25rem;
   }
 
-  /* 名前を 2 行まで出すため、タイルを正方形（aspect-ratio: 1）に固定しない。同じ行のタイルはグリッドで高さがそろう（#132） */
+  /* 名前を 2 行まで出すため、タイルを正方形（aspect-ratio: 1）に固定しない。同じ行のタイルはグリッドで高さがそろう */
   .item {
     display: grid;
     place-content: center;
@@ -53,7 +53,7 @@
     height: auto;
     margin-inline: auto;
     aspect-ratio: 1;
-    /* ダークで黒っぽいロゴが背景に溶けないよう縁取る（値は index.css の --icon-outline。#134） */
+    /* ダークで黒っぽいロゴが背景に溶けないよう縁取る（値は index.css の --icon-outline） */
     filter: var(--icon-outline);
   }
 

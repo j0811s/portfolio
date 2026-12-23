@@ -17,7 +17,7 @@ export const pageNumbers = (totalCount: number, limit: number = LIMIT): string[]
  * microCMS へ不正な offset を送らないよう、取得の前に使う。
  *
  * 表記が正しくても、offset（`limit × (ページ番号 − 1)`）が安全な整数（`Number.MAX_SAFE_INTEGER`）を超えるほど
- * 大きい番号は undefined にする。巨大な offset は文字列にすると指数表記（`1.2e+21`）になりうるため（#81）。
+ * 大きい番号は undefined にする。巨大な offset は文字列にすると指数表記（`1.2e+21`）になりうるため。
  */
 export const parsePageNumber = (num: string, limit: number = LIMIT): number | undefined => {
   if (!/^[1-9]\d*$/.test(num)) return undefined;

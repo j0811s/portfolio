@@ -7,7 +7,7 @@ type Props = {
 
 /**
  * 旧 URL の `/blog/page/N/` を、統合した一覧の `/blog/?page=N` へ転送する。
- * 1 ページ目と不正なページ番号（`abc`・`01` など）は `/blog/` へ転送する（#81）。
+ * 1 ページ目と不正なページ番号（`abc`・`01` など）は `/blog/` へ転送する。
  */
 export default async function Page({ params }: Props) {
   const { num } = await params;

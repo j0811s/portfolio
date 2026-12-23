@@ -1,6 +1,6 @@
 // 日付は Asia/Tokyo（日本時間）で扱う。Vercel のサーバー（ビルド・ISR・Functions）は UTC で動くため、
 // タイムゾーンを指定しないと日本時間の 0:00〜8:59 の日時が前日になり、ブラウザ（JST）で描画し直す
-// Client Component ではサーバーの HTML と食い違う（#113）。人間向けページと Markdown で同じ関数を使う。
+// Client Component ではサーバーの HTML と食い違う。人間向けページと Markdown で同じ関数を使う。
 
 const jstDateFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Tokyo',
@@ -40,7 +40,7 @@ export const formatJstDate = (iso: string, separator: string): string => {
 };
 
 /**
- * ISO 8601 の日時の、日本時間の年（0 埋めしない。1000 年より前は 4 桁にならない）。年別アーカイブの年はこれで決める（#115）。
+ * ISO 8601 の日時の、日本時間の年（0 埋めしない。1000 年より前は 4 桁にならない）。年別アーカイブの年はこれで決める。
  * 解釈できない日時は `RangeError` を投げる。
  *
  * @example jstYearOf('2025-12-31T15:00:00.000Z') // '2026'

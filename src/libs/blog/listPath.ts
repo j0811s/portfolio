@@ -3,7 +3,7 @@ export type ListSlug = 'tags' | 'categories' | 'archive';
 
 /**
  * タグ・カテゴリー・年別アーカイブの一覧の URL（パス）を作る。
- * パンくずリスト（JSON-LD を含む）と canonical の URL を手書きすると ID や年が抜けやすいため（#64）、ここで組み立てる。
+ * パンくずリスト（JSON-LD を含む）と canonical の URL を手書きすると ID や年が抜けやすいため、ここで組み立てる。
  *
  * @param slug - 一覧の種類
  * @param id - タグ・カテゴリーの ID、または年

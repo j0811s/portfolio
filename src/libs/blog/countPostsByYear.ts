@@ -4,7 +4,7 @@ import { isValidDateString, jstYearOf } from '@/src/libs/date/formatJstDate';
  * 公開年ごとの記事数を数える（公開日の無い・解釈できない記事は数えない）。
  * サイドメニューの年別アーカイブと、年別一覧のページ数の計算で共有する。
  * 年は日本時間で決める。microCMS の `publishedAt` は UTC で返るため、先頭 4 文字では
- * 日本時間の 1 月 1 日 0:00〜8:59 の記事が前年になる（#115）。年別一覧の取得（`buildYearFilter`）と同じ境界にする。
+ * 日本時間の 1 月 1 日 0:00〜8:59 の記事が前年になる。年別一覧の取得（`buildYearFilter`）と同じ境界にする。
  */
 export const countPostsByYear = (contents: Pick<Blog, 'publishedAt'>[]): Record<string, number> => {
   const counts: Record<string, number> = {};

@@ -3,7 +3,7 @@ import type Link from 'next/link';
 
 /**
  * ボタンの見た目。省略時は `default`（背景と同じ色の凸ボタン）。
- * `primary` は画面で一番大事な操作（送信・ログイン・再試行など）だけに使い、テーマ色で塗って他のボタンと区別する（#132）
+ * `primary` は画面で一番大事な操作（送信・ログイン・再試行など）だけに使い、テーマ色で塗って他のボタンと区別する
  */
 export type ButtonVariant = 'default' | 'primary';
 

@@ -1,10 +1,6 @@
 /* レイヤーの順番。本番ビルドで CSS がまとめられ、このファイルが index.css より先に読み込まれても順番を保つため（index.css と同じ並び） */
 @layer reset, variables, base, components, feature, page, utilities, overwrite;
 
-/*
- * 以前は宣言に無い `component` レイヤーに書いていたため、最後に追加されたレイヤー扱いで overwrite より強く、
- * page レイヤーからの上書きが効かなかった。宣言どおりの `components` に置く
- */
 @layer components {
   .window {
     /*

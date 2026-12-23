@@ -72,7 +72,7 @@ export type BlogSummary = Pick<Blog, 'id' | 'category' | 'tag' | 'publishedAt'>;
  *
  * サイドメニュー（`AsideMenu`）は記事詳細・アーカイブ・カテゴリ・タグ別一覧のすべてのページで描画される。
  * React の `cache()` は 1 回のレンダリングの中でしか重複を除けないため、そのままではページの数だけ全件取得を
- * 繰り返し、ビルド中に microCMS のレート制限（429）に当たりうる（#72）。`unstable_cache` は結果を
+ * 繰り返し、ビルド中に microCMS のレート制限（429）に当たりうる。`unstable_cache` は結果を
  * Next.js のデータキャッシュに保存するので、ビルドの並列ワーカーやほかのページの再生成でも使い回せる。
  *
  * 有効期間はページの ISR（`revalidate = 3600`）に揃える。結果はデプロイをまたいで残るため、再デプロイの直後も
@@ -98,8 +98,8 @@ export const fetchBlogSummaryAll = unstable_cache(
 /**
  * エンドポイントのコンテンツ ID をすべて取得する（記事詳細の `generateStaticParams` で使う）。
  *
- * 失敗したときは握りつぶさずにそのまま投げ、ビルドを失敗させる。以前は `console.error` だけで `undefined` を返し、
- * 記事詳細を 1 件も静的生成しないままビルドが成功していた（#75）。
+ * 失敗したときは握りつぶさずにそのまま投げ、ビルドを失敗させる（記事詳細を 1 件も静的生成しないまま、
+ * ビルドが成功しないように）。
  * ID の一覧は個別のページではないので、`fetchBlogSummaryAll` と同じく `handleMicroCMSError` は通さず、
  * 400 / 404 も `notFound()` にしない。
  */
@@ -116,8 +116,8 @@ export type Taxonomy = { id: string; name: string };
  * タグまたはカテゴリーの id と名前を、すべて取得する。
  *
  * タグ・カテゴリー別一覧（先頭と `page/[num]`）の名前（タイトル・パンくずリスト・OG 画像）と、`generateStaticParams` の
- * id の一覧に使う。以前は名前をページごとに 1 件ずつ取得していた。ビルド中は複数のワーカー（基本的に CPU 数 − 1）が
- * 同時にページを生成するため、これが microCMS のレート制限（1 秒あたり 60 回）を超える一因になっていた（#122）。
+ * id の一覧に使う。ビルド中は複数のワーカー（基本的に CPU 数 − 1）が同時にページを生成するため、
+ * ページごとに 1 件ずつ取得すると microCMS のレート制限（1 秒あたり 60 回）を超えうる。
  * `fetchBlogSummaryAll` と同じく `unstable_cache` に保存し、全ページで使い回す。引数（エンドポイント）はキャッシュのキーに含まれる。
  *
  * 失敗時の扱いと `handleMicroCMSError` を通さない理由は `fetchBlogSummaryAll` と同じ。
@@ -138,8 +138,8 @@ export const fetchTaxonomyAll = unstable_cache(
  *
  * キャッシュに無い id（キャッシュより後に作られたタグなど）のときだけ、microCMS から 1 件を直接取得する。
  * キャッシュだけで判定すると、新しいタグのページが最大 1 時間 404 になり、その 404 が ISR でキャッシュされるため。
- * 存在しない id なら、直接の取得で microCMS が 404 を返し、`handleMicroCMSError` が `notFound()` にする（以前と同じ）。
- * 一時的な障害（5xx・429）は投げ直す（#63）。全件の取得に失敗したときは、1 件ずつの取得に切り替えずにそのまま投げる
+ * 存在しない id なら、直接の取得で microCMS が 404 を返し、`handleMicroCMSError` が `notFound()` にする。
+ * 一時的な障害（5xx・429）は投げ直す。全件の取得に失敗したときは、1 件ずつの取得に切り替えずにそのまま投げる
  * （障害時にリクエストを増やさないため）。
  *
  * `generateMetadata` と `Page` から同じ描画の中で呼ばれるため、React の `cache()` で重複を除く。

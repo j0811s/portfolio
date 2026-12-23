@@ -14,7 +14,7 @@ export default function SkillSet({ data }: { data: SkillSet[] }) {
                 (skill) =>
                   !skill.hidden && (
                     <li className={styles.item} key={skill.name}>
-                      {/* 名前を文字で出すので、アイコンは飾りとして alt を空にする（名前を 2 回読ませない。#132） */}
+                      {/* 名前を文字で出すので、アイコンは飾りとして alt を空にする（名前を 2 回読ませない） */}
                       <Image
                         className={styles.icon}
                         src={skill.logo.url}
