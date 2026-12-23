@@ -8,6 +8,7 @@ import {
   whenIdle,
 } from '@/src/features/mascot';
 import { BUBBLE_MAX_WIDTH, type NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
+import { talkSpot } from '@/src/features/room/libs/chatLogPlacement';
 import { hitTest } from '@/src/features/room/libs/hitTest';
 import { type FurnitureId, layoutRoom, type RoomLayout } from '@/src/features/room/libs/layout';
 import type { RoomController, RoomPose } from '@/src/features/room/libs/roomController';
@@ -26,8 +27,10 @@ const NAVI_CELLS = 40;
 const FRAME_MS = 1000 / 15;
 /** 時計の 1 分（日本時間の分の変わり目は、UTC の分の変わり目と同じ） */
 const MINUTE_MS = 60_000;
-/** 話すときに、チャットログの右端から体の中心まで空ける幅（CSS px）。頭の上の吹き出しがログに重ならないようにする */
+/** 話すときに、チャットログの端から体の中心まで空ける幅（CSS px）。頭の上の吹き出しがログに重ならないようにする */
 const TALK_CLEARANCE = BUBBLE_MAX_WIDTH / 2 + 8;
+/** 頭の上の吹き出しのために空けておく高さ（CSS px。5 行の返事としっぽが入る） */
+const BUBBLE_ROOM = 150;
 const SLEEPING = 'ナビは眠っています。歩かせると起きます。';
 
 /** ナビを描けるか（three の読み込み待ち・描ける・WebGL2 が使えない） */
@@ -206,16 +209,26 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     };
   };
 
-  /**
-   * チャットログにも、頭の上の吹き出しがログにも重ならない、いちばん左の x（部屋のドット）。
-   * ログが部屋の幅いっぱいに広がる狭い画面では、出てくる場所が無いので null（今の場所で話す）
-   */
+  /** ナビと頭の上の吹き出しが、チャットログ（動かせる）に重ならずに話せる x（部屋のドット）。今の場所で話すなら null */
   const clearOfChatLog = (): number | null => {
-    const log = hooks.chatLog();
-    if (!log) return null;
-    const left = log.getBoundingClientRect().right + TALK_CLEARANCE - stageRect.left;
-    const x = Math.ceil(left / dotCss) - scale.originX;
-    return x <= layout.maxX ? x : null;
+    const log = hooks.chatLog()?.getBoundingClientRect();
+    if (!log || !pose) return null;
+    const dotX = (css: number) => (css - stageRect.left) / dotCss - scale.originX;
+    const dotY = (css: number) => (css - stageRect.top) / dotCss - scale.originY;
+    return talkSpot({
+      x: pose.x,
+      minX: layout.minX,
+      maxX: layout.maxX,
+      top: layout.walkY - NAVI_CELLS - BUBBLE_ROOM / dotCss,
+      bottom: layout.walkY,
+      clearance: TALK_CLEARANCE / dotCss,
+      log: {
+        left: dotX(log.left),
+        right: dotX(log.right),
+        top: dotY(log.top),
+        bottom: dotY(log.bottom),
+      },
+    });
   };
 
   /** 状態の変わり目で、眠ったことを知らせる（起きたら消す） */

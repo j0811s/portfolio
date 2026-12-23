@@ -188,13 +188,13 @@ export class RoomController {
 
   /**
    * チャットで話しかけた。眠っていれば起こし、その場で止まって話す。
-   * minX（部屋のドット）より左にいるなら、チャットログの下に隠れているので、そこまで出てきてから話す（null なら動かない）
+   * チャットログに隠れているなら、隠れない x（部屋のドット。talkSpot）まで歩いて出てきてから話す（null なら動かない）
    */
-  talk(now: number, minX: number | null): void {
+  talk(now: number, spotX: number | null): void {
     const env = this.env;
     if (!env || this.x === null) return;
     this.command(now);
-    const targetX = this.clampX(Math.max(this.x, minX ?? this.x), env.layout);
+    const targetX = this.clampX(spotX ?? this.x, env.layout);
     this.startWalk(targetX, { kind: 'talk' }, now, true);
   }
 

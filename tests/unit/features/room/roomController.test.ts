@@ -326,12 +326,6 @@ describe('RoomController（眠る・起きる）', () => {
     expect(pose).toMatchObject({ x: clear, facing: 0 });
   });
 
-  it('ログに隠れないところにいれば、その場で話す', () => {
-    const c = sleeping();
-    c.talk(t0, spot('desk') + 60);
-    expect(c.update(t0 + FRAME, day)).toMatchObject({ state: 'chatting', x: spot('bed') });
-  });
-
   it('出てくる途中でログをたたむと、そこで止まって話さない', () => {
     const c = started();
     c.talk(t0, spot('desk') + 60);

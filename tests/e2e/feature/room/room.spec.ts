@@ -284,6 +284,9 @@ test.describe('話す', () => {
   test('広い画面では、ナビと吹き出しがチャットログに隠れない', async ({ page, isMobile }) => {
     test.skip(isMobile, '狭い画面では、ログが部屋の幅いっぱいに広がる');
     const r = room(page);
+    // 右下のログに隠れるベッドで眠らせてから話しかける
+    await page.getByRole('button', { name: 'ベッドで眠る' }).click();
+    await advanceUntil(page, () => isState(r, 'sleeping'));
     await page.getByRole('button', { name: 'ナビと話す' }).click();
     await advanceUntil(page, () => isState(r, 'chatting'));
     await chatInput(page).fill('こんにちは');
@@ -293,8 +296,53 @@ test.describe('話す', () => {
     const navi = await r.locator('canvas').nth(1).boundingBox();
     const bubble = await page.locator('[data-navi-bubble]').boundingBox();
     if (!log || !navi || !bubble) throw new Error('ログ・ナビ・吹き出しのどれかが無い');
-    expect(navi.x).toBeGreaterThanOrEqual(log.x + log.width);
-    expect(bubble.x).toBeGreaterThanOrEqual(log.x + log.width);
+    expect(navi.x + navi.width).toBeLessThanOrEqual(log.x);
+    expect(bubble.x + bubble.width).toBeLessThanOrEqual(log.x);
+  });
+
+  test('チャットログは見出しをつかんで動かせ、部屋の外へは出ない。開いても部屋に収まる', async ({
+    page,
+  }) => {
+    const r = room(page);
+    const log = chatLog(page);
+    const boxes = async () => {
+      const [outer, inner] = [await r.boundingBox(), await log.boundingBox()];
+      if (!outer || !inner) throw new Error('部屋かログが無い');
+      return { outer, inner };
+    };
+    const dragTo = async (x: number, y: number) => {
+      const handle = await chatToggle(page).boundingBox();
+      if (!handle) throw new Error('見出しが無い');
+      await page.mouse.move(handle.x + 20, handle.y + handle.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x, y, { steps: 5 });
+      await page.mouse.up();
+    };
+    const expectInside = async () => {
+      const { outer, inner } = await boxes();
+      expect(inner.x).toBeGreaterThanOrEqual(outer.x - 1);
+      expect(inner.y).toBeGreaterThanOrEqual(outer.y - 1);
+      expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width + 1);
+      expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height + 1);
+    };
+
+    const before = (await boxes()).inner;
+    const { outer } = await boxes();
+    // 右下から始まる
+    expect(before.x + before.width).toBeGreaterThan(outer.x + outer.width - 40);
+    await dragTo(outer.x + outer.width / 4, outer.y + outer.height / 2);
+    const moved = (await boxes()).inner;
+    expect(moved.x).toBeLessThan(before.x - 50);
+    expect(moved.y).toBeLessThan(before.y - 50);
+    await expect(chatToggle(page)).toHaveAttribute('aria-expanded', 'false');
+
+    // ヘッダーの上（画面の左上の隅）まで引っぱっても、部屋の左上で止まる。そこで開いても部屋に収まる
+    await dragTo(0, 0);
+    await expectInside();
+    expect((await boxes()).inner.y).toBeLessThanOrEqual(outer.y + 1);
+    await chatToggle(page).click();
+    await expect(chatInput(page)).toBeVisible();
+    await expectInside();
   });
 
   test('入力欄で打つキーではナビが動かず、部屋の操作ではログを開いたまま動く', async ({ page }) => {

@@ -29,6 +29,7 @@ import {
 } from '@/src/features/mascot';
 import { NaviBubble, type NaviSpeech } from '@/src/features/room/components/NaviBubble';
 import type { NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
+import { useChatLogDrag } from '@/src/features/room/hooks/useChatLogDrag';
 import styles from '@/src/features/room/styles/RoomChatLog.module.css';
 import { CHAT_USER_MAX_LENGTH } from '@/src/libs/chat/validateChat';
 import { formatJstClock } from '@/src/libs/date/formatJstDate';
@@ -88,11 +89,11 @@ type RoomChatLogProps = {
 };
 
 /**
- * ナビの部屋の左下に置く、オンラインゲーム風のチャットログ。最新の返事と失敗は、ナビの頭の上の吹き出し（NaviBubble）にも出す。
+ * ナビの部屋の右下に置く、オンラインゲーム風のチャットログ。最新の返事と失敗は、ナビの頭の上の吹き出し（NaviBubble）にも出す。
  *
  * 会話（履歴・送信・失敗の扱い）は、左下のマスコットの吹き出しと同じ useMascotConversation が持つ。
  * たたんでも会話は続く（履歴は残り、待っている返事も取り消さない。返事は頭の上と読み上げに出る）。部屋を離れると消える。
- * 部屋の操作（歩く・調べる）では、たたまない
+ * 部屋の操作（歩く・調べる）では、たたまない。見出しをつかむと、部屋の中で動かせる
  */
 export function RoomChatLog({
   ready,
@@ -116,6 +117,8 @@ export function RoomChatLog({
       onFace,
       restoreSeparator: ' ',
     });
+
+  const { handleProps, isDragClick } = useChatLogDrag({ logRef, roomRef, expanded });
 
   // 行が増えた・開いたら、いちばん下（新しい行）まで送る
   // biome-ignore lint/correctness/useExhaustiveDependencies: 行が変わったときと開いたときにだけ送る
@@ -142,6 +145,7 @@ export function RoomChatLog({
   };
 
   const handleToggle = (event: MouseEvent<HTMLButtonElement>) => {
+    if (isDragClick(event)) return;
     // Safari はボタンのクリックでフォーカスを移さない。入力欄にフォーカスが残ったままたたむと、body に落ちる
     event.currentTarget.focus();
     onExpandedChange(!expanded);
@@ -185,6 +189,8 @@ export function RoomChatLog({
             type="button"
             className={styles.toggle}
             aria-expanded={expanded}
+            title="ドラッグか Shift+矢印キーで動かせます"
+            {...handleProps}
             onClick={handleToggle}
           >
             ナビとのチャット

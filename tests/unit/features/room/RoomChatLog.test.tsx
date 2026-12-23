@@ -84,6 +84,13 @@ describe('RoomChatLog', () => {
   beforeEach(() => {
     fetchMock = vi.fn().mockResolvedValue(respond(200, { reply: REPLY }));
     vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.useFakeTimers({ now: NOON });
   });
@@ -286,6 +293,81 @@ describe('RoomChatLog', () => {
       expect(spoken()[0]).toBe(REPLY);
       fireEvent.click(toggle());
       expect(lines().at(-1)).toBe(`[12:00] ナビ: ${REPLY}`);
+    });
+  });
+
+  describe('つかんで動かす', () => {
+    /** 部屋は 1000×600、ログは（16, 388）の 440×200。ログの位置は transform の分だけずれる */
+    beforeEach(() => {
+      HTMLElement.prototype.setPointerCapture = vi.fn();
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        if (!this.hasAttribute('data-room-chat')) {
+          return DOMRect.fromRect({ x: 0, y: 0, width: 1000, height: 600 });
+        }
+        // jsdom は 0 の y を省く（translate(24px)）
+        const [x = 0, y = 0] = (this.style.transform.match(/-?[0-9.]+/g) ?? []).map(Number);
+        return DOMRect.fromRect({ x: 16 + x, y: 388 + y, width: 440, height: 200 });
+      });
+    });
+
+    const place = () => {
+      const { left, top } = screen
+        .getByRole('region', { name: 'ナビとのチャット' })
+        .getBoundingClientRect();
+      return { left, top };
+    };
+    const pointer = { pointerId: 1, isPrimary: true, button: 0 };
+    const drag = (dx: number, dy: number) => {
+      fireEvent.pointerDown(toggle(), { ...pointer, clientX: 100, clientY: 400 });
+      fireEvent.pointerMove(toggle(), { ...pointer, clientX: 100 + dx, clientY: 400 + dy });
+      fireEvent.pointerUp(toggle(), { ...pointer, clientX: 100 + dx, clientY: 400 + dy });
+      fireEvent.click(toggle(), { detail: 1 });
+    };
+
+    it('見出しをつかむと動き、離しても開閉しない。もう一度つかむと、置いた場所から動く', () => {
+      setup();
+      drag(100, -50);
+      expect(place()).toEqual({ left: 116, top: 338 });
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
+      drag(10, 10);
+      expect(place()).toEqual({ left: 126, top: 348 });
+    });
+
+    it('部屋の外へは出ない。外まで引っぱった分は、次につかんだときに残らない', () => {
+      setup();
+      drag(5000, -5000);
+      expect(place()).toEqual({ left: 560, top: 0 });
+      drag(-10, 10);
+      expect(place()).toEqual({ left: 550, top: 10 });
+      drag(-5000, 5000);
+      expect(place()).toEqual({ left: 0, top: 400 });
+    });
+
+    it('ほとんど動かさずに離したら、クリックとして開閉する。動かしたあとのキーボードの操作でも開閉する', () => {
+      setup();
+      drag(2, 2);
+      expect(place()).toEqual({ left: 16, top: 388 });
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+      drag(100, 0);
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+      fireEvent.click(toggle(), { detail: 0 });
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('Shift+矢印キーでも動かし、部屋の矢印キーには渡さない', () => {
+      setup();
+      const onWindow = vi.fn();
+      window.addEventListener('keydown', onWindow);
+      fireEvent.keyDown(toggle(), { key: 'ArrowRight', shiftKey: true });
+      fireEvent.keyDown(toggle(), { key: 'ArrowUp', shiftKey: true });
+      expect(place()).toEqual({ left: 40, top: 364 });
+      expect(onWindow).not.toHaveBeenCalled();
+      fireEvent.keyDown(toggle(), { key: 'ArrowRight' });
+      expect(place()).toEqual({ left: 40, top: 364 });
+      expect(onWindow).toHaveBeenCalledTimes(1);
+      window.removeEventListener('keydown', onWindow);
     });
   });
 
