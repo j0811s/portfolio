@@ -15,11 +15,11 @@
 
   /*
    * 入力欄は枠が無く（.input の outline: none）、リングを出すと枠の内側に窮屈に収まるため、
-   * 入力欄にフォーカスしているときはフォーム全体の枠にリングを出す（#96。以前はフォーカスしても何も出なかった）。
+   * 入力欄にフォーカスしているときはフォーム全体の枠にリングを出す。
    * :focus-within にするとリセット・検索ボタンをクリックしたときもフォームに出るので、入力欄に限る
    */
   .form:has(.input:focus-visible) {
-    outline: 2px solid var(--focus-ring);
+    outline: 2px solid var(--focus-ring-field);
     outline-offset: 2px;
   }
 

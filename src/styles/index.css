@@ -37,22 +37,28 @@
     /*
      * フォーカスリングの色。文字色と同じにして、ライト・ダークとも背景に対して 3:1 以上を確保する（WCAG 1.4.11）。
      * :root[data-theme] などで --text-primary が上書きされると、この値も追従する。
-     * --theme-primary（ライトのオレンジ #ff7e0f）は背景 #e8eaf0 に対して 2.12:1 で足りないため、リングには使わない（#96）
+     * --theme-primary（ライトのオレンジ #ff7e0f）は背景 #e8eaf0 に対して 2.12:1 で足りないため、リングには使わない
      */
     --focus-ring: var(--text-primary);
+    /*
+     * 入力欄のフォーカスリングの色。
+     * ライト #c55a00（--theme-primary を濃くしたオレンジ）は背景 #e8eaf0 に対して 3.6:1、
+     * ダーク #3a7fa8（--theme-primary と同じ）は背景 #1a1c1e に対して 3.9:1
+     */
+    --focus-ring-field: #c55a00;
     /*
      * コードブロックの枠線。コードの背景（hybrid の #1d1f21）は、ライトのページ背景とは差が大きい。
      * ダークのページ背景 #1a1c1e とはほぼ同じ（1.03:1）ため、ダークだけ枠線を出す
      */
     --code-block-border: transparent;
     /*
-     * 入力欄の枠線。部品の境界は背景に対して 3:1 以上が必要なため（WCAG 1.4.11）、影だけに頼らず枠線を出す（#132）。
+     * 入力欄の枠線。部品の境界は背景に対して 3:1 以上が必要なため（WCAG 1.4.11）、影だけに頼らず枠線を出す。
      * ライト #7d808a は背景 #e8eaf0 に対して 3.28:1、ダーク #6b6e78 は背景 #1a1c1e に対して 3.36:1
      */
     --input-border: #7d808a;
     /*
      * スキルのアイコン（microCMS の画像）の縁取り。黒っぽいロゴ（GitHub・WordPress など）はダークの背景に溶けるため、
-     * ダークだけ 1px ぼかした白い影（drop-shadow）でロゴの輪郭を縁取る。ライトでは付けない（#134）。
+     * ダークだけ 1px ぼかした白い影（drop-shadow）でロゴの輪郭を縁取る。ライトでは付けない。
      * 影は画像の透明でない部分に沿って付くため、背景が透明な画像（SVG・PNG）を前提にする（JPEG などでは四角い外枠が光る）
      */
     --icon-outline: none;
@@ -74,6 +80,7 @@
     --error: #e53935;
     --code-block-border: transparent;
     --input-border: #7d808a;
+    --focus-ring-field: #c55a00;
     --icon-outline: none;
   }
 
@@ -93,6 +100,7 @@
     --error: #f87171;
     --code-block-border: #474c53;
     --input-border: #6b6e78;
+    --focus-ring-field: #3a7fa8;
     --icon-outline: drop-shadow(0 0 1px rgb(255 255 255 / 0.9));
   }
 
@@ -113,6 +121,7 @@
       --error: #f87171;
       --code-block-border: #474c53;
       --input-border: #6b6e78;
+      --focus-ring-field: #3a7fa8;
       --icon-outline: drop-shadow(0 0 1px rgb(255 255 255 / 0.9));
     }
   }
@@ -186,7 +195,7 @@
 
   /*
    * break-all にすると英単語が行の途中で切れる（カードのタイトルの「Cl / aude Code」など）。
-   * overflow-wrap: anywhere は、単語が行に収まらないとき（長い URL など）だけ途中で折り返す（#132）
+   * overflow-wrap: anywhere は、単語が行に収まらないとき（長い URL など）だけ途中で折り返す
    */
   a {
     overflow-wrap: anywhere;
