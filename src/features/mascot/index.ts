@@ -9,7 +9,9 @@ export { whenIdle } from './components/whenIdle';
 export {
   CHAT_GREETING,
   type ChatEntry,
+  type ChatError,
   chatErrorText,
+  isComposingKey,
   isSendKey,
   useMascotConversation,
 } from './hooks/useMascotConversation';

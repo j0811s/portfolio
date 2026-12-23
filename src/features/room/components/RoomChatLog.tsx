@@ -4,6 +4,7 @@ import { faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import clsx from 'clsx';
 import {
+  type ChangeEvent,
   type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
@@ -19,11 +20,14 @@ import {
   CHAT_GREETING,
   ChatErrorMessage,
   type ChatFaceEvent,
+  type ChatEntry,
+  type ChatError,
   chatErrorText,
+  isComposingKey,
   isSendKey,
   useMascotConversation,
 } from '@/src/features/mascot';
-import { NaviBubble } from '@/src/features/room/components/NaviBubble';
+import { NaviBubble, type NaviSpeech } from '@/src/features/room/components/NaviBubble';
 import type { NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
 import styles from '@/src/features/room/styles/RoomChatLog.module.css';
 import { CHAT_USER_MAX_LENGTH } from '@/src/libs/chat/validateChat';
@@ -52,12 +56,26 @@ function ChatLine({ at, speaker, children }: ChatLineProps) {
   );
 }
 
+/**
+ * ナビの頭の上に出す言葉。失敗も出す（ログをたたんでいると、お知らせの行が見えないため）。
+ * 返事を待つあいだは何も出さない（前の返事を出し直さない）
+ */
+const speechOf = (
+  pending: boolean,
+  error: ChatError | null,
+  reply: ChatEntry | null
+): NaviSpeech | null => {
+  if (pending) return null;
+  if (error) return { key: `error-${error.at}`, text: chatErrorText(error) };
+  return reply && { key: `reply-${reply.id}`, text: reply.content };
+};
+
 type RoomChatLogProps = {
   /** ナビが出ているか。出るまでは入力できない（「ナビと話す」ボタンと同じ） */
   ready: boolean;
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
-  /** 入力欄にフォーカスした（ナビが話す姿になる） */
+  /** 入力欄を押した・打ち始めた・送った（ナビが話す姿になる） */
   onTalk: () => void;
   onFace: (event: ChatFaceEvent) => void;
   anchors: NaviAnchorStore;
@@ -70,7 +88,7 @@ type RoomChatLogProps = {
 };
 
 /**
- * ナビの部屋の左下に置く、オンラインゲーム風のチャットログ。最新の返事は、ナビの頭の上の吹き出し（NaviBubble）にも出す。
+ * ナビの部屋の左下に置く、オンラインゲーム風のチャットログ。最新の返事と失敗は、ナビの頭の上の吹き出し（NaviBubble）にも出す。
  *
  * 会話（履歴・送信・失敗の扱い）は、左下のマスコットの吹き出しと同じ useMascotConversation が持つ。
  * たたんでも会話は続く（履歴は残り、待っている返事も取り消さない。返事は頭の上と読み上げに出る）。部屋を離れると消える。
@@ -93,10 +111,11 @@ export function RoomChatLog({
   const linesRef = useRef<HTMLOListElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const [enteredAt] = useState(() => Date.now());
-  const { entries, input, setInput, pending, error, latestReply, send } = useMascotConversation({
-    onFace,
-    restoreSeparator: ' ',
-  });
+  const { entries, input, setInput, pending, error, latestReply, canSend, send } =
+    useMascotConversation({
+      onFace,
+      restoreSeparator: ' ',
+    });
 
   // 行が増えた・開いたら、いちばん下（新しい行）まで送る
   // biome-ignore lint/correctness/useExhaustiveDependencies: 行が変わったときと開いたときにだけ送る
@@ -114,7 +133,7 @@ export function RoomChatLog({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Escape' || event.nativeEvent.isComposing || !expanded) return;
+    if (event.key !== 'Escape' || isComposingKey(event) || !expanded) return;
     event.preventDefault();
     event.stopPropagation();
     onExpandedChange(false);
@@ -128,16 +147,27 @@ export function RoomChatLog({
     onExpandedChange(!expanded);
   };
 
+  const handleSend = () => {
+    if (canSend) onTalk();
+    void send();
+  };
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void send();
+    handleSend();
+  };
+
+  // フォーカスだけでは話しかけたことにしない。Tab で通るだけで、パソコン・本棚の吹き出しが閉じたり、眠っているナビが起きたりするため
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (input === '') onTalk();
+    setInput(event.target.value);
   };
 
   // 変換を確定する Enter で送らないよう、form の送信に任せずに見分ける（スマホの「送信」キーは form の送信で受ける）
   const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    if (isSendKey(event)) void send();
+    if (isSendKey(event)) handleSend();
   };
 
   return (
@@ -198,8 +228,8 @@ export function RoomChatLog({
                 type="text"
                 className={styles.input}
                 value={input}
-                onChange={(event) => setInput(event.target.value)}
-                onFocus={onTalk}
+                onChange={handleChange}
+                onClick={onTalk}
                 onKeyDown={handleInputKeyDown}
                 disabled={!ready}
                 maxLength={CHAT_USER_MAX_LENGTH}
@@ -219,7 +249,11 @@ export function RoomChatLog({
           {error && <span key={error.at}>{chatErrorText(error)}</span>}
         </div>
       </section>
-      <NaviBubble reply={latestReply} anchors={anchors} covered={panelOpen} />
+      <NaviBubble
+        speech={speechOf(pending, error, latestReply)}
+        anchors={anchors}
+        covered={panelOpen}
+      />
     </>
   );
 }

@@ -15,6 +15,7 @@ import clsx from 'clsx';
 import { ChatErrorMessage } from '@/src/features/mascot/components/ChatErrorMessage';
 import {
   CHAT_GREETING,
+  isComposingKey,
   isSendKey,
   useMascotConversation,
 } from '@/src/features/mascot/hooks/useMascotConversation';
@@ -74,7 +75,7 @@ export function MascotChat({ anchor, inputRef, onFace, onClose }: MascotChatProp
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+    if (event.key !== 'Escape' || isComposingKey(event)) return;
     event.preventDefault();
     onClose();
   };

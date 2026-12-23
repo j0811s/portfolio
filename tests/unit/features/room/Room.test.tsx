@@ -200,6 +200,8 @@ describe('Room', () => {
 
     /** ナビが出たところまで進める。時計は frame() で進める（操作の時刻と、部屋のループの時刻をそろえる） */
     const openRoom = async () => {
+      // 昼は机、夜はベッドで始まる。机はログの下に隠れるので、昼に固定する
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-06-01T12:00:00+09:00'));
       vi.spyOn(performance, 'now').mockImplementation(() => clock);
       create.mockReturnValue({
         footLine: () => 36,
@@ -227,14 +229,42 @@ describe('Room', () => {
       framesUntil('chatting');
     });
 
-    it('ログがナビを隠すなら、ナビはログの横まで出てきて話す', async () => {
+    /** チャットログの幅を決める（ほかの要素は部屋の大きさ） */
+    const setLogWidth = (width: number) => {
       const rect = HTMLElement.prototype.getBoundingClientRect as unknown as ReturnType<
         typeof vi.fn
       >;
       rect.mockImplementation(function (this: HTMLElement) {
         const isLog = this.hasAttribute('data-room-chat');
-        return DOMRect.fromRect({ x: 0, y: 0, ...STAGE, width: isLog ? 456 : STAGE.width });
+        return DOMRect.fromRect({ x: 0, y: 0, ...STAGE, width: isLog ? width : STAGE.width });
       });
+    };
+
+    it('ログが部屋の幅いっぱいに広がるなら、ナビは動かずにその場で話す', async () => {
+      setLogWidth(STAGE.width);
+      await openRoom();
+      const seated = room().dataset.naviX;
+      fireEvent.click(talkButton());
+      framesUntil('chatting');
+      expect(room().dataset.naviX).toBe(seated);
+    });
+
+    it('調べているあいだに入力欄を押すと、また話す。フォーカスだけでは吹き出しを閉じない', async () => {
+      await openRoom();
+      fireEvent.click(talkButton());
+      framesUntil('chatting');
+      fireEvent.click(screen.getByRole('button', { name: 'パソコンを調べる' }));
+      framesUntil('using');
+
+      act(() => input().focus());
+      act(() => frame());
+      expect(room().dataset.roomState).toBe('using');
+      fireEvent.click(input());
+      framesUntil('chatting');
+    });
+
+    it('ログがナビを隠すなら、ナビはログの横まで出てきて話す', async () => {
+      setLogWidth(456);
       await openRoom();
       const seated = Number(room().dataset.naviX);
 

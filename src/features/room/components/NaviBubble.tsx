@@ -1,11 +1,14 @@
 'use client';
 
 import { type CSSProperties, useEffect, useState, useSyncExternalStore } from 'react';
-import { type ChatAnchor, type ChatEntry, placeChatPanel } from '@/src/features/mascot';
+import { type ChatAnchor, placeChatPanel } from '@/src/features/mascot';
 import { BUBBLE_MAX_WIDTH, type NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
 import styles from '@/src/features/room/styles/NaviBubble.module.css';
 
-/** 返事を頭の上に出しておく時間（終わりの消えていく動きを含む） */
+/** 頭の上に出す言葉。同じ文でも、言い直すたびに key を変える */
+export type NaviSpeech = { key: string; text: string };
+
+/** 言葉を頭の上に出しておく時間（終わりの消えていく動きを含む） */
 export const BUBBLE_MS = 6_000;
 
 /** 頭の上にだけ置く（下や横には回さない）ので、高さの下限は無い */
@@ -31,7 +34,7 @@ function BubbleAtNavi({ anchors, text }: { anchors: NaviAnchorStore; text: strin
   const anchor = useSyncExternalStore(anchors.subscribe, anchors.get, () => null);
   if (!anchor) return null;
   return (
-    // 返事はチャットログ（と読み上げの器）にあるので、支援技術には出さない
+    // 同じ文がチャットログ（と読み上げの器）にあるので、支援技術には出さない
     <div className={styles.bubble} style={bubbleStyle(anchor)} aria-hidden="true" data-navi-bubble>
       <span className={styles.text}>{text}</span>
     </div>
@@ -39,24 +42,24 @@ function BubbleAtNavi({ anchors, text }: { anchors: NaviAnchorStore; text: strin
 }
 
 type NaviBubbleProps = {
-  /** 最新の返事。新しい返事が来るたびに出し直す */
-  reply: ChatEntry | null;
+  /** ナビの最新の言葉（返事・失敗の案内）。key が変わるたびに出し直す */
+  speech: NaviSpeech | null;
   anchors: NaviAnchorStore;
   /** 頭の上に別の吹き出し（パソコン・本棚）が出ているあいだは出さない */
   covered: boolean;
 };
 
-/** ナビの頭の上に、最新の返事を BUBBLE_MS のあいだ出す */
-export function NaviBubble({ reply, anchors, covered }: NaviBubbleProps) {
-  const [expiredId, setExpiredId] = useState<number | null>(null);
-  const id = reply?.id ?? null;
+/** ナビの頭の上に、最新の言葉を BUBBLE_MS のあいだ出す */
+export function NaviBubble({ speech, anchors, covered }: NaviBubbleProps) {
+  const [expiredKey, setExpiredKey] = useState<string | null>(null);
+  const key = speech?.key ?? null;
 
   useEffect(() => {
-    if (id === null) return;
-    const timer = window.setTimeout(() => setExpiredId(id), BUBBLE_MS);
+    if (key === null) return;
+    const timer = window.setTimeout(() => setExpiredKey(key), BUBBLE_MS);
     return () => window.clearTimeout(timer);
-  }, [id]);
+  }, [key]);
 
-  if (!reply || covered || reply.id === expiredId) return null;
-  return <BubbleAtNavi key={reply.id} anchors={anchors} text={reply.content} />;
+  if (!speech || covered || speech.key === expiredKey) return null;
+  return <BubbleAtNavi key={speech.key} anchors={anchors} text={speech.text} />;
 }

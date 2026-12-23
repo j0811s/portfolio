@@ -67,7 +67,7 @@ export type RoomHooks = {
 };
 
 export type MountedRoom = {
-  /** ナビに話す姿をさせる（チャットログを開いた・入力欄にフォーカスした） */
+  /** ナビに話す姿をさせる（チャットログを開いた・入力欄を押した・打ち始めた・送った） */
   talk: () => void;
   dispose: () => void;
 };

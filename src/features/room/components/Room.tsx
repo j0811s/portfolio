@@ -211,7 +211,12 @@ export function Room({ posts, skillGroups }: RoomProps) {
             )}
           </div>
         </fieldset>
-        <div className={clsx(styles.hud, chatExpanded && styles.chatExpanded)}>
+        <div
+          className={clsx(
+            styles.hud,
+            chatExpanded && navi !== 'unsupported' && styles.chatExpanded
+          )}
+        >
           {navi !== 'unsupported' && (
             <RoomChatLog
               ready={navi === 'ready'}

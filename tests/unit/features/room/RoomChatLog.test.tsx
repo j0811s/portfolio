@@ -160,13 +160,21 @@ describe('RoomChatLog', () => {
     expect(input().value).toBe('ひとつめ ふたつめ');
   });
 
-  it('入力欄にフォーカスすると話しかけたことを伝える。ナビが出るまでは入力できない', () => {
+  it('入力欄を押す・打ち始める・送ると話しかけたことを伝え、フォーカスだけでは伝えない。ナビが出るまでは入力できない', async () => {
     const { onTalk, update } = setup({ ready: false });
     expect(input().disabled).toBe(true);
 
     update({ ready: true });
     act(() => input().focus());
+    expect(onTalk).not.toHaveBeenCalled();
+    fireEvent.click(input());
     expect(onTalk).toHaveBeenCalledTimes(1);
+    fireEvent.change(input(), { target: { value: 'や' } });
+    expect(onTalk).toHaveBeenCalledTimes(2);
+    fireEvent.change(input(), { target: { value: 'やあ' } });
+    expect(onTalk).toHaveBeenCalledTimes(2);
+    await act(async () => void fireEvent.keyDown(input(), { key: 'Enter' }));
+    expect(onTalk).toHaveBeenCalledTimes(3);
   });
 
   describe('頭の上の吹き出し', () => {
@@ -225,6 +233,7 @@ describe('RoomChatLog', () => {
       expect(document.activeElement).toBe(input());
 
       fireEvent.keyDown(input(), { key: 'Escape', isComposing: true });
+      fireEvent.keyDown(input(), { key: 'Escape', keyCode: 229 });
       expect(toggle().getAttribute('aria-expanded')).toBe('true');
       fireEvent.keyDown(input(), { key: 'Escape' });
       expect(toggle().getAttribute('aria-expanded')).toBe('false');
@@ -236,6 +245,33 @@ describe('RoomChatLog', () => {
       act(() => input().focus());
       fireEvent.keyDown(input(), { key: 'Escape' });
       expect(document.activeElement).toBe(screen.getByRole('region', { name: '部屋' }));
+    });
+
+    it('入ってくる前の要素が消えていたら、部屋へフォーカスを移す', () => {
+      setup();
+      const opener = document.createElement('button');
+      document.body.append(opener);
+      act(() => opener.focus());
+      act(() => input().focus());
+      opener.remove();
+      fireEvent.keyDown(input(), { key: 'Escape' });
+      expect(document.activeElement).toBe(screen.getByRole('region', { name: '部屋' }));
+    });
+
+    it('待っている途中でたたんで失敗しても、頭の上に案内を出す。送り直すと消え、前の返事は出し直さない', async () => {
+      setup();
+      await say('ひとつめ');
+      let resolve: (value: unknown) => void = () => {};
+      fetchMock.mockImplementation(() => new Promise((r) => (resolve = r)));
+      await say('ふたつめ');
+      expect(bubble()).toBeNull();
+      fireEvent.click(toggle());
+      await act(async () => resolve(respond(429, {})));
+      expect(bubble()?.textContent).toMatch(/^たくさんお話ししたから/);
+
+      fireEvent.click(toggle());
+      await act(async () => void fireEvent.keyDown(input(), { key: 'Enter' }));
+      expect(bubble()).toBeNull();
     });
 
     it('待っている途中でたたんでも取り消さず、返事を頭の上と読み上げに出す', async () => {

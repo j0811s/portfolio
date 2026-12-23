@@ -97,14 +97,15 @@ const restoreFailedInput = (failed: string, current: string, separator: string):
 };
 
 /**
- * 発言を送る Enter か。Shift+Enter（改行）と、変換を確定する Enter では送らない
- * （Safari は確定の Enter を isComposing: false で送るため、keyCode 229 でも見分ける）
+ * 変換中のキーか（変換を確定する Enter・取り消す Escape など）。
+ * Safari は確定の Enter を isComposing: false で送るため、keyCode 229 でも見分ける
  */
+export const isComposingKey = (event: KeyboardEvent): boolean =>
+  event.nativeEvent.isComposing || event.keyCode === 229;
+
+/** 発言を送る Enter か。Shift+Enter（改行）と、変換を確定する Enter では送らない */
 export const isSendKey = (event: KeyboardEvent): boolean =>
-  event.key === 'Enter' &&
-  !event.shiftKey &&
-  !event.nativeEvent.isComposing &&
-  event.keyCode !== 229;
+  event.key === 'Enter' && !event.shiftKey && !isComposingKey(event);
 
 /**
  * マスコットとの会話（POST /api/chat）。左下のマスコットの吹き出し（MascotChat）と、ナビの部屋のチャットログが使う。
