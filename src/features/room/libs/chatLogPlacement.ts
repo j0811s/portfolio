@@ -1,52 +1,54 @@
-export type Offset = { x: number; y: number };
+export type Point = { x: number; y: number };
 
-export type Box = { left: number; top: number; right: number; bottom: number };
+type Size = { width: number; height: number };
 
-/** 長さ size のものを [min, max] に収める先頭の位置。入りきらなければ min にそろえる */
-const fitStart = (start: number, size: number, min: number, max: number): number =>
-  Math.max(min, Math.min(start, max - size));
+type Box = { left: number; top: number; right: number; bottom: number };
 
 /**
- * チャットログを元の位置（base）から offset だけ動かすとき、部屋の内側に収まる動かし方。
+ * チャットログの左上（部屋の左上から）を、ログ全体が部屋の内側に収まるように寄せる。
  * 部屋より大きければ、見出し（つかむところ）が残るよう左上にそろえる
  */
-export function fitInRoom(offset: Offset, base: Box, room: Box): Offset {
-  const left = fitStart(base.left + offset.x, base.right - base.left, room.left, room.right);
-  const top = fitStart(base.top + offset.y, base.bottom - base.top, room.top, room.bottom);
-  return { x: left - base.left, y: top - base.top };
-}
+export const fitInRoom = (corner: Point, log: Size, room: Size): Point => ({
+  x: Math.max(0, Math.min(corner.x, room.width - log.width)),
+  y: Math.max(0, Math.min(corner.y, room.height - log.height)),
+});
 
 type TalkSpotInput = {
   /** ナビの体の中心の x と、歩ける範囲 */
   x: number;
   minX: number;
   maxX: number;
+  /** ナビの体の幅の半分 */
+  halfWidth: number;
   /** 立っているナビと、頭の上の吹き出しが占める高さ */
   top: number;
   bottom: number;
-  /** ログの端から、ナビの中心まで空ける幅 */
-  clearance: number;
+  /** 頭の上の吹き出しの幅と、収める範囲。壁際では、吹き出しだけが部屋の内側へ寄る（placeChatPanel） */
+  bubble: { width: number; min: number; max: number };
+  /** ログとのあいだに空ける幅 */
+  gap: number;
   log: Box;
 };
 
 /**
  * ナビと頭の上の吹き出しがチャットログに重なるとき、重ならずに話せるいちばん近い x（長さの単位は、すべて部屋のドット）。
- * 今の場所で重ならない・ログの左右のどちらにも出てくる場所が無いときは null（今の場所で話す）
+ * 今の場所で重ならない・部屋のどこにも出てくる場所が無いときは null（今の場所で話す）
  */
-export function talkSpot({
-  x,
-  minX,
-  maxX,
-  top,
-  bottom,
-  clearance,
-  log,
-}: TalkSpotInput): number | null {
-  const right = Math.ceil(log.right + clearance);
-  const left = Math.floor(log.left - clearance);
-  const overlaps = x < right && x > left && log.top < bottom && log.bottom > top;
-  if (!overlaps) return null;
-  const spots = [right, left].filter((spot) => spot >= minX && spot <= maxX);
-  if (spots.length === 0) return null;
-  return spots.reduce((best, spot) => (Math.abs(spot - x) < Math.abs(best - x) ? spot : best));
+export function talkSpot(input: TalkSpotInput): number | null {
+  const { x, minX, maxX, halfWidth, top, bottom, bubble, gap, log } = input;
+  if (log.top >= bottom || log.bottom <= top) return null;
+  const overlaps = (at: number): boolean => {
+    const left = Math.max(bubble.min, Math.min(at - bubble.width / 2, bubble.max - bubble.width));
+    const right = left + bubble.width;
+    return (
+      Math.max(right, at + halfWidth) + gap > log.left &&
+      Math.min(left, at - halfWidth) - gap < log.right
+    );
+  };
+  if (!overlaps(x)) return null;
+  let best: number | null = null;
+  for (let at = Math.ceil(minX); at <= maxX; at++) {
+    if (!overlaps(at) && (best === null || Math.abs(at - x) < Math.abs(best - x))) best = at;
+  }
+  return best;
 }

@@ -12,6 +12,9 @@ const respond = (status: number, body: unknown) => ({
   json: async () => body,
 });
 
+/** 最後に作られた ResizeObserver のコールバック（テストが呼んで、大きさが変わったことにする） */
+let resized = () => {};
+
 const NOON = Date.parse('2026-06-01T12:00:00+09:00');
 const REPLY = 'ここはぼくの部屋だよ！';
 
@@ -87,6 +90,9 @@ describe('RoomChatLog', () => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
         observe() {}
         disconnect() {}
       }
@@ -298,19 +304,24 @@ describe('RoomChatLog', () => {
 
   describe('つかんで動かす', () => {
     /** 部屋は 1000×600。ログは右下（右端 984・下端 588）にそろい、開くと 440×200、たたむと 160×36。transform の分だけずれる */
+    let roomWidth = 1000;
+    /** 狭い画面で、下に案内の文が出てログの CSS の置き場所が上がった分 */
+    let pushedUp = 0;
     beforeEach(() => {
+      roomWidth = 1000;
+      pushedUp = 0;
       HTMLElement.prototype.setPointerCapture = vi.fn();
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: HTMLElement
       ) {
         if (!this.hasAttribute('data-room-chat')) {
-          return DOMRect.fromRect({ x: 0, y: 0, width: 1000, height: 600 });
+          return DOMRect.fromRect({ x: 0, y: 0, width: roomWidth, height: 600 });
         }
         // jsdom は 0 の y を省く（translate(24px)）
         const [x = 0, y = 0] = (this.style.transform.match(/-?[0-9.]+/g) ?? []).map(Number);
         const open = this.querySelector('[aria-expanded="true"]') !== null;
         const [width, height] = open ? [440, 200] : [160, 36];
-        return DOMRect.fromRect({ x: 984 - width + x, y: 588 - height + y, width, height });
+        return DOMRect.fromRect({ x: roomWidth - 16 - width + x, y: 588 - pushedUp - height + y, width, height });
       });
     });
 
@@ -320,7 +331,7 @@ describe('RoomChatLog', () => {
         .getBoundingClientRect();
       return { left, top };
     };
-    const pointer = { pointerId: 1, isPrimary: true, button: 0 };
+    const pointer = { pointerId: 1, isPrimary: true, button: 0, buttons: 1 };
     const drag = (dx: number, dy: number) => {
       fireEvent.pointerDown(toggle(), { ...pointer, clientX: 100, clientY: 400 });
       fireEvent.pointerMove(toggle(), { ...pointer, clientX: 100 + dx, clientY: 400 + dy });
@@ -371,6 +382,37 @@ describe('RoomChatLog', () => {
       expect(place()).toEqual({ left: 560, top: 400 });
       fireEvent.click(toggle(), { detail: 0 });
       expect(place()).toEqual({ left: 560, top: 400 });
+    });
+
+    it('下の案内の文が出入りしても、動かしたログの見出しは動かない', () => {
+      setup();
+      drag(-100, -5000);
+      pushedUp = 25;
+      act(() => resized());
+      expect(place()).toEqual({ left: 444, top: 0 });
+      pushedUp = 0;
+      act(() => resized());
+      expect(place()).toEqual({ left: 444, top: 0 });
+    });
+
+    it('部屋が狭くなったら内側へ寄せ、広がったら置いた場所に戻す', () => {
+      setup();
+      drag(-100, 0);
+      roomWidth = 600;
+      act(() => resized());
+      expect(place()).toEqual({ left: 160, top: 388 });
+      roomWidth = 1000;
+      act(() => resized());
+      expect(place()).toEqual({ left: 444, top: 388 });
+    });
+
+    it('up を取りこぼしたら、ボタンを離した move で終える', () => {
+      setup();
+      fireEvent.pointerDown(toggle(), { ...pointer, clientX: 100, clientY: 400 });
+      fireEvent.pointerMove(toggle(), { ...pointer, clientX: 50, clientY: 400 });
+      fireEvent.pointerMove(toggle(), { ...pointer, buttons: 0, clientX: 300, clientY: 100 });
+      fireEvent.pointerMove(toggle(), { ...pointer, clientX: 300, clientY: 100 });
+      expect(place()).toEqual({ left: 494, top: 388 });
     });
 
     it('Shift+矢印キーでも動かし、部屋の矢印キーには渡さない', () => {

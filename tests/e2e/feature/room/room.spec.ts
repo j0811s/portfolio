@@ -345,6 +345,48 @@ test.describe('話す', () => {
     await expectInside();
   });
 
+  test('上の端へ動かしたチャットログは、下に案内の文が出ても部屋の外へずれない', async ({
+    page,
+  }) => {
+    const r = room(page);
+    const toggle = chatToggle(page);
+    await toggle.focus();
+    for (let i = 0; i < 40; i += 1) await page.keyboard.press('Shift+ArrowUp');
+    const top = async () => (await chatLog(page).boundingBox())?.y ?? Number.NaN;
+    const roomTop = (await r.boundingBox())?.y ?? Number.NaN;
+    expect(Math.abs((await top()) - roomTop)).toBeLessThan(1);
+
+    await page.getByRole('button', { name: 'ベッドで眠る' }).focus();
+    await page.keyboard.press('Enter');
+    await advanceUntil(page, () => isState(r, 'sleeping'));
+    await expect(page.getByText('ナビは眠っています')).toBeVisible();
+    await expect.poll(async () => Math.abs((await top()) - roomTop)).toBeLessThan(1);
+  });
+
+  test('チャットログはタッチでも動かせる', async ({ page, browserName, isMobile }) => {
+    // Playwright の touchscreen はタップしか持たないため、CDP でタッチを送る（Chromium だけ）
+    test.skip(browserName !== 'chromium' || !isMobile, 'CDP のタッチは Chromium のモバイルだけ');
+    const before = await chatToggle(page).boundingBox();
+    if (!before) throw new Error('見出しが無い');
+    const from = { x: before.x + 20, y: before.y + before.height / 2 };
+    const client = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) =>
+      client.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }],
+      });
+    await touch('touchStart', from.x, from.y);
+    for (let i = 1; i <= 8; i += 1) {
+      await touch('touchMove', from.x - (100 * i) / 8, from.y - (200 * i) / 8);
+    }
+    await touch('touchEnd', from.x - 100, from.y - 200);
+
+    const after = await chatToggle(page).boundingBox();
+    expect(Math.abs((after?.x ?? 0) - (before.x - 100))).toBeLessThanOrEqual(1);
+    expect(Math.abs((after?.y ?? 0) - (before.y - 200))).toBeLessThanOrEqual(1);
+    await expect(chatToggle(page)).toHaveAttribute('aria-expanded', 'false');
+  });
+
   test('右下で開いたチャットログをたたむと、見出しは開いていたときの左上に残る', async ({
     page,
   }) => {

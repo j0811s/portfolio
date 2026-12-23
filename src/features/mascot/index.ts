@@ -17,6 +17,7 @@ export {
 } from './hooks/useMascotConversation';
 export { useMascotFaces } from './hooks/useMascotFaces';
 export {
+  CHAT_PANEL_MARGIN,
   type ChatAnchor,
   placeChatPanel,
   placementStyle,

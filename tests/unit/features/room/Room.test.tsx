@@ -100,6 +100,7 @@ describe('Room', () => {
       return frames.length;
     });
     vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(STAGE.width);
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       DOMRect.fromRect({ x: 0, y: 0, ...STAGE })
     );

@@ -1,4 +1,5 @@
 import {
+  CHAT_PANEL_MARGIN,
   type ChatAnchor,
   type FaceController,
   type NaviPose,
@@ -27,8 +28,8 @@ const NAVI_CELLS = 40;
 const FRAME_MS = 1000 / 15;
 /** 時計の 1 分（日本時間の分の変わり目は、UTC の分の変わり目と同じ） */
 const MINUTE_MS = 60_000;
-/** 話すときに、チャットログの端から体の中心まで空ける幅（CSS px）。頭の上の吹き出しがログに重ならないようにする */
-const TALK_CLEARANCE = BUBBLE_MAX_WIDTH / 2 + 8;
+/** 話すときに、チャットログとナビ・頭の上の吹き出しのあいだに空ける幅（CSS px） */
+const TALK_GAP = 8;
 /** 頭の上の吹き出しのために空けておく高さ（CSS px。5 行の返事としっぽが入る） */
 const BUBBLE_ROOM = 150;
 const SLEEPING = 'ナビは眠っています。歩かせると起きます。';
@@ -221,7 +222,13 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
       maxX: layout.maxX,
       top: layout.walkY - NAVI_CELLS - BUBBLE_ROOM / dotCss,
       bottom: layout.walkY,
-      clearance: TALK_CLEARANCE / dotCss,
+      halfWidth: NAVI_CELLS / 2,
+      bubble: {
+        width: Math.min(BUBBLE_MAX_WIDTH, viewportW - CHAT_PANEL_MARGIN * 2) / dotCss,
+        min: dotX(CHAT_PANEL_MARGIN),
+        max: dotX(viewportW - CHAT_PANEL_MARGIN),
+      },
+      gap: TALK_GAP / dotCss,
       log: {
         left: dotX(log.left),
         right: dotX(log.right),

@@ -29,7 +29,7 @@ export type ChatPlacement = {
 };
 
 /** 画面の端からあける余白 */
-const MARGIN = 12;
+export const CHAT_PANEL_MARGIN = 12;
 /** マスコットとチャット欄のあいだ（上に置いたときは、吹き出しのしっぽが入る） */
 const GAP = 12;
 /** 欄の幅の上限（画面が狭いときは、左右の余白を除いた幅） */
@@ -59,9 +59,9 @@ export function placeChatPanel(
   { maxWidth, minHeight }: ChatPanelSize = CHAT_PANEL_SIZE
 ): ChatPlacement {
   const { w, h } = anchor.viewport;
-  const width = Math.max(0, Math.min(maxWidth, w - MARGIN * 2));
+  const width = Math.max(0, Math.min(maxWidth, w - CHAT_PANEL_MARGIN * 2));
   const center = anchor.x + anchor.size / 2;
-  const centeredLeft = clamp(center - width / 2, MARGIN, w - MARGIN - width);
+  const centeredLeft = clamp(center - width / 2, CHAT_PANEL_MARGIN, w - CHAT_PANEL_MARGIN - width);
   // マスコットの上端（画面の下から）
   const top = anchor.y + anchor.size;
 
@@ -69,18 +69,18 @@ export function placeChatPanel(
   const above: ChatPlacement = {
     left: centeredLeft,
     width,
-    maxHeight: Math.max(0, h - MARGIN - aboveY),
+    maxHeight: Math.max(0, h - CHAT_PANEL_MARGIN - aboveY),
     edge: 'bottom',
     y: aboveY,
     tailX: clamp(center - centeredLeft, TAIL_INSET, width - TAIL_INSET),
   };
 
   // 横に置くときは、欄の上端をマスコットの上端にそろえて下へ伸ばす
-  const besideY = Math.min(top, h - MARGIN);
+  const besideY = Math.min(top, h - CHAT_PANEL_MARGIN);
   const besideLeft =
-    anchor.x + anchor.size + GAP + width <= w - MARGIN
+    anchor.x + anchor.size + GAP + width <= w - CHAT_PANEL_MARGIN
       ? anchor.x + anchor.size + GAP
-      : anchor.x - GAP - width >= MARGIN
+      : anchor.x - GAP - width >= CHAT_PANEL_MARGIN
         ? anchor.x - GAP - width
         : null;
   const beside: ChatPlacement | null =
@@ -89,17 +89,17 @@ export function placeChatPanel(
       : {
           left: besideLeft,
           width,
-          maxHeight: Math.max(0, besideY - MARGIN),
+          maxHeight: Math.max(0, besideY - CHAT_PANEL_MARGIN),
           edge: 'top',
           y: besideY,
           tailX: null,
         };
 
-  const belowY = Math.min(anchor.y - GAP, h - MARGIN);
+  const belowY = Math.min(anchor.y - GAP, h - CHAT_PANEL_MARGIN);
   const below: ChatPlacement = {
     left: centeredLeft,
     width,
-    maxHeight: Math.max(0, belowY - MARGIN),
+    maxHeight: Math.max(0, belowY - CHAT_PANEL_MARGIN),
     edge: 'top',
     y: belowY,
     tailX: null,
