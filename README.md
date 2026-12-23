@@ -112,7 +112,7 @@ npm run lighthouse   # 主なページの Lighthouse スコアを表で出す (�
 | `/resume/` | 職務経歴書（経歴用 microCMS の `careers`・`resume`・スキルから生成）。ドロワー・フッター・404 の端末からはリンクせず、URL を知っている人だけが開く |
 | `/resume/agent/`・`/resume/index.md` | 職務経歴書を Markdown で表示（agent view）・生の Markdown |
 | `/blog/[postId]/agent/`・`/blog/[postId]/index.md` | 記事を Markdown で表示（agent view）・生の Markdown |
-| `/contact/` | お問い合わせフォーム |
+| `/contact/` | お問い合わせフォーム。どこからもリンクせず、URL を知っている人だけが開く |
 | `/room/` | ナビの部屋。横から見た部屋のドット絵にナビが住んでいて、歩かせる（←→・床のクリック）・家具を調べる（パソコンで最新の投稿 3 件、本棚でスキル、ベッドで眠る）・話しかける（右下の、つかんで動かせるオンラインゲーム風のチャットログ）ことができる。窓の外は日本時間の昼・夕方・夜、照明はテーマで変わる（ダークではナビの体も部屋の明かりで照らす）。ヘッダーだけでフッターは出さない |
 | `/auth/` | ログイン |
 | `/offline/` | オフライン時のフォールバックページ |
