@@ -574,3 +574,111 @@ test.describe('ドラッグ', () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
+
+// チャット。/api/chat は page.route で差し替え、本物の Claude API は呼ばない（e2e のサーバーは ANTHROPIC_API_KEY が空）
+test.describe('チャット', () => {
+  const dialog = (page: Page) => page.getByRole('dialog', { name: 'ナビとおしゃべり' });
+  const chatInput = (page: Page) => page.getByRole('textbox', { name: 'ナビに話しかける' });
+
+  /** /api/chat に status と body で答え、届いたリクエストのボディを記録する（末尾の / の有無によらず差し替える） */
+  const mockChat = async (page: Page, status: number, body: unknown) => {
+    const requests: unknown[] = [];
+    await page.route(/\/api\/chat\/?$/, async (route) => {
+      requests.push(route.request().postDataJSON());
+      await route.fulfill({ status, json: body });
+    });
+    return requests;
+  };
+
+  test.beforeEach(async ({ page, browserName }) => {
+    await page.clock.install();
+    await page.goto('/');
+    await waitForMascot(page);
+    await skipUnlessWebGL(page, browserName);
+  });
+
+  test('家で体をクリックするとチャット欄が開き、送った言葉に返事が出る', async ({ page }) => {
+    const requests = await mockChat(page, 200, {
+      reply: 'ブログは上のメニューの「投稿」から読めるよ！',
+    });
+    const m = mascot(page);
+    await expect(m).toHaveAttribute('data-trip', 'home');
+
+    await page.locator('[data-mascot-hit]').click();
+
+    await expect(dialog(page)).toBeVisible();
+    await expect(chatInput(page)).toBeFocused();
+    await expect(m).toHaveAttribute('data-trip', 'talk');
+
+    await chatInput(page).fill('ブログはどこ？');
+    await page.getByRole('button', { name: '送る' }).click();
+
+    await expect(
+      dialog(page).getByRole('listitem').filter({ hasText: '「投稿」から読めるよ' })
+    ).toBeVisible();
+    expect(requests).toEqual([{ messages: [{ role: 'user', content: 'ブログはどこ？' }] }]);
+    await expect(m).toHaveAttribute('data-face', 'smile');
+    // 欄はマスコットより上にある
+    const panel = await dialog(page).boundingBox();
+    expect(panel).not.toBeNull();
+    const p = panel as NonNullable<typeof panel>;
+    const body = await containerBox(page);
+    expect(p.y + p.height).toBeLessThanOrEqual(body.y);
+  });
+
+  test('Enter で送り、話しているあいだは出かけず、Escape で閉じると家に戻る', async ({ page }) => {
+    await mockChat(page, 200, { reply: 'やあ、元気だよ！' });
+    const m = mascot(page);
+    await expect(m).toHaveAttribute('data-trip', 'home');
+    await page.locator('[data-mascot-hit]').click();
+    await expect(dialog(page)).toBeVisible();
+
+    await chatInput(page).fill('やあ');
+    await chatInput(page).press('Enter');
+    await expect(
+      dialog(page).getByRole('listitem').filter({ hasText: 'やあ、元気だよ！' })
+    ).toBeVisible();
+
+    // 出かけるまでの 10 秒を過ぎても話したまま
+    await page.clock.runFor(15_000);
+    await expect(m).toHaveAttribute('data-trip', 'talk');
+
+    await chatInput(page).press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(m).toHaveAttribute('data-trip', 'home');
+  });
+
+  test('キーボードでは「ナビと話す」ボタンから開き、閉じるとボタンへフォーカスが戻る', async ({
+    page,
+  }) => {
+    await mockChat(page, 200, { reply: 'やあ、元気だよ！' });
+    const button = page.getByRole('button', { name: 'ナビと話す' });
+
+    await button.focus();
+    await expect(button).toBeVisible();
+    await page.keyboard.press('Enter');
+
+    await expect(dialog(page)).toBeVisible();
+    await expect(chatInput(page)).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(button).toBeFocused();
+  });
+
+  test('使いすぎ（429）のときは、少し待ってほしいと知らせて、送った言葉を入力欄に戻す', async ({
+    page,
+  }) => {
+    await mockChat(page, 429, { error: 'Too many requests' });
+    await expect(mascot(page)).toHaveAttribute('data-trip', 'home');
+    await page.locator('[data-mascot-hit]').click();
+
+    await chatInput(page).fill('こんにちは');
+    await chatInput(page).press('Enter');
+
+    await expect(dialog(page).getByRole('status')).toContainText(
+      'ちょっと待ってから、また話しかけて'
+    );
+    await expect(chatInput(page)).toHaveValue('こんにちは');
+  });
+});

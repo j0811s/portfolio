@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { bindBodyDrag } from '@/src/features/mascot/components/bodyDrag';
 import { watchHeaderInset } from '@/src/features/mascot/components/headerInset';
+import { MascotChatBridge } from '@/src/features/mascot/components/chatBridge';
+import { MascotTalk } from '@/src/features/mascot/components/MascotTalk';
 import { useMascotFaces } from '@/src/features/mascot/hooks/useMascotFaces';
 import { DragController } from '@/src/features/mascot/libs/drag';
 import { footerLift } from '@/src/features/mascot/libs/footerLift';
@@ -86,6 +88,7 @@ type MascotProps = {
  * 左下に出すドット絵のロボット。
  * ブラウザのイベントを RobotRenderer・FaceController・TripController に伝える。
  * 表情・出かける流れの状態・位置は data-* と transform を直接書き換え、再レンダーしない。
+ * 家で体をタップする（キーボードでは「ナビと話す」ボタン）と、頭の上にチャット欄を開く（MascotTalk・chatBridge.ts）
  */
 export function Mascot({ lost = false }: MascotProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -94,6 +97,8 @@ export function Mascot({ lost = false }: MascotProps) {
   const rendererRef = useRef<RobotRenderer | null>(null);
   const { faces, syncedThemeRef } = useMascotFaces(rendererRef);
   const [trip] = useState(() => new TripController(performance.now(), { lost }));
+  // チャット欄（MascotTalk）とのつなぎ。欄の開閉で再レンダーするのは MascotTalk だけ
+  const [chat] = useState(() => new MascotChatBridge(trip, faces));
 
   // レンダラーとブラウザのイベント
   useEffect(() => {
@@ -141,6 +146,7 @@ export function Mascot({ lost = false }: MascotProps) {
       wrapper.style.transform = `translate(${x}px, ${-y}px)`;
       // 中心の測り直しの前提がずれないよう、transform を書くのと同じ呼び出しで伝える
       baseTarget?.setBase(home.x, home.y);
+      chat.publish(home, lift, canvasSize(), currentViewport());
     };
     // 家を収める計算に使うキャンバスの大きさ。小数の dpr では名目の 80 / 60 と違う（dpr 1.25 では 96 / 72）ため、
     // レンダラーを作ったあとは実際の CSS の大きさを使う（名目の大きさで収めると、右・上の端からはみ出し、PageTop との重なりも見落とす）
@@ -271,6 +277,8 @@ export function Mascot({ lost = false }: MascotProps) {
       onDragStart: (now, at) => {
         free = at;
         trip.hold(now);
+        // つまむとチャット欄を閉じる（held のまま。フォーカスは戻さない）
+        chat.dismiss();
         // 描画を待たずに書く（つかんだ瞬間から grabbing のカーソルにし、held の姿（歩く足）にそろえる）
         wrapper.dataset.trip = 'held';
         wrapper.dataset.pose = 'walk';
@@ -282,6 +290,8 @@ export function Mascot({ lost = false }: MascotProps) {
       onTap: (now) => {
         renderer.jump(now);
         faces.request('click', now);
+        // 家にいれば（眠っていたら、押した pointerdown で寝ぼけている）話しかける。出かけている・話しているときは反応だけ
+        if (trip.isHome()) chat.open();
       },
       onThrow: (at, now) => {
         free = at;
@@ -357,20 +367,23 @@ export function Mascot({ lost = false }: MascotProps) {
       delete wrapper.dataset.trip;
       delete wrapper.dataset.pose;
     };
-  }, [faces, trip, syncedThemeRef]);
+  }, [faces, trip, syncedThemeRef, chat]);
 
   return (
-    <div
-      ref={wrapperRef}
-      className={styles.container}
-      aria-hidden="true"
-      data-mascot
-      data-face="eyes"
-      data-state="ready"
-    >
-      <canvas ref={canvasRef} className={styles.canvas} />
-      {/* 体の上だけクリックを受ける（キャンバスの透明な部分は下のリンクなどへ通す） */}
-      <div ref={hitRef} className={styles.hit} data-mascot-hit />
-    </div>
+    <>
+      <div
+        ref={wrapperRef}
+        className={styles.container}
+        aria-hidden="true"
+        data-mascot
+        data-face="eyes"
+        data-state="ready"
+      >
+        <canvas ref={canvasRef} className={styles.canvas} />
+        {/* 体の上だけクリックを受ける（キャンバスの透明な部分は下のリンクなどへ通す） */}
+        <div ref={hitRef} className={styles.hit} data-mascot-hit />
+      </div>
+      <MascotTalk chat={chat} />
+    </>
   );
 }

@@ -1,0 +1,173 @@
+/* レイヤーの順番。本番ビルドで CSS がまとめられ、このファイルが index.css より先に読み込まれても順番を保つため（index.css と同じ並び） */
+@layer reset, variables, base, components, feature, page, utilities, overwrite;
+
+@layer feature {
+  /* マスコットの頭の上に出す吹き出し（モーダルでない dialog）。位置・幅・高さの上限は MascotChat が style に書く（libs/chatPlacement.ts の placeChatPanel）。
+     base 層の dialog（ドロワーメニュー向けの全画面・中央寄せ・トランジション）と、UA の dialog の位置・枠を打ち消す。
+     マスコット（z-index 9990）より上、ヘッダー（10000）より下 */
+  /* 高さが足りないときは発言の並び（.log）が縮んでスクロールする。
+     欄そのものは overflow を変えない（変えると、欄の外に出す吹き出しのしっぽが切れる） */
+  .panel {
+    position: fixed;
+    inset: auto;
+    z-index: 9991;
+    display: flex;
+    flex-direction: column;
+    justify-content: normal;
+    gap: 0.5rem;
+    height: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0.75rem;
+    overflow: visible;
+    overscroll-behavior: auto;
+    color: var(--text-primary);
+    background-color: var(--bg-primary);
+    border: none;
+    border-radius: 16px;
+    box-shadow: var(--neumorphism-shadow);
+    transition: none;
+  }
+
+  /* 吹き出しのしっぽ。マスコットの上に置いたときだけ、--tail-x（欄の左からマスコットの中心まで。MascotChat が書く）に出す */
+  .withTail::after {
+    content: "";
+    position: absolute;
+    left: var(--tail-x);
+    bottom: -7px;
+    width: 14px;
+    height: 14px;
+    background-color: var(--bg-primary);
+    transform: translateX(-50%) rotate(45deg);
+    box-shadow: 3px 3px 6px var(--shadow);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .panel {
+      animation: pop-in 0.18s ease-out;
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .title {
+    font-size: var(--font-size-s);
+    font-weight: 700;
+  }
+
+  .close {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    color: var(--text-primary);
+    border-radius: 50%;
+    box-shadow: var(--neumorphism-shadow-sm);
+  }
+
+  /* 発言の並び。欄の高さが足りないときは、ここが縮んでスクロールする */
+  .log {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.25rem;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .assistant,
+  .user {
+    max-width: 85%;
+    padding: 0.5em 0.75em;
+    font-size: var(--font-size-s);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    border-radius: 12px;
+  }
+
+  .assistant {
+    align-self: flex-start;
+    box-shadow: var(--neumorphism-shadow-sm);
+  }
+
+  .user {
+    align-self: flex-end;
+    background-color: var(--bg-secondary);
+  }
+
+  .thinking {
+    color: var(--text-secondary);
+  }
+
+  .status:empty {
+    display: none;
+  }
+
+  /* 文字は --text-primary にする（--error はライトの背景に対して 3.51:1 で、小さい文字の AA（4.5:1）に届かない）。
+     --error は左の線（文字ではない目印。3:1 で足りる）だけに使う */
+  .error {
+    padding-left: 0.5em;
+    font-size: var(--font-size-s);
+    color: var(--text-primary);
+    border-left: 3px solid var(--error);
+  }
+
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  /* 16px 未満だと iOS の Safari がフォーカスしたときに拡大するため、1rem にする */
+  .input {
+    width: 100%;
+    padding: 0.5em 0.75em;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--text-primary);
+    background-color: var(--bg-primary);
+    border: 1px solid var(--input-border);
+    border-radius: 10px;
+    box-shadow: var(--neumorphism-shadow-hover);
+    resize: none;
+  }
+
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .counter {
+    font-size: var(--font-size-s);
+    color: var(--text-secondary);
+  }
+
+  .send {
+    min-width: 0;
+    padding: 0.5em 1.25em;
+  }
+
+  @media print {
+    .panel {
+      display: none;
+    }
+  }
+}

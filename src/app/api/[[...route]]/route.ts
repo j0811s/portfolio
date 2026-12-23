@@ -2,11 +2,27 @@ import { cookies, draftMode } from 'next/headers';
 import { Hono, type Context } from 'hono';
 import { handle } from '@hono/vercel';
 import { Resend } from 'resend';
+import Anthropic, {
+  APIConnectionError,
+  APIError,
+  InternalServerError,
+  RateLimitError,
+  RequestTimeoutError,
+} from '@anthropic-ai/sdk';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/src/app/api/auth/[...nextauth]/route';
 import { fetchBlogList } from '@/src/libs/microcms/blog';
 import { buildSearchFilters } from '@/src/libs/blog/buildSearchFilters';
 import { validateContact } from '@/src/libs/contact/validateContact';
+import { createRateLimiter } from '@/src/libs/chat/rateLimiter';
+import { truncateAssistantContent, validateChat } from '@/src/libs/chat/validateChat';
+import {
+  CHAT_MAX_TOKENS,
+  CHAT_MODEL,
+  CHAT_REFUSAL_REPLY,
+  MASCOT_SYSTEM_PROMPT,
+  mockChatReply,
+} from '@/src/libs/chat/mascotPrompt';
 // next/navigation の unstable_rethrow も内部で使っている判定関数。公開 API ではないため、
 // Next.js の更新で壊れていないことを tests/unit/app/api の「本物の notFound()」のテストで確かめる
 import {
@@ -188,6 +204,145 @@ app.post('/contact', async (c) => {
   }
 
   return c.json({ success: true });
+});
+
+/**
+ * マスコットのチャットの回数の上限（クライアントの IP ごとに 1 分 10 回）。
+ * このサーバーのインスタンスのメモリで数えるため、Vercel で複数のインスタンスに分かれたり、インスタンスが入れ替わったりすると
+ * 数えきれない（使いすぎを抑える目安で、確実な上限ではない）
+ */
+const chatLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
+
+/**
+ * レート制限に使うクライアントの IP。Vercel は x-forwarded-for を自分で付け直す（クライアントが送った値で偽れない）ため、
+ * その先頭を使う。取れないときは 1 つの key にまとめて数える
+ */
+const clientIp = (c: Context): string =>
+  c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+
+/** cause を数段たどり、最初に見つかった code（undici の ECONNRESET など）を返す。メッセージは読まない */
+const causeCode = (error: unknown): string | null => {
+  // Node.js（undici）では APIConnectionError.cause が TypeError（fetch failed）で、code はさらにその cause にある
+  let cause = error instanceof Error ? error.cause : undefined;
+  for (let depth = 0; depth < 3 && typeof cause === 'object' && cause !== null; depth++) {
+    const { code, cause: next } = cause as { code?: unknown; cause?: unknown };
+    if (typeof code === 'string') return code;
+    cause = next;
+  }
+  return null;
+};
+
+/**
+ * SDK のエラーを、ログに出せる形にする。API のエラーはクラス名・ステータス・エラーの型（error.type）・リクエスト ID、
+ * 通信エラーはクラス名と原因のコード。メッセージには送った発言が含まれうるため出さない
+ */
+const describeChatError = (error: unknown): string => {
+  if (error instanceof APIConnectionError) {
+    return `${error.name} (code: ${causeCode(error) ?? 'none'})`;
+  }
+  if (error instanceof APIError) {
+    return `${error.name} (status: ${error.status ?? 'none'}, type: ${error.type ?? 'none'}, request-id: ${error.requestID ?? 'none'})`;
+  }
+  return error instanceof Error ? error.name : 'Unknown error';
+};
+
+/**
+ * 待てば直るかもしれない SDK のエラー（混雑・サーバーの障害・通信エラー・タイムアウト）。
+ * InternalServerError は 5xx・529（混雑）のクラスの親で、APIConnectionError はタイムアウトのクラスの親
+ */
+const isTransientChatError = (error: unknown): boolean =>
+  error instanceof RateLimitError ||
+  error instanceof InternalServerError ||
+  error instanceof RequestTimeoutError ||
+  error instanceof APIConnectionError;
+
+/**
+ * 返事の生成の失敗をレスポンスにする。一時的な障害は 502。それ以外の SDK のエラー（キーの誤り 401・権限 403・
+ * リクエストの誤り 400・モデルが無い 404 など）は待っても直らない設定やコードの誤りなので 500 にする。
+ * APIConnectionError も APIError の一種なので、一時的かどうかを先に判定する。SDK 以外のエラー（想定外）は 502 のまま
+ */
+const respondChatError = (c: Context, error: unknown) => {
+  console.error(`[chat] 返事の生成に失敗しました: ${describeChatError(error)}`);
+  if (error instanceof APIError && !isTransientChatError(error)) {
+    return c.json({ error: 'Server misconfiguration' }, 500);
+  }
+  return c.json({ error: 'Failed to reply' }, 502);
+};
+
+// マスコットのチャット
+app.post('/chat', async (c) => {
+  const session = await getServerSession(authOptions);
+  if (!session) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid request body' }, 400);
+  }
+
+  const result = validateChat(body);
+  if (!result.ok) {
+    return c.json({ error: result.error }, 400);
+  }
+
+  if (!chatLimiter.check(clientIp(c), Date.now())) {
+    return c.json({ error: 'Too many requests' }, 429);
+  }
+
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    // 本番以外（next dev など）では、キーが無くても画面を確かめられるよう、API を呼ばずにモックの返事を返す。
+    // 本番（Vercel・e2e のサーバー）では設定漏れなので 500 にする
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn('[chat] ANTHROPIC_API_KEY が未設定のため、モックの返事を返します');
+      const last = result.value.messages[result.value.messages.length - 1];
+      return c.json({ reply: mockChatReply(last.content) });
+    }
+    console.error('[chat] 環境変数が未設定です: ANTHROPIC_API_KEY');
+    return c.json({ error: 'Server misconfiguration' }, 500);
+  }
+
+  // モジュール評価時に初期化すると、キー未設定の環境（Vercel Preview など）でビルドが失敗するため、リクエスト時に生成する。
+  // 既定（10 分・2 回の再試行）のままだと、返事を待つ画面が長く止まるため短くする
+  const client = new Anthropic({ apiKey, timeout: 20_000, maxRetries: 1 });
+  let message: Anthropic.Message;
+  try {
+    message = await client.messages.create({
+      model: CHAT_MODEL,
+      max_tokens: CHAT_MAX_TOKENS,
+      // Haiku 5.5 は既定で考えてから答える。考える量は effort で抑える（thinking・temperature は送らない）
+      output_config: { effort: 'low' },
+      system: MASCOT_SYSTEM_PROMPT,
+      messages: result.value.messages,
+    });
+  } catch (error) {
+    return respondChatError(c, error);
+  }
+
+  // 安全のための分類器が断ったとき（HTTP 200 で stop_reason が refusal）。Haiku 5.5 には代わりのモデルで答え直す仕組みが無い
+  if (message.stop_reason === 'refusal') {
+    return c.json({ reply: CHAT_REFUSAL_REPLY });
+  }
+
+  // 考えた内容（thinking）のブロックが先に来ることがあるため、位置ではなく種類で文章だけを読む
+  const reply = message.content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('')
+    .trim();
+  if (!reply) {
+    // 考えるだけで max_tokens を使い切ると、文章の無い返事になる
+    console.error(`[chat] 返事に文章がありませんでした: stop_reason=${message.stop_reason}`);
+    return c.json({ error: 'Failed to reply' }, 502);
+  }
+  if (message.stop_reason === 'max_tokens') {
+    // 途中で切れた返事もそのまま返す。続くようなら CHAT_MAX_TOKENS か effort を見直す
+    console.warn('[chat] 返事が max_tokens で切れました');
+  }
+  // 返事は次の送信で履歴として戻ってくるため、validateChat が受け付ける長さに収める
+  return c.json({ reply: truncateAssistantContent(reply) });
 });
 
 export type AppType = typeof app;
