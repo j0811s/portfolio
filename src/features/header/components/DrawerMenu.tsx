@@ -89,6 +89,7 @@ export default function Drawer({ children }: { children: React.ReactNode }) {
     };
   }, [shown]);
 
+  // react-doctor-disable-next-line react-doctor/no-set-state-after-await-in-effect -- 閉じるアニメーションを待ってから戻す。二重の実行は closingRef で防いでいる
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) {

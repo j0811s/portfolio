@@ -1,0 +1,136 @@
+/* レイヤーの順番。本番ビルドで CSS がまとめられ、このファイルが index.css より先に読み込まれても順番を保つため（index.css と同じ並び） */
+@layer reset, variables, base, components, feature, page, utilities, overwrite;
+
+@layer feature {
+  /* ナビの部屋のチャットログ。ゲームの画面の上に重ねる欄らしく、テーマによらず半透明の黒にする。
+     文字の色は、後ろがいちばん明るい（白い）ときでも欄の背景に対して 4.5:1 以上になるよう選んである。
+     フォーカスリングも、ライトの濃い灰色では見えないため、欄の中だけ白にする */
+  .log {
+    --chat-bg: rgb(0 0 0 / 0.75);
+    --chat-text: #fff;
+    --chat-muted: #c9cfdb;
+    --chat-navi: #7fd3ff;
+    --chat-you: #ffd27f;
+    --chat-system: #9fe39a;
+    --chat-border: #a7aebd;
+    --focus-ring: #fff;
+
+    flex: none;
+    align-self: flex-end;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: var(--font-size-s);
+    color: var(--chat-text);
+    pointer-events: auto;
+    background-color: var(--chat-bg);
+    border-radius: 4px;
+  }
+
+  .expanded {
+    width: 440px;
+  }
+
+  .title {
+    margin: 0;
+    font-size: inherit;
+    line-height: 1.5;
+  }
+
+  /* 見出しを兼ねた、開く・たたむボタン。たたんでいるあいだは、これだけを出す。つかむとログを動かせる（位置は useChatLogDrag が書く）。
+     指で動かすとき、スクロールに取られないようにする */
+  .toggle {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.375rem 0.625rem;
+    font-weight: 700;
+    color: var(--chat-text);
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .toggle[data-dragging] {
+    cursor: grabbing;
+  }
+
+  .lines {
+    height: min(10.5rem, 30vh);
+    padding: 0.25rem 0.625rem;
+    margin: 0;
+    overflow-y: auto;
+    list-style: none;
+    overscroll-behavior: contain;
+  }
+
+  .line {
+    line-height: 1.7;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .time {
+    color: var(--chat-muted);
+  }
+
+  .navi {
+    font-weight: 700;
+    color: var(--chat-navi);
+  }
+
+  .you {
+    font-weight: 700;
+    color: var(--chat-you);
+  }
+
+  /* 部屋に入った・返事を受け取れなかったなどのお知らせ */
+  .system {
+    color: var(--chat-system);
+  }
+
+  .system a {
+    color: inherit;
+    text-decoration: underline;
+  }
+
+  .form {
+    padding: 0.375rem;
+  }
+
+  /* 16px 未満だと iOS の Safari がフォーカスしたときに拡大するため、1rem にする */
+  .input {
+    width: 100%;
+    padding: 0.25rem 0.5rem;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--chat-text);
+    background-color: transparent;
+    border: 1px solid var(--chat-border);
+    border-radius: 2px;
+  }
+
+  .input::placeholder {
+    color: var(--chat-muted);
+    opacity: 1;
+  }
+
+  /* 欄の端で切れないよう、リングは内側に出す */
+  .toggle:focus-visible,
+  .input:focus-visible {
+    outline-offset: -3px;
+  }
+
+  @media (max-width: 767px) {
+    .expanded {
+      width: 100%;
+    }
+
+    /* 縦の画面ではナビの足もとに重なるので、低くして部屋を見せる */
+    .lines {
+      height: min(7rem, 30vh);
+    }
+  }
+}

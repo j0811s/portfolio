@@ -1,6 +1,6 @@
 /**
  * マスコットのチャットのやりとりの形と上限。
- * クライアント（MascotChat）とサーバー（POST /api/chat）で共有し、ルールの乖離を防ぐ。
+ * クライアント（useMascotConversation）とサーバー（POST /api/chat）で共有し、ルールの乖離を防ぐ。
  */
 
 /** 1 件の発言。user が話しかけた側、assistant がマスコットの返事 */

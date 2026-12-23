@@ -100,6 +100,7 @@ describe('Room', () => {
       return frames.length;
     });
     vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(STAGE.width);
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       DOMRect.fromRect({ x: 0, y: 0, ...STAGE })
     );
@@ -191,6 +192,132 @@ describe('Room', () => {
     await loadNavi();
     expect(room().dataset.navi).toBe('ready');
     expect(talk().disabled).toBe(false);
+  });
+
+  describe('チャットログ', () => {
+    const toggle = () => screen.getByRole('button', { name: 'ナビとのチャット' });
+    const input = () => screen.getByRole('textbox', { name: 'ナビに話しかける' });
+    const talkButton = () => screen.getByRole('button', { name: 'ナビと話す' });
+
+    /** ナビが出たところまで進める。時計は frame() で進める（操作の時刻と、部屋のループの時刻をそろえる） */
+    const openRoom = async () => {
+      // 昼は机、夜はベッドで始まる。机はログの下に隠れるので、昼に固定する
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-06-01T12:00:00+09:00'));
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      create.mockReturnValue({
+        footLine: () => 36,
+        setBase: vi.fn(),
+        remeasure: vi.fn(),
+        start: vi.fn(),
+        dispose: vi.fn(),
+        setPointer: vi.fn(),
+      });
+      render(<Room posts={[]} skillGroups={[]} />);
+      await loadNavi();
+    };
+    const framesUntil = (state: string) => {
+      for (let i = 0; i < 100 && room().dataset.roomState !== state; i++) act(() => frame());
+      expect(room().dataset.roomState).toBe(state);
+    };
+
+    it('たたんで始まり、「ナビと話す」で開いて入力欄へフォーカスを移し、ナビが話す姿になる', async () => {
+      await openRoom();
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+
+      fireEvent.click(talkButton());
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe(input());
+      framesUntil('chatting');
+    });
+
+    /** チャットログの幅を決める（ほかの要素は部屋の大きさ） */
+    const setLogWidth = (width: number) => {
+      const rect = HTMLElement.prototype.getBoundingClientRect as unknown as ReturnType<
+        typeof vi.fn
+      >;
+      rect.mockImplementation(function (this: HTMLElement) {
+        const isLog = this.hasAttribute('data-room-chat');
+        return DOMRect.fromRect({ x: 0, y: 0, ...STAGE, width: isLog ? width : STAGE.width });
+      });
+    };
+
+    it('ログが部屋の幅いっぱいに広がるなら、ナビは動かずにその場で話す', async () => {
+      setLogWidth(STAGE.width);
+      await openRoom();
+      const seated = room().dataset.naviX;
+      fireEvent.click(talkButton());
+      framesUntil('chatting');
+      expect(room().dataset.naviX).toBe(seated);
+    });
+
+    it('調べているあいだに入力欄を押すと、また話す。フォーカスだけでは吹き出しを閉じない', async () => {
+      await openRoom();
+      fireEvent.click(talkButton());
+      framesUntil('chatting');
+      fireEvent.click(screen.getByRole('button', { name: 'パソコンを調べる' }));
+      framesUntil('using');
+
+      act(() => input().focus());
+      act(() => frame());
+      expect(room().dataset.roomState).toBe('using');
+      fireEvent.click(input());
+      framesUntil('chatting');
+    });
+
+    it('ログがナビを隠すなら、ナビはログの横まで出てきて話す', async () => {
+      setLogWidth(456);
+      await openRoom();
+      const seated = Number(room().dataset.naviX);
+
+      fireEvent.click(talkButton());
+      framesUntil('chatting');
+
+      const centerCss = (scale.originX + Number(room().dataset.naviX)) * scale.dotCss;
+      expect(Number(room().dataset.naviX)).toBeGreaterThan(seated);
+      // 頭の上の吹き出し（幅は 260 まで）の左半分も、ログに重ならない
+      expect(centerCss - 130).toBeGreaterThanOrEqual(456);
+    });
+
+    it('開いたまま部屋を操作でき、入力欄で打つキーではナビが動かない', async () => {
+      await openRoom();
+      fireEvent.click(talkButton());
+      framesUntil('chatting');
+      const x = room().dataset.naviX;
+
+      for (const key of ['ArrowRight', 'a', 'd', 'ArrowUp', ' ']) {
+        fireEvent.keyDown(input(), { key });
+        act(() => frame());
+      }
+      expect(room().dataset.naviX).toBe(x);
+      expect(room().dataset.roomState).toBe('chatting');
+
+      fireEvent.keyDown(room(), { key: 'ArrowRight' });
+      act(() => frame());
+      expect(room().dataset.roomState).toBe('stepping');
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('Escape でたたむと、「ナビと話す」へフォーカスが戻り、ナビは話す姿をやめる', async () => {
+      await openRoom();
+      act(() => talkButton().focus());
+      fireEvent.click(talkButton());
+      framesUntil('chatting');
+
+      fireEvent.keyDown(input(), { key: 'Escape' });
+      expect(document.activeElement).toBe(talkButton());
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+      framesUntil('idle');
+    });
+
+    it('ナビを描けないとわかったら外し、中にあったフォーカスは部屋へ移す', async () => {
+      create.mockReturnValue(null);
+      render(<Room posts={[]} skillGroups={[]} />);
+      act(() => toggle().focus());
+      await loadNavi();
+
+      expect(screen.queryByRole('region', { name: 'ナビとのチャット' })).toBeNull();
+      expect(document.activeElement).toBe(room());
+    });
   });
 
   describe('ナビに掛ける部屋の明かり', () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import clsx from 'clsx';
 import {
   type Dispatch,
   type RefObject,
@@ -8,20 +9,17 @@ import {
   useId,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react';
+// react-doctor-disable-next-line react-doctor/no-flush-sync -- ログの大きさを測る・タップの処理の中で入力欄にフォーカスするには、先に描く必要がある。View Transitions は使っていない
+import { flushSync } from 'react-dom';
+import { type RobotRenderer, useMascotFaces } from '@/src/features/mascot';
 import {
-  MascotChat,
-  MascotChatBridge,
-  type RobotRenderer,
-  useMascotFaces,
-} from '@/src/features/mascot';
-import {
-  closeChat,
   mountRoom,
   type NaviState,
   type PanelState,
 } from '@/src/features/room/components/mountRoom';
+import { NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
+import { RoomChatLog } from '@/src/features/room/components/RoomChatLog';
 import { RoomPanel } from '@/src/features/room/components/RoomPanel';
 import type { FurnitureId } from '@/src/features/room/libs/layout';
 import { RoomController } from '@/src/features/room/libs/roomController';
@@ -35,22 +33,18 @@ type RoomProps = {
   skillGroups: readonly RoomSkillGroup[];
 };
 
-const closedOnServer = () => null;
-
 type ExamineDeps = {
   controller: RoomController;
-  chat: MascotChatBridge;
   openerRef: RefObject<HTMLElement | null>;
   rootRef: RefObject<HTMLElement | null>;
   setStatus: Dispatch<SetStateAction<string>>;
 };
 
 /**
- * 家具を調べる（id が null なら、ナビが立っている位置の家具）。チャット欄を開いていれば閉じ、
+ * 家具を調べる（id が null なら、ナビが立っている位置の家具）。
  * 吹き出しを閉じたときにフォーカスを戻す先（今のフォーカス、無ければ部屋）を覚える
  */
 function runExamine(deps: ExamineDeps, id: FurnitureId | null): void {
-  if (deps.chat.getAnchor()) deps.chat.dismiss();
   const active = document.activeElement;
   deps.openerRef.current =
     active instanceof HTMLElement && active !== document.body ? active : deps.rootRef.current;
@@ -58,27 +52,55 @@ function runExamine(deps: ExamineDeps, id: FurnitureId | null): void {
   deps.setStatus(action === null ? NOTHING_HERE : '');
 }
 
+type OpenChatDeps = {
+  /** ナビに話す姿をさせる（mountRoom の talk） */
+  talkRef: RefObject<() => void>;
+  chatInputRef: RefObject<HTMLInputElement | null>;
+  setChatExpanded: Dispatch<SetStateAction<boolean>>;
+};
+
+/**
+ * チャットログを開き、ナビに話す姿をさせる。ナビは開いたログの大きさを見て横へ出てくるので、先に描いておく
+ */
+function runExpandChat({ talkRef, setChatExpanded }: OpenChatDeps): void {
+  flushSync(() => setChatExpanded(true));
+  talkRef.current();
+}
+
+/**
+ * ナビに話しかける（ナビのクリック・「ナビと話す」）。チャットログを開いて、入力欄へフォーカスを移す
+ * （iOS は、操作の処理の中で focus() しないとキーボードを出さない）
+ */
+function runOpenChat(deps: OpenChatDeps): void {
+  runExpandChat(deps);
+  deps.chatInputRef.current?.focus();
+}
+
 /**
  * ナビの部屋。横から見た部屋の断面にナビが住んでいて、歩かせたり家具を調べたり、話しかけたりできる。
  *
  * - 部屋の絵（RoomArt）と状態機械（RoomController）は、mountRoom の 15fps のループで進める
  * - ナビは RobotRenderer（マスコットと同じ）で描き、three はブラウザが空いてから読み込む。WebGL2 が使えなければナビを隠す
- * - 吹き出し（パソコン・本棚）とチャット欄は、ナビの頭の上に置く
+ * - 吹き出し（パソコン・本棚）は、ナビの頭の上に置く。チャットログ（RoomChatLog）は部屋の右下に置き、部屋の操作と同時に使える
  */
 export function Room({ posts, skillGroups }: RoomProps) {
   const rootRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const toolbarRef = useRef<HTMLFieldSetElement>(null);
   const artRef = useRef<HTMLCanvasElement>(null);
   const naviRef = useRef<HTMLDivElement>(null);
   const naviCanvasRef = useRef<HTMLCanvasElement>(null);
   const panelRef = useRef<HTMLDialogElement>(null);
+  const chatLogRef = useRef<HTMLElement>(null);
+  const chatInputRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const rendererRef = useRef<RobotRenderer | null>(null);
   const { faces, syncedThemeRef } = useMascotFaces(rendererRef);
   const [controller] = useState(() => new RoomController(performance.now()));
-  const [chat] = useState(() => new MascotChatBridge(controller, faces));
-  const chatAnchor = useSyncExternalStore(chat.subscribe, chat.getAnchor, closedOnServer);
+  const [anchors] = useState(() => new NaviAnchorStore());
+  const talkRef = useRef<() => void>(() => {});
+  // たたんで始める。右の壁際のベッドにかかる大きさなので、開いて始めると、夜はベッドで眠るナビが最初から隠れてしまう
+  // （話しかけると、ナビがログの横へ出てくる）
+  const [chatExpanded, setChatExpanded] = useState(false);
   const [navi, setNavi] = useState<NaviState>('loading');
   const [panel, setPanel] = useState<PanelState>(null);
   const [status, setStatus] = useState('');
@@ -93,20 +115,21 @@ export function Room({ posts, skillGroups }: RoomProps) {
   useEffect(() => {
     const root = rootRef.current;
     const stage = stageRef.current;
-    const toolbar = toolbarRef.current;
     const art = artRef.current;
     const navi = naviRef.current;
     const naviCanvas = naviCanvasRef.current;
-    if (!root || !stage || !toolbar || !art || !navi || !naviCanvas) return;
-    const deps: ExamineDeps = { controller, chat, openerRef, rootRef, setStatus };
-    return mountRoom(
-      { root, stage, toolbar, art, navi, naviCanvas },
+    if (!root || !stage || !art || !navi || !naviCanvas) return;
+    const deps: ExamineDeps = { controller, openerRef, rootRef, setStatus };
+    const mounted = mountRoom(
+      { root, stage, art, navi, naviCanvas },
       {
         controller,
-        chat,
+        anchors,
         faces,
         syncedTheme: () => syncedThemeRef.current,
         panel: () => panelRef.current,
+        chatLog: () => chatLogRef.current,
+        openChat: () => runOpenChat({ talkRef, chatInputRef, setChatExpanded }),
         examine: (id) => runExamine(deps, id),
         setStatus,
         setPanel,
@@ -116,14 +139,27 @@ export function Room({ posts, skillGroups }: RoomProps) {
         },
       }
     );
-  }, [controller, chat, faces, syncedThemeRef]);
+    talkRef.current = mounted.talk;
+    return mounted.dispose;
+  }, [controller, anchors, faces, syncedThemeRef]);
 
-  const deps: ExamineDeps = { controller, chat, openerRef, rootRef, setStatus };
+  const deps: ExamineDeps = { controller, openerRef, rootRef, setStatus };
   const handleClosePanel = () => {
     controller.closePanel(performance.now());
     setPanel(null);
     const opener = openerRef.current;
     (opener?.isConnected ? opener : rootRef.current)?.focus();
+  };
+
+  const chatDeps: OpenChatDeps = { talkRef, chatInputRef, setChatExpanded };
+  const handleChatExpandedChange = (expanded: boolean) => {
+    if (expanded) {
+      runExpandChat(chatDeps);
+      return;
+    }
+    setChatExpanded(false);
+    // たたんだら、ナビは話す姿をやめる（会話は続く。待っている返事も届く）
+    controller.endTalk(performance.now());
   };
 
   return (
@@ -142,7 +178,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
             <canvas ref={naviCanvasRef} className={styles.naviCanvas} />
           </div>
         </div>
-        <fieldset ref={toolbarRef} className={styles.toolbar}>
+        <fieldset className={styles.toolbar}>
           <legend className="sr-only">ナビへのお願い</legend>
           <div className={styles.actions}>
             <button
@@ -168,29 +204,50 @@ export function Room({ posts, skillGroups }: RoomProps) {
                 type="button"
                 className={styles.action}
                 disabled={navi !== 'ready'}
-                onClick={chat.open}
+                onClick={() => runOpenChat(chatDeps)}
               >
                 ナビと話す
               </button>
             )}
           </div>
         </fieldset>
-        <div className={styles.notes}>
-          <p role="status" className={styles.status}>
-            {status}
-          </p>
-          {/* キーボード・マウスの案内とタッチの案内を両方置き、CSS（pointer: coarse）で片方だけ出す（読み込み後に文が変わって動かない） */}
-          <p id={hintId} className={styles.hint}>
-            <span className={styles.hintFine}>
-              ←→ で歩く・↑ で調べる・床や家具のクリックでも動きます。
-            </span>
-            <span className={styles.hintCoarse}>
-              床や家具をタップすると、歩いて行って調べます。
-            </span>
-            {navi === 'unsupported'
-              ? '上のボタンでも家具を調べられます'
-              : '上のボタンでも、家具を調べたりナビと話したりできます'}
-          </p>
+        <div
+          className={clsx(
+            styles.hud,
+            chatExpanded && navi !== 'unsupported' && styles.chatExpanded
+          )}
+        >
+          {navi !== 'unsupported' && (
+            <RoomChatLog
+              ready={navi === 'ready'}
+              expanded={chatExpanded}
+              onExpandedChange={handleChatExpandedChange}
+              onTalk={() => talkRef.current()}
+              onFace={(event) => faces.request(event, performance.now())}
+              anchors={anchors}
+              panelOpen={panel !== null}
+              logRef={chatLogRef}
+              inputRef={chatInputRef}
+              roomRef={rootRef}
+            />
+          )}
+          <div className={styles.notes}>
+            <p role="status" className={styles.status}>
+              {status}
+            </p>
+            {/* キーボード・マウスの案内とタッチの案内を両方置き、CSS（pointer: coarse）で片方だけ出す（読み込み後に文が変わって動かない） */}
+            <p id={hintId} className={styles.hint}>
+              <span className={styles.hintFine}>
+                ←→ で歩く・↑ で調べる・床や家具のクリックでも動きます。
+              </span>
+              <span className={styles.hintCoarse}>
+                床や家具をタップすると、歩いて行って調べます。
+              </span>
+              {navi === 'unsupported'
+                ? '上のボタンでも家具を調べられます'
+                : '上のボタンでも、家具を調べたりナビと話したりできます'}
+            </p>
+          </div>
         </div>
       </section>
       {panel && (
@@ -201,14 +258,6 @@ export function Room({ posts, skillGroups }: RoomProps) {
           skillGroups={skillGroups}
           panelRef={panelRef}
           onClose={handleClosePanel}
-        />
-      )}
-      {chatAnchor && (
-        <MascotChat
-          anchor={chatAnchor}
-          inputRef={chat.inputRef}
-          onFace={chat.face}
-          onClose={() => closeChat(chat, rootRef.current ?? document.body)}
         />
       )}
     </>

@@ -82,7 +82,7 @@ describe('RoomController（始まり）', () => {
     c.press(1, t0);
     c.walkTo(300, t0);
     expect(c.examine('desk', t0)).toBeNull();
-    expect(c.talk(t0)).toBe(false);
+    c.talk(t0, null);
     expect(c.update(t0, day).state).toBe('visiting');
   });
 });
@@ -187,7 +187,7 @@ describe('RoomController（調べる）', () => {
 
     c.examine('desk', t0 + 2 * FRAME);
     c.update(t0 + 3 * FRAME, instant);
-    c.talk(t0 + 3 * FRAME);
+    c.talk(t0 + 3 * FRAME, null);
     expect(c.update(t0 + 4 * FRAME, instant)).toMatchObject({
       state: 'chatting',
       facing: 0,
@@ -307,7 +307,7 @@ describe('RoomController（眠る・起きる）', () => {
 
   it('話しかけると起きて、話しているあいだは止まる', () => {
     const c = sleeping();
-    expect(c.talk(t0 + 1000)).toBe(true);
+    c.talk(t0 + 1000, null);
     expect(run(c, t0 + 1000, t0 + 1000 + WANDER_AFTER_MS * 2, day)).toMatchObject({
       state: 'chatting',
       x: spot('bed'),
@@ -315,6 +315,23 @@ describe('RoomController（眠る・起きる）', () => {
     });
     c.endTalk(t0 + 40_000);
     expect(c.update(t0 + 40_000 + FRAME, day).state).toBe('idle');
+  });
+
+  it('チャットログに隠れるところにいたら、ログの横まで歩いて出てきてから話す', () => {
+    const c = started();
+    const clear = spot('desk') + 60;
+    c.talk(t0, clear);
+    expect(c.update(t0 + FRAME, day)).toMatchObject({ state: 'walking', facing: 2 });
+    const { pose } = advanceUntil(c, day, t0, (p) => p.state === 'chatting');
+    expect(pose).toMatchObject({ x: clear, facing: 0 });
+  });
+
+  it('出てくる途中でログをたたむと、そこで止まって話さない', () => {
+    const c = started();
+    c.talk(t0, spot('desk') + 60);
+    c.update(t0 + FRAME, day);
+    c.endTalk(t0 + FRAME);
+    expect(c.update(t0 + 2 * FRAME, day).state).toBe('idle');
   });
 });
 
@@ -364,7 +381,7 @@ describe('RoomController（ひとりで動く）', () => {
 
   it('話しているあいだは、ひとりで歩き出さない', () => {
     const c = started();
-    c.talk(t0);
+    c.talk(t0, null);
     expect(run(c, t0, t0 + WANDER_AFTER_MS * 2, day).state).toBe('chatting');
   });
 });
