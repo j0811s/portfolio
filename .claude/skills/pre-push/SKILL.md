@@ -34,11 +34,13 @@ npm run check
 
 ### 3. テストとビルド
 
-ユニットテストは毎回実行する：
+ユニットテストは毎回、カバレッジ付きで実行する（テストの失敗は必ず直す。カバレッジは参考で、通過は必須にしない）：
 
 ```bash
-npx vitest run
+npm run coverage
 ```
+
+カバレッジが目安（`vitest.config.mts` の `thresholds`）を下回ると、テストがすべて通っていてもコマンドは終了コード 1 になる。出力の `Coverage for … does not meet` だけが理由なら、止まらずに次へ進み、下回った指標と値を結果の表に書く。変更したコードに確かめていない振る舞いがあればテストを足すが、数字を上げるためだけのテストや除外は足さない。
 
 `src/` または `tests/e2e/` に変更がある場合は e2e を実行する。e2e は毎回本番ビルドしてから始まるため、ビルドの確認も兼ねる（`npm run build` は別に実行しない）：
 
@@ -52,12 +54,12 @@ e2e を実行しない場合（設定ファイル・ドキュメントだけの�
 npm run build
 ```
 
-失敗したら原因を調べて直し、このステップをやり直す。
+失敗したら（カバレッジだけが下回った場合を除く）原因を調べて直し、このステップをやり直す。
 
 ### 4. コードレビュー
 
 1. `git diff HEAD` で変更内容を確認する（未コミット変更が無い場合は `git diff main...HEAD`）
-2. `.tsx` / `.jsx` の変更がある場合は `/react-doctor` を実行し、指摘が 0 件になるまで修正する。誤検知・意図的なものは、`.claude/reference/architecture.md` の「react-doctor」の節に従って理由付きで抑制する
+2. `.tsx` / `.jsx` の変更がある場合は `npm run doctor` を実行し、指摘が 0 件になるまで修正する。誤検知・意図的なものは、`.claude/reference/architecture.md` の「react-doctor」の節に従って理由付きで抑制する
 3. `code-reviewer` エージェントを起動する（常時）
 4. 変更内容に応じて追加エージェントを起動する：
 
@@ -76,6 +78,7 @@ npm run build
 |---------|------|
 | Biome check | ✅ / ❌ |
 | Unit test | ✅ / ❌ |
+| カバレッジ（参考） | statements / branches / functions / lines の値。目安を下回ったものに印 |
 | E2E test（ビルドを含む） | ✅ / ❌ / スキップ |
 | Build（e2e をスキップしたとき） | ✅ / ❌ / — |
 | レビュー | Must 指摘 n 件 / 問題なし |

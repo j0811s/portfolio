@@ -262,6 +262,7 @@
             <tr><td><code>src/libs/</code></td><td>microCMS クライアント、ページ番号計算、SEO（JSON-LD）、テーマ初期化、PWA 登録など</td></tr>
             <tr><td><code>src/proxy.ts</code></td><td>認証ミドルウェア。除外パスは <code>matcher</code> の否定先読みで列挙</td></tr>
             <tr><td><code>tests/unit/</code>・<code>tests/e2e/</code></td><td>Vitest と Playwright のテスト</td></tr>
+            <tr><td><code>tests/lighthouse/</code></td><td>Lighthouse の計測（<code>npm run lighthouse</code>）</td></tr>
           </tbody>
         </table>
       </div>
@@ -314,7 +315,7 @@
             <tr><td>ファイル編集時</td><td>Claude Code の PostToolUse フック</td><td>編集した <code>src/</code> のファイルだけ <code>npx biome check</code>。<code>.env</code> を含むパスへの書き込みは PreToolUse フックでブロック</td></tr>
             <tr><td>git commit 時</td><td>husky + lint-staged</td><td>ステージした <code>src/**/*.{ts,tsx,css}</code> を整形し lint。lint エラーはコミットを止める（自動修正は整形のみ）</td></tr>
             <tr><td>push・PR 前</td><td><code>/pre-push</code> スキル</td><td>
-              ① <code>git add</code> と確認 ② <code>npm run check</code> ③ <code>npx vitest run</code> ④ <code>npm run e2e</code>（本番ビルドを含む。e2e が不要な変更は <code>npm run build</code> だけ）⑤ react-doctor → code-reviewer → 変更に応じた追加レビュー</td></tr>
+              ① <code>git add</code> と確認 ② <code>npm run check</code> ③ <code>npm run coverage</code>（カバレッジは参考） ④ <code>npm run e2e</code>（本番ビルドを含む。e2e が不要な変更は <code>npm run build</code> だけ）⑤ react-doctor → code-reviewer → 変更に応じた追加レビュー</td></tr>
             <tr><td>PR</td><td>GitHub Actions <code>check.yml</code></td><td><code>npm ci</code> → <code>npm run check</code> → <code>npm run test</code>（Node は <code>.nvmrc</code>）</td></tr>
           </tbody>
         </table>
@@ -436,15 +437,18 @@
       <h2>コマンド</h2>
       <div class="cmd">
         <div><code>npm run dev</code><span>開発サーバー（ポート 3000）</span></div>
+        <div><code>npm run dev:safe</code><span>開発サーバー（メール・Claude API・GA のキーを空にする）</span></div>
+        <div><code>npm run doctor</code><span>react-doctor（React の問題の検査）</span></div>
         <div><code>npm run build</code><span>本番ビルド</span></div>
         <div><code>npm run check</code><span>Biome の lint + フォーマットチェック（<code>src/</code>）</span></div>
         <div><code>npm run lint:fix</code><span>Biome lint の自動修正</span></div>
         <div><code>npm run format</code><span>Biome フォーマットの自動修正</span></div>
         <div><code>npm run test</code><span>Vitest（ウォッチモード）</span></div>
-        <div><code>npm run coverage</code><span>Vitest のカバレッジ</span></div>
+        <div><code>npm run coverage</code><span>Vitest + カバレッジ（値は参考）</span></div>
         <div><code>npm run e2e</code><span>Playwright（本番ビルド → ポート 3100。1〜2 分）</span></div>
         <div><code>npm run e2e:report</code><span>Playwright の HTML レポート</span></div>
         <div><code>npm run e2e:codegen</code><span>起動中の開発サーバーに対してテストを記録</span></div>
+        <div><code>npm run lighthouse</code><span>主なページの Lighthouse スコア（合格ラインを下回ると失敗）</span></div>
       </div>
       <p class="note">単一ファイルは <code>npx vitest run tests/unit/…test.tsx</code>、<code>npx playwright test tests/e2e/…spec.ts</code> で実行できます。</p>
     </section>

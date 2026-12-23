@@ -14,5 +14,13 @@ export default defineConfig({
     include: ['tests/unit/**/*.test.{ts,tsx}'],
     environment: 'jsdom',
     setupFiles: ['tests/unit/setup.ts'],
+    coverage: {
+      // テストから読まれないファイルも 0% として数える（指定しないと、読まれたファイルだけになる）
+      include: ['src/**/*.{ts,tsx}'],
+      reporter: ['text', 'html'],
+      // 全体の目安（%）。下回ると npm run coverage の終了コードが 1 になるが、push とマージは止めない。フロントエンドでよく使われる
+      // 80（branches は 70〜75）に合わせ、functions だけは実測が 80 に届かないため 75 にしている
+      thresholds: { statements: 80, branches: 75, functions: 75, lines: 80 },
+    },
   },
 })

@@ -89,7 +89,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 | フィーチャー | 概要                                                                                      |
 | ------------ | ----------------------------------------------------------------------------------------- |
 | `blog/`      | 記事一覧・詳細・カテゴリ・タグ・検索・アーカイブ・ToC・シンタックスハイライト。アーカイブ・カテゴリ・タグ別一覧ページは `BlogListLayout` で共通化 |
-| `contact/`   | お問い合わせフォーム（react-hook-form）。`POST /api/contact` へ送信し Resend でメール配信 |
+| `contact/`   | お問い合わせフォーム（react-hook-form）。`POST /api/contact` へ送信し Resend でメール配信。実質使っていないため、フッター・PWA の `shortcuts`・404 の端末・マスコットの案内からはリンクも案内もしない（ページと API は残し、URL を知っていれば開ける） |
 | `hero/`      | トップページのヒーローセクション（スキルアイコンをランダム表示）。アニメーションは `motion` を `LazyMotion`（`domAnimation`）+ `m` で読み込む |
 | `agent-view/` | agent view（Markdown の生テキスト表示）の部品。`AgentView`（`<pre>` と操作ボタン）・`CopyMarkdownButton`・`ViewSwitcher`（human / agent の切り替え） |
 | `resume/`    | 職務経歴書ページ（`ResumeDocument`）の表示部品 |
@@ -138,7 +138,7 @@ Noto Sans JP と JetBrains Mono は `src/app/layout.tsx` で `next/font/google` 
 
 ## react-doctor
 
-`npx -y react-doctor@latest . --verbose --no-score` の指摘は 0 件を維持する（`--no-score` はスコアの API・共有 URL・クラッシュ報告に、プロジェクト名やスコアを送らないため）。誤検知・意図的なものは該当行の直前に `react-doctor-disable-next-line <rule> -- <理由>` を書いて抑制する（現在 9 箇所: `LoginForm` の callbackUrl、`DrawerOpenButton` の usePathname、`DrawerMenu` の閉じるアニメーションを待ってからの状態の更新、`Room` の flushSync、`credentialsSignIn.ts` の 401 を含む応答の読み取り、`offline/page.tsx` の a 要素、`site.ts` の `new URL`、`PageTop` / `DrawerMenu` のポータル先 `document.body`）。
+`npm run doctor`（`react-doctor . --verbose --no-score`。版は `package.json` で固定し、毎回最新を取る `npx react-doctor@latest` と、それを呼ぶ自分用の `/react-doctor` スキルは使わない）の指摘は 0 件を維持する（`--no-score` はスコアの API・共有 URL・クラッシュ報告に、プロジェクト名やスコアを送らないため。依存の名前と版は、脆弱性の照会で `firewall-api.socket.dev` に送られる）。誤検知・意図的なものは該当行の直前に `react-doctor-disable-next-line <rule> -- <理由>` を書いて抑制する（現在 9 箇所: `LoginForm` の callbackUrl、`DrawerOpenButton` の usePathname、`DrawerMenu` の閉じるアニメーションを待ってからの状態の更新、`Room` の flushSync、`credentialsSignIn.ts` の 401 を含む応答の読み取り、`offline/page.tsx` の a 要素、`site.ts` の `new URL`、`PageTop` / `DrawerMenu` のポータル先 `document.body`）。
 
 ## マスコット
 
@@ -224,7 +224,7 @@ e2e（`tests/e2e/feature/mascot/mascot.spec.ts`・`tests/e2e/guest/mascot.spec.t
 - 費用の上限: 確実な上限は、Anthropic Console でこのキーのワークスペースに設定する月の使用額の上限（spend limit）にする。上のレート制限はベストエフォートで、インスタンスが増えると素通りしうるため、費用の歯止めにはならない
 - モデルと呼び出し: `claude-haiku-5-5`、`output_config: { effort: 'low' }`、ストリーミングしない `messages.create`、`max_tokens: 1000`（`src/libs/chat/mascotPrompt.ts`。サーバーだけで読む）。`thinking`・`temperature`・`top_p`・`top_k`・assistant の prefill は送らない（Haiku 5.5 は既定で考える（adaptive thinking）。考えた分も `max_tokens` に数える）。クライアント（`@anthropic-ai/sdk`）はリクエストごとに作り、`timeout` 20 秒・`maxRetries` 1（既定の 10 分・2 回では待たせすぎるため）。返事は `type === 'text'` のブロックだけをつなげ、2000 文字（コードポイント。絵文字などのサロゲートペアの途中では切らない）で切る（次の送信の履歴が `assistant` の上限で 400 にならないように）。テキストが空（考えただけで `max_tokens` に達したなど）なら `stop_reason` をログに出して 502。テキストがあって `stop_reason === 'max_tokens'`（途中で切れた）なら、そのまま返して `console.warn` に残す
 - 拒否: `stop_reason === 'refusal'`（HTTP 200 で返る。Haiku にはサーバー側の代わりのモデルが無い）なら、決まったおわびの返事（`CHAT_REFUSAL_REPLY`）を返す
-- システムプロンプト（`MASCOT_SYSTEM_PROMPT`）: このサイトのマスコットとして、日本語で 2〜3 文、Markdown を使わずに答える。案内してよいのは、トップページ（ヒーロー・投稿・経験（スキル））、`/blog/`（本文も探す検索・ページ送り・サイドメニューのカテゴリー・タグ・年別アーカイブ）、`/contact/`、ヘッダー（メニュー・テーマの切り替え）とフッターだけ。記事の中身やサイトの持ち主の経歴・個人情報は知らないと答え、ページを作り上げない。職務経歴書（`/resume/`）には触れない（導線を隠しているため。「職務経歴書と agent view」の節。`tests/unit/app/api/chat.test.ts` で、プロンプトに `resume`・`職務経歴` が無いことを確かめる）
+- システムプロンプト（`MASCOT_SYSTEM_PROMPT`）: このサイトのマスコットとして、日本語で 2〜3 文、Markdown を使わずに答える。案内してよいのは、トップページ（ヒーロー・投稿・経験（スキル））、`/blog/`（本文も探す検索・ページ送り・サイドメニューのカテゴリー・タグ・年別アーカイブ）、`/room/`、ヘッダー（メニュー・テーマの切り替え）とフッターだけ。記事の中身やサイトの持ち主の経歴・個人情報は知らないと答え、ページを作り上げない。職務経歴書（`/resume/`）とお問い合わせ（`/contact/`）には触れない（導線を隠しているため。`tests/unit/app/api/chat.test.ts` で、プロンプトに `resume`・`職務経歴`・`contact`・`お問い合わせ` が無いことを確かめる）
 - エラー: 待てば直るかもしれない SDK のエラー（`RateLimitError`、`InternalServerError` とその子（`OverloadedError` の 529 など）、`RequestTimeoutError` の 408、`APIConnectionError` とタイムアウトの `APIConnectionTimeoutError`）は 502 `{ error: 'Failed to reply' }`。それ以外の SDK のエラー（キーの誤り 401・権限 403・リクエストの誤り 400・モデルが無い 404 など）は待っても直らないので 500 `{ error: 'Server misconfiguration' }`。`APIConnectionError` も `APIError` の子なので、一時的かどうかを先に判定する。SDK 以外のエラー（想定外）は 502。どれもクラスで見分け、メッセージの文字列では判定しない。ログには、API のエラーならクラス名・`status`・`error.type`・`request-id`、通信エラーならクラス名と原因のコード（`cause` を数段たどる。undici では `TypeError: fetch failed` の `cause` の `code`）だけを出す（メッセージには発言の中身が入りうるので出さない）
 - 環境変数 `ANTHROPIC_API_KEY`（必須）: 未設定のとき、`NODE_ENV` が `production` なら変数名だけをログに出して 500 `{ error: 'Server misconfiguration' }`。それ以外（開発サーバー）では、Claude API を呼ばずに決まったモックの返事（「（モックの返事）APIキーを設定すると、ここに本物の返事が出るよ。」と、最後の発言の先頭 30 文字）を返す（キーを用意する前に画面で動きを確かめるため）。どちらも、認証・検証・レート制限は先に通す。キーはリクエストのたびに読むので、キーの無い環境（Vercel Preview など）でもビルドは通る
 - テスト: ユニット（`tests/unit/app/api/chat.test.ts`）は `@anthropic-ai/sdk` を差し替え（エラーのクラスは本物を使う）、送る引数をそのまま比べる。e2e（`mascot.spec.ts` の「チャット」）は `/api/chat` を `page.route` で差し替え、体のクリック・キーボードのボタンから開く・返事が出る・話しているあいだは出かけない・Escape で閉じてフォーカスが戻る・429 の案内を確かめる。e2e のサーバーは `ANTHROPIC_API_KEY` を空にし（`NODE_ENV=production` なので 500）、本物の Claude API を呼ばない。本物の Claude API に送った確認はしていない（キーが無いため）
@@ -258,7 +258,7 @@ e2e（`tests/e2e/feature/mascot/mascot.spec.ts`・`tests/e2e/guest/mascot.spec.t
 
 ## PWA
 
-`src/app/manifest.ts` — `sitemap.ts` / `robots.ts` と同じファイル規約で `/manifest.webmanifest` を生成し、ホーム画面への追加・スタンドアロン起動を可能にする。`shortcuts` により、ホーム画面アイコン長押しメニューからブログ一覧・検索・スキル一覧・お問い合わせへ直接遷移できる。アイコンは `purpose: 'any'`（`icon-192.png` / `logo.png`）と `purpose: 'maskable'`（`icon-maskable-512.png`）を別ファイルに分けている。maskable用はOSのマスク形状（丸型・角丸など）で端が切り取られてもロゴが欠けないよう、セーフゾーン（中央80%円）内に収めた上で背景色（`background_color`）を全面に敷いた専用画像。マニフェスト本体と、そこが参照する `public/icon-192.png` / `public/icon-maskable-512.png` / `public/logo.png` は認証ミドルウェア（`src/proxy.ts` の `matcher`）から除外しており、未ログイン状態でも取得できる。`layout.tsx` の `viewport.themeColor` は OS のカラースキーム（`prefers-color-scheme`）に連動し、サイト内の Cookie ベースのテーマ切替とは独立している。
+`src/app/manifest.ts` — `sitemap.ts` / `robots.ts` と同じファイル規約で `/manifest.webmanifest` を生成し、ホーム画面への追加・スタンドアロン起動を可能にする。`shortcuts` により、ホーム画面アイコン長押しメニューからブログ一覧・検索・スキル一覧へ直接遷移できる。アイコンは `purpose: 'any'`（`icon-192.png` / `logo.png`）と `purpose: 'maskable'`（`icon-maskable-512.png`）を別ファイルに分けている。maskable用はOSのマスク形状（丸型・角丸など）で端が切り取られてもロゴが欠けないよう、セーフゾーン（中央80%円）内に収めた上で背景色（`background_color`）を全面に敷いた専用画像。マニフェスト本体と、そこが参照する `public/icon-192.png` / `public/icon-maskable-512.png` / `public/logo.png` は認証ミドルウェア（`src/proxy.ts` の `matcher`）から除外しており、未ログイン状態でも取得できる。`layout.tsx` の `viewport.themeColor` は OS のカラースキーム（`prefers-color-scheme`）に連動し、サイト内の Cookie ベースのテーマ切替とは独立している。
 
 `public/sw.js` は外部依存のない手書きの Service Worker で、`layout.tsx` のインラインスクリプト（テーマ初期化スクリプトと同じパターン）から登録される。スクリプトの中身は `src/libs/pwa/registerServiceWorker.ts` の `swRegisterScript`。登録に失敗してもページの表示は止めず、原因を追えるよう `console.warn` に残す（#85）。キャッシュは用途別に2系統に分離している。
 
@@ -277,13 +277,13 @@ Node.js のバージョンは 2 か所で決まる。ローカル（nvm など�
 
 ## 依存パッケージの install script（allowScripts）
 
-npm 11.20 は、`package.json` の `allowScripts` に無い依存パッケージの install script を**実行したうえで**警告を出す（`--strict-allow-scripts` ならエラー。npm の docs には「既定でブロック」とあるが、11.20.0 の実装は警告だけ）。`false` にしたパッケージの install script だけが実行されない。次の 3 つは install script が要らないので、`false` で明示的に拒否している（#67。`sass` の依存だった `@parcel/watcher` は、`sass` を削除したので外した。#113）。拒否する前はこれらの install script が実行されていた（ネイティブビルドやビルド済みバイナリのダウンロード）。
+npm 11.20 は、`package.json` の `allowScripts` に無い依存パッケージの install script を**実行したうえで**警告を出す（npm の docs には「既定でブロック」とあるが、11.20.0 の実装は警告だけ）。そのため `.npmrc` に `strict-allow-scripts=true` を書き、一覧に無いものがあれば実行する前に `ESTRICTALLOWSCRIPTS` のエラーで止める（手元・CI・Vercel の `npm install`・`npm ci` に効く）。`false` にしたパッケージの install script だけが実行されない。次の 3 つは install script が要らないので、`false` で明示的に拒否している（#67。`sass` の依存だった `@parcel/watcher` は、`sass` を削除したので外した。#113）。拒否する前はこれらの install script が実行されていた（ネイティブビルドやビルド済みバイナリのダウンロード）。
 
 - `@mongodb-js/zstd` — `just-bash` の optionalDependencies（zstd 圧縮のネイティブ実装）。`just-bash` は 404 ページのターミナル演出でブラウザ内だけで使い、ブラウザ用バンドルはこれを読み込まない（Node 用バンドルも遅延 import で、無くても落ちない）
 - `node-liblzma` — 同じく `just-bash` の optionalDependencies（xz 圧縮）。理由は `@mongodb-js/zstd` と同じ。macOS ではネイティブビルドに失敗して optional として外れるため、ローカルには入っておらず、`npm install-scripts deny` では指定できない（`package.json` を直接編集した）
 - `fsevents` — `vite`（Vitest）の optionalDependencies で macOS だけに入る。実際のパッケージには install script も `binding.gyp` も無く、ビルド済みの `fsevents.node` を同梱している。lockfile の `hasInstallScript: true` に由来する警告を消すための記録
 
-依存の更新で install script を持つパッケージが増えると、`npm install` で同じ警告が出るので、そのつど要否を確かめて `deny` か `approve` で記録する。ネイティブビルドを走らせないよう、`npm install-scripts approve --all` は使わない。`npm install-scripts prune`（インストールされていないパッケージの行を消す）は、Linux では `fsevents` が、macOS では `node-liblzma` が入らないため、実行するとその行が消える。prune の後は消えた行を戻す。
+依存の更新で install script を持つパッケージが増えると、`npm install` がこのエラーで止まるので、そのつど要否を確かめて `deny` か `approve` で記録する。ネイティブビルドを走らせないよう、`npm install-scripts approve --all` は使わない。`npm install-scripts prune`（インストールされていないパッケージの行を消す）は、Linux では `fsevents` が、macOS では `node-liblzma` が入らないため、実行するとその行が消える。prune の後は消えた行を戻す。
 
 ## 対象ブラウザ（browserslist）
 
@@ -296,6 +296,8 @@ Biome（`biome.json`）で lint とフォーマットを一元管理する。ESL
 ## テスト構成
 
 - **ユニットテスト**: Vitest + jsdom。`tests/unit/` 以下に配置。セットアップファイルは `tests/unit/setup.ts`。`vitest.config.mts` でタイムゾーンを本番（Vercel）と同じ UTC に固定している（日本時間のマシンでも、環境のタイムゾーンに依存する日付の整形を検出できるように。#113）。
+  - カバレッジ（`npm run coverage`。`@vitest/coverage-v8`）は `src/` の ts/tsx をすべて数え、テストから読まれないファイルは 0% になる。目安は全体に対する値で、`vitest.config.mts` の `thresholds` だけに置く（フロントエンドでよく使われる値に合わせ、functions だけは実測に合わせて低くしている）。下回ると `npm run coverage` が失敗する。`/pre-push` は値を参考として報告するだけで止めず、CI では測らない。
+  - e2e で通る画面は数に入らない。そのため、`RobotRenderer`（WebGL の描画）や、ほとんどの `page.tsx`・`layout.tsx` は、e2e で確かめていても 0% と出る。
 - **e2e テスト**: Playwright。`tests/e2e/` 以下に配置。手元では `.env.local` から `AUTH_USERNAME` / `AUTH_PASSWORD` を読み込む。CI（`.github/workflows/e2e.yml`）では、ジョブが実行ごとに作った値を使う（「Claude Code 自動化」の CI の節）。
   - `auth.setup.ts` でログインし、ストレージ状態を `playwright/.auth/storageState.json` に保存する。
   - ほとんどのテストプロジェクトは `setup` に依存し、そのストレージ状態を使用する。
@@ -304,3 +306,9 @@ Biome（`biome.json`）で lint とフォーマットを一元管理する。ESL
   - e2e 用サーバーの環境変数で `NODE_ENV=production`（dotenv で読み込んだ `.env.local` の値が引き継がれるとビルドが失敗するため）、`RESEND_API_KEY` を空（モックが外れても本物のメールを送らない）、`ANTHROPIC_API_KEY` を空（`page.route` の差し替えが外れても本物の Claude API を呼ばない）、`GA_ID`・`GTM_ID` を空（本番のアナリティクスにテストのページビューを送らない。外部スクリプトで load が遅れるのも防ぐ）、`NEXTAUTH_URL` を 3100 に上書きする。
   - `serviceWorkers: 'block'` を既定にしている。Service Worker がページを制御すると `page.route` のモックがすり抜け、実 API にリクエストが届くため（オフラインのテストのみ `test.use({ serviceWorkers: 'allow' })`）。
   - retries は使わない（不安定さを隠さない）。手元では失敗時に `trace: 'retain-on-failure'` でトレースを残す。CI（`CI` 環境変数があるとき）はトレースとスクリーンショットを取らず（公開リポジトリのため）、レポーターは `github`（PR の注釈）と `list`、`forbidOnly` で `test.only` の取り残しを失敗にする。
+- **Lighthouse**: `npm run lighthouse`（`playwright.lighthouse.config.ts`・`tests/lighthouse/scores.spec.ts`）。e2e のサーバー（本番ビルド + ポート 3100）とログイン（`auth.setup.ts`）を使い、主なページを既定のモバイル設定で 1 回ずつ測って表を出す。手元の `next start` の値で、Vercel 本番の値ではない。`npm run e2e` と CI には入らない。
+  - 合格ラインは `scores.spec.ts` の `PASS_SCORES`（分類ごと）に置き、ページごとの例外は `TARGETS` の `passScores` に、減点の理由になる audit と一緒に書く。下回ると、全ページの表とレポートを残したうえで失敗する。記事は最新の 1 件を測るため、合格ラインは公開中の全記事の最低点から決めている（Performance は揺れの分だけさらに下げる）。`-g` でページを絞ると合格ラインは判定しない。
+  - レポート（HTML・JSON）は `lighthouse-report/` に出し、実行のたびに空にする。ログイン後の画面が写るため、コミットも公開もしない。
+  - 計測するブラウザは `channel: 'chromium'`（新しい headless）。Playwright の既定の headless shell は WebGL を CPU で描き、three を使うページの TBT が本物の Chrome の数倍になる。
+  - ページごとに、空のプロファイルでブラウザを起動し直す。Lighthouse は計測の前に HTTP キャッシュと Service Worker を消すが、Cookie は消さないため、ログインしたまま初回の表示を測れる（`disableStorageReset` は指定しない）。
+  - Lighthouse を更新すると、点数の付け方が変わって合格ラインと合わなくなることがある。更新したら測り直して見直す。
