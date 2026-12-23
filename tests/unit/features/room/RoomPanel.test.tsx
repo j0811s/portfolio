@@ -3,13 +3,17 @@ import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatAnchor } from '@/src/features/mascot';
 import { RoomPanel } from '@/src/features/room/components/RoomPanel';
-import type { RoomPost, RoomSkillGroup } from '@/src/features/room/types';
+import type { RoomPanelKind, RoomPost, RoomSkillGroup } from '@/src/features/room/types';
 
 const anchor: ChatAnchor = { x: 200, y: 100, size: 80, viewport: { w: 1280, h: 736 } };
 
 const renderPanel = (
-  kind: 'pc' | 'skills',
-  data: { posts?: readonly RoomPost[]; skillGroups?: readonly RoomSkillGroup[] } = {}
+  kind: RoomPanelKind,
+  data: {
+    posts?: readonly RoomPost[];
+    pastPosts?: readonly RoomPost[];
+    skillGroups?: readonly RoomSkillGroup[];
+  } = {}
 ) => {
   const onClose = vi.fn();
   render(
@@ -17,6 +21,7 @@ const renderPanel = (
       kind={kind}
       anchor={anchor}
       posts={data.posts ?? []}
+      pastPosts={data.pastPosts ?? []}
       skillGroups={data.skillGroups ?? []}
       panelRef={createRef()}
       onClose={onClose}
@@ -53,6 +58,26 @@ describe('RoomPanel', () => {
     const dialog = screen.getByRole('dialog', { name: '本棚：スキル' });
     expect(within(dialog).queryByText('スキルはまだ並んでいません。')).not.toBeNull();
     expect(within(dialog).queryByRole('listitem')).toBeNull();
+  });
+
+  it('夢: 過去の投稿を 1 件出し、「別の夢を見る」で別の投稿に替える', () => {
+    renderPanel('dream', {
+      pastPosts: [
+        { id: 'p1', title: '昔の記事' },
+        { id: 'p2', title: 'もっと昔の記事' },
+      ],
+    });
+    const dialog = within(screen.getByRole('dialog', { name: '夢：過去の投稿' }));
+    const before = dialog.getByRole('link').textContent;
+    fireEvent.click(dialog.getByRole('button', { name: '別の夢を見る' }));
+    const after = dialog.getByRole('link').textContent;
+    expect([before, after].sort()).toEqual(['もっと昔の記事', '昔の記事']);
+  });
+
+  it('夢: 過去の投稿が 1 件なら、「別の夢を見る」を出さない', () => {
+    renderPanel('dream', { pastPosts: [{ id: 'p1', title: '昔の記事' }] });
+    expect(screen.getByRole('link', { name: '昔の記事' })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '別の夢を見る' })).toBeNull();
   });
 
   it('Escape と閉じるボタンで閉じる', () => {

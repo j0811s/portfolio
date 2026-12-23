@@ -114,7 +114,7 @@ describe('Room', () => {
   describe('WebGL2 が使えない（RobotRenderer.create が null）', () => {
     beforeEach(async () => {
       create.mockReturnValue(null);
-      render(<Room posts={[]} skillGroups={[]} />);
+      render(<Room posts={[]} pastPosts={[]} skillGroups={[]} />);
       await loadNavi();
     });
 
@@ -164,7 +164,7 @@ describe('Room', () => {
     });
     vi.resetModules();
     const { Room: FreshRoom } = await import('@/src/features/room/components/Room');
-    render(<FreshRoom posts={[]} skillGroups={[]} />);
+    render(<FreshRoom posts={[]} pastPosts={[]} skillGroups={[]} />);
     await loadNavi();
     // ほかのテストのために、読み込めるモックへ戻す（doUnmock だと本物の three を読み込んでしまう）
     vi.doMock('@/src/features/mascot/renderer/RobotRenderer', () => ({
@@ -185,7 +185,7 @@ describe('Room', () => {
       start: vi.fn(),
       dispose: vi.fn(),
     });
-    render(<Room posts={[]} skillGroups={[]} />);
+    render(<Room posts={[]} pastPosts={[]} skillGroups={[]} />);
     const talk = () => screen.getByRole('button', { name: 'ナビと話す' }) as HTMLButtonElement;
     expect(talk().disabled).toBe(true);
 
@@ -196,7 +196,7 @@ describe('Room', () => {
 
   it('吹き出しを閉じてすぐ（部屋が次に進む前に）もう一度調べても、吹き出しが開く', async () => {
     create.mockReturnValue(null);
-    render(<Room posts={[]} skillGroups={[]} />);
+    render(<Room posts={[]} pastPosts={[]} skillGroups={[]} />);
     await loadNavi();
     fireEvent.click(screen.getByRole('button', { name: '本棚を眺める' }));
     act(() => frame());
@@ -226,7 +226,7 @@ describe('Room', () => {
         dispose: vi.fn(),
         setPointer: vi.fn(),
       });
-      render(<Room posts={[]} skillGroups={[]} />);
+      render(<Room posts={[]} pastPosts={[]} skillGroups={[]} />);
       await loadNavi();
     };
     const framesUntil = (state: string) => {
@@ -325,7 +325,7 @@ describe('Room', () => {
 
     it('ナビを描けないとわかったら外し、中にあったフォーカスは部屋へ移す', async () => {
       create.mockReturnValue(null);
-      render(<Room posts={[]} skillGroups={[]} />);
+      render(<Room posts={[]} pastPosts={[]} skillGroups={[]} />);
       act(() => toggle().focus());
       await loadNavi();
 
@@ -365,7 +365,7 @@ describe('Room', () => {
 
     it('ダークでは、ナビのキャンバスのドットの下にある部屋の明かりを渡す', async () => {
       document.documentElement.dataset.theme = 'dark';
-      render(<Room posts={[]} skillGroups={[]} />);
+      render(<Room posts={[]} pastPosts={[]} skillGroups={[]} />);
       await loadNavi();
       frame();
 
@@ -377,7 +377,7 @@ describe('Room', () => {
 
     it('ライトでは明かりを渡さない（ナビは今までどおりの明るさ）。テーマを変えると渡す', async () => {
       document.documentElement.dataset.theme = 'light';
-      render(<Room posts={[]} skillGroups={[]} />);
+      render(<Room posts={[]} pastPosts={[]} skillGroups={[]} />);
       await loadNavi();
       frame();
       expect(lightOption()()).toBeNull();
@@ -392,7 +392,7 @@ describe('Room', () => {
 
   it('import() が終わる前に外れたら、レンダラーを作らず何も書かない', async () => {
     create.mockReturnValue({ dispose: vi.fn() });
-    const { unmount } = render(<Room posts={[]} skillGroups={[]} />);
+    const { unmount } = render(<Room posts={[]} pastPosts={[]} skillGroups={[]} />);
     const root = room();
     expect(root.dataset.navi).toBe('loading');
 

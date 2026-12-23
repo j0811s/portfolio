@@ -4,7 +4,7 @@ import { layoutRoom } from '@/src/features/room/libs/layout';
 import { RoomController, type RoomPose } from '@/src/features/room/libs/roomController';
 
 const layout = layoutRoom(640, 368);
-const env = { layout, instant: true, night: false };
+const env = { layout, instant: true, night: false, hasDreams: false };
 
 /** x に立っているナビの姿 */
 const standingAt = (x: number): RoomPose => {
@@ -49,7 +49,7 @@ describe('hitTest', () => {
   ])(
     '%s: 机の椅子に座っているナビは、見えている体だけがナビ（背もたれ・モニター・机の端は机）',
     (_, room) => {
-      const seated = new RoomController(0).update(0, { layout: room, instant: true, night: false });
+      const seated = new RoomController(0).update(0, { ...env, layout: room });
       const desk = room.furniture.find((f) => f.id === 'desk');
       if (!desk) throw new Error('机が無い');
       const { seat } = room;

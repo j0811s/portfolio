@@ -2,30 +2,78 @@
 
 import clsx from 'clsx';
 import Link from 'next/link';
-import { type CSSProperties, type KeyboardEvent, type RefObject, useId } from 'react';
+import { type CSSProperties, type KeyboardEvent, type RefObject, useId, useState } from 'react';
 import { type ChatAnchor, placeChatPanel, placementStyle } from '@/src/features/mascot';
 import { NAVI_CELLS } from '@/src/features/room/components/mountRoom';
+import { pickDream } from '@/src/features/room/libs/dream';
 import styles from '@/src/features/room/styles/RoomPanel.module.css';
-import type { RoomPost, RoomSkillGroup } from '@/src/features/room/types';
+import type { RoomPanelKind, RoomPost, RoomSkillGroup } from '@/src/features/room/types';
+
+const TITLES: Record<RoomPanelKind, string> = {
+  pc: 'パソコン：最新の投稿',
+  skills: '本棚：スキル',
+  dream: '夢：過去の投稿',
+};
+
+const LOOKS: Record<RoomPanelKind, string> = {
+  pc: styles.monitor,
+  skills: styles.bookcase,
+  dream: styles.dream,
+};
 
 type RoomPanelProps = {
-  /** pc: パソコン（最新の投稿）、skills: 本棚（スキル） */
-  kind: 'pc' | 'skills';
+  kind: RoomPanelKind;
   /** 吹き出しを置く元になる、ナビの位置と画面の大きさ（チャット欄と同じ） */
   anchor: ChatAnchor;
   posts: readonly RoomPost[];
+  /** 夢に出す、過去の投稿 */
+  pastPosts: readonly RoomPost[];
   skillGroups: readonly RoomSkillGroup[];
   /** 開いたときにフォーカスを移す先（ダイアログそのもの） */
   panelRef: RefObject<HTMLDialogElement | null>;
   onClose: () => void;
 };
 
+/** 夢に出てくる過去の投稿。開くたびに 1 件を選び、ボタンで別の投稿に替える */
+function Dream({ posts }: { posts: readonly RoomPost[] }) {
+  const [post, setPost] = useState(() => pickDream(posts, null, Math.random));
+  if (!post) return null;
+  return (
+    <div className={styles.dreamBody}>
+      <p>こんな夢を見た…</p>
+      {/* 別の夢に替えたとき、フォーカスはボタンに残るので、新しい投稿名を読み上げる */}
+      <p aria-live="polite">
+        <Link href={`/blog/${post.id}/`} className={styles.dreamLink}>
+          {post.title}
+        </Link>
+      </p>
+      {posts.length > 1 && (
+        <button
+          type="button"
+          className={styles.dreamNext}
+          onClick={() => setPost(pickDream(posts, post, Math.random))}
+        >
+          別の夢を見る
+        </button>
+      )}
+    </div>
+  );
+}
+
 /**
- * パソコン・本棚を調べたときに、ナビの頭の上に出す吹き出し（モーダルでないダイアログ）。
- * 置き方はチャット欄（MascotChat）と同じ。見た目は部屋の絵に合わせ、パソコンはモニター、本棚は本の並ぶ棚にする。
+ * パソコン・本棚を調べたとき・ベッドで眠らせたときに、ナビの頭の上に出す吹き出し（モーダルでないダイアログ）。
+ * 置き方はチャット欄（MascotChat）と同じ。見た目は部屋の絵に合わせ、パソコンはモニター、本棚は本の並ぶ棚、夢は雲にする。
  * Escape と閉じるボタンで閉じる（フォーカスを戻すのは Room）
  */
-export function RoomPanel({ kind, anchor, posts, skillGroups, panelRef, onClose }: RoomPanelProps) {
+export function RoomPanel({
+  kind,
+  anchor,
+  posts,
+  pastPosts,
+  skillGroups,
+  panelRef,
+  onClose,
+}: RoomPanelProps) {
   const titleId = useId();
   const placement = placeChatPanel(anchor);
   // 枠・棚板・しっぽを、部屋の絵の 1 ドットと同じ大きさで描く
@@ -46,18 +94,14 @@ export function RoomPanel({ kind, anchor, posts, skillGroups, panelRef, onClose 
       open
       tabIndex={-1}
       aria-labelledby={titleId}
-      className={clsx(
-        styles.panel,
-        kind === 'pc' ? styles.monitor : styles.bookcase,
-        placement.tailX !== null && styles.withTail
-      )}
+      className={clsx(styles.panel, LOOKS[kind], placement.tailX !== null && styles.withTail)}
       style={{ ...placementStyle(placement), ...dot }}
       onKeyDown={handleKeyDown}
       data-room-panel-dialog={kind}
     >
       <div className={styles.header}>
         <h2 id={titleId} className={styles.title}>
-          {kind === 'pc' ? 'パソコン：最新の投稿' : '本棚：スキル'}
+          {TITLES[kind]}
         </h2>
         <button type="button" className={styles.close} aria-label="閉じる" onClick={onClose}>
           <svg className={styles.cross} viewBox="0 0 5 5" aria-hidden="true">
@@ -66,7 +110,9 @@ export function RoomPanel({ kind, anchor, posts, skillGroups, panelRef, onClose 
         </button>
       </div>
       <div className={styles.body}>
-        {kind === 'pc' ? (
+        {kind === 'dream' ? (
+          <Dream posts={pastPosts} />
+        ) : kind === 'pc' ? (
           posts.length === 0 ? (
             <p className={styles.empty}>まだ投稿がありません。</p>
           ) : (

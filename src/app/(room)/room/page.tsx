@@ -15,11 +15,13 @@ export const metadata: Metadata = {
 
 /** パソコンに出す最新の投稿の数 */
 const LATEST_POSTS = 3;
+/** 1 回で取得する投稿の数（microCMS の limit の上限）。最新の投稿より前のものは、ベッドで見る夢に出す */
+const MAX_POSTS = 100;
 
 export default async function RoomPage() {
   // 一覧（/blog/）と同じく、並び順は microCMS の既定（公開日の新しい順）
   const [{ contents }, skills] = await Promise.all([
-    fetchBlogList('blog', { limit: LATEST_POSTS, fields: 'id,title' }),
+    fetchBlogList('blog', { limit: MAX_POSTS, fields: 'id,title' }),
     fetchSkillAll(),
   ]);
 
@@ -29,7 +31,11 @@ export default async function RoomPage() {
   return (
     <>
       <h1 className="sr-only">ナビの部屋</h1>
-      <RoomClient posts={posts} skillGroups={skillGroups} />
+      <RoomClient
+        posts={posts.slice(0, LATEST_POSTS)}
+        pastPosts={posts.slice(LATEST_POSTS)}
+        skillGroups={skillGroups}
+      />
     </>
   );
 }
