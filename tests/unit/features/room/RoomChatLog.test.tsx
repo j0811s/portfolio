@@ -89,9 +89,9 @@ describe('RoomChatLog', () => {
   beforeEach(() => {
     fetchMock = vi.fn().mockResolvedValue(respond(200, { reply: REPLY }));
     vi.stubGlobal('fetch', fetchMock);
-    vi.stubGlobal('matchMedia', () => ({
+    vi.stubGlobal('matchMedia', (query: string) => ({
       addEventListener: (_type: string, callback: () => void) => {
-        rotated = callback;
+        if (query === '(orientation: portrait)') rotated = callback;
       },
       removeEventListener: vi.fn(),
     }));
@@ -413,6 +413,19 @@ describe('RoomChatLog', () => {
       fireEvent.click(toggle(), { detail: 0 });
       act(() => rotated());
       expect(place()).toEqual({ left: 624, top: 552 });
+    });
+
+    it('つかんでいる最中に向きが変わったら、続けて動かしても右下のまま。離しても開閉しない', () => {
+      setup();
+      fireEvent.pointerDown(toggle(), { ...pointer, clientX: 100, clientY: 400 });
+      fireEvent.pointerMove(toggle(), { ...pointer, clientX: 0, clientY: 0 });
+      act(() => rotated());
+      expect(toggle().dataset.dragging).toBeUndefined();
+      fireEvent.pointerMove(toggle(), { ...pointer, clientX: 10, clientY: 10 });
+      fireEvent.pointerUp(toggle(), { ...pointer, clientX: 10, clientY: 10 });
+      fireEvent.click(toggle(), { detail: 1 });
+      expect(place()).toEqual({ left: 544, top: 388 });
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
     });
 
     it('部屋が狭くなったら内側へ寄せ、広がったら置いた場所に戻す', () => {

@@ -135,7 +135,7 @@
 
     /* 同じ文が開いたログにあり、ログの見出しに重なるので出さない */
     .expanded ~ [data-navi-bubble] {
-      display: none;
+      visibility: hidden;
     }
   }
 

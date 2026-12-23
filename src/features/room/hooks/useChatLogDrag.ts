@@ -84,12 +84,17 @@ export function useChatLogDrag({ logRef, roomRef, expanded }: ChatLogDragOptions
   useEffect(() => {
     const portrait = window.matchMedia('(orientation: portrait)');
     const reset = () => {
+      // つかんでいる最中なら離す（続きの move が、向きが変わる前の場所へ戻さないように）
+      grabRef.current = null;
+      logRef.current
+        ?.querySelector<HTMLElement>('[data-dragging]')
+        ?.removeAttribute('data-dragging');
       wantedRef.current = null;
       placeRef.current();
     };
     portrait.addEventListener('change', reset);
     return () => portrait.removeEventListener('change', reset);
-  }, []);
+  }, [logRef]);
 
   const moveTo = (corner: Point) => {
     wantedRef.current = corner;
