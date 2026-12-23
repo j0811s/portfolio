@@ -36,7 +36,6 @@
     font-size: 1rem;
     font-family: inherit;
     padding: 0.75em 1em;
-    /* FormInput と同じく、影だけでは境界が背景に対して 3:1 に届かないため枠線を出す（#132） */
     border: 1px solid var(--input-border);
     border-radius: 10px;
     box-shadow: var(--neumorphism-shadow-sm-hover);
