@@ -12,7 +12,7 @@
     /* 影だけでは境界が背景に対して 3:1 に届かないため、枠線を出す（--input-border の説明は index.css。#132） */
     border: 1px solid var(--input-border);
     border-radius: 10px;
-    box-shadow: var(--neumorphism-shadow-hover);
+    box-shadow: var(--neumorphism-shadow-sm-hover);
     width: 100%;
   }
 

@@ -144,7 +144,7 @@
     background-color: var(--bg-primary);
     border: 1px solid var(--input-border);
     border-radius: 10px;
-    box-shadow: var(--neumorphism-shadow-hover);
+    box-shadow: var(--neumorphism-shadow-sm-hover);
     resize: none;
   }
 

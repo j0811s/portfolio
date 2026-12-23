@@ -11,6 +11,8 @@
     max-width: 400px;
     margin: 0 auto;
     padding: 3rem;
+    /* カードの影（.u-neumorphism）を一段小さくする。大きい影は、背景に白と灰色のにじみが広がって見える */
+    --neumorphism-shadow: var(--neumorphism-shadow-sm);
   }
 
   .title {
