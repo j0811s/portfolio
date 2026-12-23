@@ -142,7 +142,7 @@ test.describe('調べる', () => {
   test('パソコン: 最新の投稿 3 件へのリンクが出て、Escape で閉じるとボタンへフォーカスが戻る', async ({
     page,
   }) => {
-    const button = page.getByRole('button', { name: 'パソコンを調べる' });
+    const button = page.getByRole('button', { name: 'パソコンをのぞく' });
     await button.focus();
     await page.keyboard.press('Enter');
 
@@ -169,7 +169,7 @@ test.describe('調べる', () => {
   });
 
   test('本棚: スキルの一覧が出て、閉じるボタンで閉じる', async ({ page }) => {
-    await page.getByRole('button', { name: '本棚を調べる' }).click();
+    await page.getByRole('button', { name: '本棚を眺める' }).click();
 
     const dialog = page.getByRole('dialog', { name: '本棚：スキル' });
     await expect(dialog).toBeVisible();
@@ -195,7 +195,7 @@ test.describe('調べる', () => {
 
   test('↑ で、立っている場所の家具を調べる（何も無ければ知らせる）', async ({ page }) => {
     const r = room(page);
-    await page.getByRole('button', { name: '本棚を調べる' }).click();
+    await page.getByRole('button', { name: '本棚を眺める' }).click();
     await page.keyboard.press('Escape');
     await r.focus();
     await page.keyboard.press('ArrowUp');
@@ -245,7 +245,7 @@ test.describe('調べられる家具の縁取り', () => {
     await expect(r).toHaveAttribute('data-room-highlight', 'none');
     await expect(stage).not.toHaveCSS('cursor', 'pointer');
 
-    await page.getByRole('button', { name: '本棚を調べる' }).hover();
+    await page.getByRole('button', { name: '本棚を眺める' }).hover();
     await expect(r).toHaveAttribute('data-room-highlight', 'shelf');
 
     // 部屋の外（ヘッダー）へ出たら、ボタンからでも家具からでも残らない
@@ -259,7 +259,7 @@ test.describe('調べられる家具の縁取り', () => {
 
   test('ボタンを押して調べたあと、閉じて別の場所へ歩くと縁取りが残らない', async ({ page }) => {
     const r = room(page);
-    await page.getByRole('button', { name: '本棚を調べる' }).click();
+    await page.getByRole('button', { name: '本棚を眺める' }).click();
     const dialog = page.getByRole('dialog', { name: '本棚：スキル' });
     await dialog.getByRole('button', { name: '閉じる' }).click();
     await expect(dialog).toHaveCount(0);
@@ -284,7 +284,7 @@ test.describe('調べられる家具の縁取り', () => {
     await page.mouse.click(floor.clientX, floor.clientY);
     await expect(r).toHaveAttribute('data-room-state', 'idle');
     await expect(r).toHaveAttribute('data-room-highlight', 'desk');
-    await expect(near(r).getByText(isMobile ? 'タップで調べる' : '↑ 調べる')).toBeVisible();
+    await expect(near(r).getByText(isMobile ? 'タップでのぞく' : '↑ のぞく')).toBeVisible();
 
     // 家具の無い床へ歩くと消える
     const empty = await emptyFloor(page, r);

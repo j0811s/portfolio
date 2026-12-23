@@ -77,9 +77,16 @@ function runOpenChat(deps: OpenChatDeps): void {
   deps.chatInputRef.current?.focus();
 }
 
+/** 家具の上の案内に出す動詞。上のボタンの文言とそろえる */
+const NEAR_VERBS: Partial<Record<FurnitureId, string>> = {
+  desk: 'のぞく',
+  shelf: '眺める',
+  bed: '眠る',
+};
+
 /** ナビが前に立っている家具の上に出す、調べ方の案内。キーボードとタッチの文を両方置き、CSS で片方だけ出す */
 function NearLabel({ near }: { near: NonNullable<NearFurniture> }) {
-  const verb = near.id === 'bed' ? '眠る' : '調べる';
+  const verb = NEAR_VERBS[near.id] ?? '調べる';
   return (
     <span className={styles.near} style={{ left: `${near.x}px`, top: `${near.y}px` }} data-near>
       <span className={styles.hintFine}>↑ {verb}</span>
@@ -202,7 +209,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
               data-examine="desk"
               onClick={() => runExamine(deps, 'desk')}
             >
-              パソコンを調べる
+              パソコンをのぞく
             </button>
             <button
               type="button"
@@ -210,7 +217,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
               data-examine="shelf"
               onClick={() => runExamine(deps, 'shelf')}
             >
-              本棚を調べる
+              本棚を眺める
             </button>
             <button
               type="button"

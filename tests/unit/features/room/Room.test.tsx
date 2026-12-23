@@ -122,7 +122,7 @@ describe('Room', () => {
       expect(create).toHaveBeenCalledTimes(1);
       expect(room().dataset.navi).toBe('unsupported');
       expect(screen.queryByRole('button', { name: 'ナビと話す' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'パソコンを調べる' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'パソコンをのぞく' })).toBeTruthy();
     });
 
     it('ナビがいるはずの場所をクリックしても話しかけず、その場所へ歩く', () => {
@@ -140,7 +140,7 @@ describe('Room', () => {
     });
 
     it('操作のボタンにフォーカスがあっても矢印キーで 1 回 1 歩ずつ歩き、Enter はボタンに任せる', () => {
-      const button = screen.getByRole('button', { name: '本棚を調べる' });
+      const button = screen.getByRole('button', { name: '本棚を眺める' });
       fireEvent.keyDown(room(), { key: 'ArrowRight' });
       frame();
       const x = Number(room().dataset.naviX);
@@ -198,7 +198,7 @@ describe('Room', () => {
     create.mockReturnValue(null);
     render(<Room posts={[]} skillGroups={[]} />);
     await loadNavi();
-    fireEvent.click(screen.getByRole('button', { name: '本棚を調べる' }));
+    fireEvent.click(screen.getByRole('button', { name: '本棚を眺める' }));
     act(() => frame());
     fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -268,7 +268,7 @@ describe('Room', () => {
       await openRoom();
       fireEvent.click(talkButton());
       framesUntil('chatting');
-      fireEvent.click(screen.getByRole('button', { name: 'パソコンを調べる' }));
+      fireEvent.click(screen.getByRole('button', { name: 'パソコンをのぞく' }));
       framesUntil('using');
 
       act(() => input().focus());
