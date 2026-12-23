@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetWarnOnce } from '@/src/features/mascot/libs/warnOnce';
 import { type FurnitureId, layoutRoom } from '@/src/features/room/libs/layout';
+import { furnitureOutline } from '@/src/features/room/renderer/paint';
 import { OUTLINE_COLOR, RoomArt } from '@/src/features/room/renderer/RoomArt';
 
 const layout = layoutRoom(320, 200);
@@ -36,8 +37,11 @@ describe('RoomArt', () => {
     /** 今キャンバスに出ている縁取りの画素の数（部屋全体を写し直すと消える） */
     let outlined = 0;
     let color = '';
+    /** 描いた縁取りの画素（キャンバスの座標） */
+    let dots: { x: number; y: number }[] = [];
     const setup = () => {
       outlined = 0;
+      dots = [];
       vi.stubGlobal(
         'ImageData',
         class {
@@ -50,10 +54,13 @@ describe('RoomArt', () => {
       const ctx = {
         fillStyle: '',
         putImageData: (...args: unknown[]) => {
-          if (args.length === 3) outlined = 0;
+          if (args.length !== 3) return;
+          outlined = 0;
+          dots = [];
         },
-        fillRect: () => {
+        fillRect: (x: number, y: number) => {
           outlined += 1;
+          dots.push({ x, y });
           color = ctx.fillStyle;
         },
       };
@@ -61,9 +68,28 @@ describe('RoomArt', () => {
         ctx as unknown as CanvasRenderingContext2D
       );
       const art = new RoomArt(document.createElement('canvas'));
-      return (ids: FurnitureId[], theme: 'light' | 'dark' = 'light', t: number | null = null) =>
-        art.draw(layout, frame, { theme, time: 'day' }, t, clock, ids);
+      return (
+        ids: FurnitureId[],
+        theme: 'light' | 'dark' = 'light',
+        t: number | null = null,
+        room = layout,
+        at = frame
+      ) => art.draw(room, at, { theme, time: 'day' }, t, clock, ids);
     };
+
+    it('部屋の位置（origin）だけずらして描き、部屋の大きさが変わったら新しい配置で縁取る', () => {
+      const draw = setup();
+      const shifted = (room: typeof layout, at: typeof frame) =>
+        furnitureOutline(room, 'bed').map((p) => ({ x: p.x + at.originX, y: p.y + at.originY }));
+      const at = { fullWidth: 340, fullHeight: 230, originX: 10, originY: 15 };
+      draw(['bed'], 'light', null, layout, at);
+      expect(dots).toEqual(shifted(layout, at));
+
+      const small = layoutRoom(200, 180);
+      const smallAt = { fullWidth: 210, fullHeight: 200, originX: 5, originY: 10 };
+      draw(['bed'], 'light', null, small, smallAt);
+      expect(dots).toEqual(shifted(small, smallAt));
+    });
 
     it('止まった絵（動きを減らす設定）でも、縁取りを付け外しする', () => {
       const draw = setup();

@@ -247,6 +247,26 @@ test.describe('調べられる家具の縁取り', () => {
 
     await page.getByRole('button', { name: '本棚を調べる' }).hover();
     await expect(r).toHaveAttribute('data-room-highlight', 'shelf');
+
+    // 部屋の外（ヘッダー）へ出たら、ボタンからでも家具からでも残らない
+    await page.mouse.move(400, 5);
+    await expect(r).toHaveAttribute('data-room-highlight', 'none');
+    await page.mouse.move(bed.clientX, bed.clientY);
+    await expect(r).toHaveAttribute('data-room-highlight', 'bed');
+    await page.mouse.move(400, 5);
+    await expect(r).toHaveAttribute('data-room-highlight', 'none');
+  });
+
+  test('ボタンを押して調べたあと、閉じて別の場所へ歩くと縁取りが残らない', async ({ page }) => {
+    const r = room(page);
+    await page.getByRole('button', { name: '本棚を調べる' }).click();
+    const dialog = page.getByRole('dialog', { name: '本棚：スキル' });
+    await dialog.getByRole('button', { name: '閉じる' }).click();
+    await expect(dialog).toHaveCount(0);
+    const floor = await emptyFloor(page, r);
+    await page.mouse.click(floor.clientX, floor.clientY);
+    await expect(r).toHaveAttribute('data-navi-x', String(floor.x));
+    await expect(r).toHaveAttribute('data-room-highlight', 'none');
   });
 
   test('ひとりで机にいるあいだは出さず、歩かせて家具の前で止まると縁取りと調べ方を出す', async ({
