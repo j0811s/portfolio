@@ -16,6 +16,7 @@ import { type RobotRenderer, useMascotFaces } from '@/src/features/mascot';
 import {
   mountRoom,
   type NaviState,
+  type NearFurniture,
   type PanelState,
 } from '@/src/features/room/components/mountRoom';
 import { NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
@@ -76,6 +77,17 @@ function runOpenChat(deps: OpenChatDeps): void {
   deps.chatInputRef.current?.focus();
 }
 
+/** ナビが前に立っている家具の上に出す、調べ方の案内。キーボードとタッチの文を両方置き、CSS で片方だけ出す */
+function NearLabel({ near }: { near: NonNullable<NearFurniture> }) {
+  const verb = near.id === 'bed' ? '眠る' : '調べる';
+  return (
+    <span className={styles.near} style={{ left: `${near.x}px`, top: `${near.y}px` }} data-near>
+      <span className={styles.hintFine}>↑ {verb}</span>
+      <span className={styles.hintCoarse}>タップで{verb}</span>
+    </span>
+  );
+}
+
 /**
  * ナビの部屋。横から見た部屋の断面にナビが住んでいて、歩かせたり家具を調べたり、話しかけたりできる。
  *
@@ -103,6 +115,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
   const [chatExpanded, setChatExpanded] = useState(false);
   const [navi, setNavi] = useState<NaviState>('loading');
   const [panel, setPanel] = useState<PanelState>(null);
+  const [near, setNear] = useState<NearFurniture>(null);
   const [status, setStatus] = useState('');
   const hintId = useId();
   const panelKind = panel?.kind ?? null;
@@ -133,6 +146,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
         examine: (id) => runExamine(deps, id),
         setStatus,
         setPanel,
+        setNear,
         setNavi,
         setRenderer: (renderer) => {
           rendererRef.current = renderer;
@@ -177,6 +191,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
           <div ref={naviRef} className={styles.navi}>
             <canvas ref={naviCanvasRef} className={styles.naviCanvas} />
           </div>
+          {near && <NearLabel near={near} />}
         </div>
         <fieldset className={styles.toolbar}>
           <legend className="sr-only">ナビへのお願い</legend>
@@ -184,6 +199,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
             <button
               type="button"
               className={styles.action}
+              data-examine="desk"
               onClick={() => runExamine(deps, 'desk')}
             >
               パソコンを調べる
@@ -191,11 +207,17 @@ export function Room({ posts, skillGroups }: RoomProps) {
             <button
               type="button"
               className={styles.action}
+              data-examine="shelf"
               onClick={() => runExamine(deps, 'shelf')}
             >
               本棚を調べる
             </button>
-            <button type="button" className={styles.action} onClick={() => runExamine(deps, 'bed')}>
+            <button
+              type="button"
+              className={styles.action}
+              data-examine="bed"
+              onClick={() => runExamine(deps, 'bed')}
+            >
               ベッドで眠る
             </button>
             {/* ナビが出るまでは押せない（場所だけ取っておき、出たときにボタンの並びを動かさない）。描けなければ出さない */}

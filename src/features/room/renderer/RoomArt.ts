@@ -1,5 +1,5 @@
 import { type Gain, warnOnce } from '@/src/features/mascot';
-import type { RoomLayout } from '@/src/features/room/libs/layout';
+import type { FurnitureId, RoomLayout } from '@/src/features/room/libs/layout';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
 import type { Theme } from '@/src/features/theme';
 import { applyLighting, type Light, lightingFor, lightSampler } from './lighting';
@@ -7,6 +7,7 @@ import {
   type AnimatedPart,
   animatedParts,
   type ClockTime,
+  furnitureOutline,
   paintSection,
   paintStatic,
 } from './paint';
@@ -22,6 +23,9 @@ export type RoomFrame = {
   originX: number;
   originY: number;
 };
+
+/** 家具の縁取りの色。壁と床のどちらでも見えるよう、暗い部屋では明るく、明るい部屋では濃くする */
+export const OUTLINE_COLOR: Record<Theme, string> = { light: '#b84600', dark: '#ffd9a0' };
 
 /**
  * 部屋の絵をキャンバスに描く。キャンバスは 1 ドット = 1 画素で、CSS で拡大して表示する（呼び出し側が大きさを決める）。
@@ -46,6 +50,10 @@ export class RoomArt {
   private frame: RoomFrame | null = null;
   /** 動きを減らす設定で、最後に描いた時計の分（同じなら描き直さない） */
   private stillKey = '';
+  /** 今縁取っている家具 */
+  private outlineKey = '';
+  /** 家具ごとの縁取りの画素（部屋の配置が変わるまで使い回す） */
+  private readonly outlines = new Map<FurnitureId, { x: number; y: number }[]>();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d');
@@ -54,18 +62,22 @@ export class RoomArt {
   }
 
   /**
-   * 描く。t は秒で、null なら止まった絵（動きを減らす設定）。
-   * 止まった絵は、部屋・テーマ・時刻・時計の分が変わったときだけ描き直す
+   * 描く。t は秒で、null なら止まった絵（動きを減らす設定）。highlighted の家具は、明かりを掛けた絵の上に縁取りを重ねる。
+   * 止まった絵は、部屋・テーマ・時刻・時計の分・縁取る家具が変わったときだけ描き直す
    */
   draw(
     layout: RoomLayout,
     frame: RoomFrame,
     scene: RoomScene,
     t: number | null,
-    clock: ClockTime
+    clock: ClockTime,
+    highlighted: readonly FurnitureId[]
   ): void {
     const ctx = this.ctx;
     if (!ctx) return;
+    const outlineKey = highlighted.join(':');
+    const outlineChanged = outlineKey !== this.outlineKey;
+    this.outlineKey = outlineKey;
     const key = [
       layout.width,
       layout.height,
@@ -79,15 +91,38 @@ export class RoomArt {
     if (key !== this.key || !this.base || !this.work || !this.lit) {
       this.frame = frame;
       this.rebuild(ctx, layout, scene, key, t, clock);
+      this.strokeOutlines(ctx, layout, frame, scene.theme, highlighted);
       return;
     }
     const still = `${clock.hour}:${clock.minute}`;
-    if (t === null && still === this.stillKey) return;
+    if (t === null && still === this.stillKey && !outlineChanged) return;
     this.stillKey = t === null ? still : '';
     for (const part of this.parts) this.paintPart(part, t, clock);
-    for (const part of this.parts) {
-      const b = part.box;
-      ctx.putImageData(this.lit, frame.originX, frame.originY, b.x, b.y, b.width, b.height);
+    if (outlineChanged) {
+      // 前の縁取りを消す
+      ctx.putImageData(this.lit, frame.originX, frame.originY);
+    } else {
+      for (const part of this.parts) {
+        const b = part.box;
+        ctx.putImageData(this.lit, frame.originX, frame.originY, b.x, b.y, b.width, b.height);
+      }
+    }
+    // 動く部分（モニター・植物など）を写し直したところも、もう一度縁取る
+    this.strokeOutlines(ctx, layout, frame, scene.theme, highlighted);
+  }
+
+  private strokeOutlines(
+    ctx: CanvasRenderingContext2D,
+    layout: RoomLayout,
+    frame: RoomFrame,
+    theme: Theme,
+    highlighted: readonly FurnitureId[]
+  ): void {
+    ctx.fillStyle = OUTLINE_COLOR[theme];
+    for (const id of highlighted) {
+      const outline = this.outlines.get(id) ?? furnitureOutline(layout, id);
+      this.outlines.set(id, outline);
+      for (const { x, y } of outline) ctx.fillRect(frame.originX + x, frame.originY + y, 1, 1);
     }
   }
 
@@ -111,6 +146,7 @@ export class RoomArt {
     const frame = this.frame ?? { fullWidth: width, fullHeight: height, originX: 0, originY: 0 };
     this.key = key;
     this.scene = scene;
+    this.outlines.clear();
     this.canvas.width = frame.fullWidth;
     this.canvas.height = frame.fullHeight;
     const base = new Raster(width, height);

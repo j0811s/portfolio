@@ -59,6 +59,8 @@ export type RoomPose = {
   panel: FurnitureAction | null;
   /** この行（部屋のドット）より下の体は、手前の椅子の背もたれに隠れる。null なら隠れない */
   coverY: number | null;
+  /** 立ち止まっているとき、↑ で調べられる家具（examine(null) の対象）。歩いている・家具を使っている・話しているときは null */
+  near: FurnitureId | null;
 };
 
 /** 操作が無いまま、ひとりで歩き出すまでの時間 */
@@ -370,13 +372,15 @@ export class RoomController {
       mark: drowsy ? 'question' : null,
       panel: null,
       coverY: null,
+      near: null,
     };
     switch (s.kind) {
       case 'walking':
       case 'stepping':
         return { ...base, facing: this.dir === 1 ? 2 : -2, walking: true };
       case 'idle':
-        return base;
+        // ひとりで過ごすあいだは idle を通らないので、操作で立ち止まったときだけになる
+        return { ...base, near: furnitureAt(layout, x)?.id ?? null };
       case 'chatting':
         return { ...base, facing: 0 };
       case 'sleeping':

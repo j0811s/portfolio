@@ -10,6 +10,7 @@ import {
 } from '@/src/features/mascot';
 import { BUBBLE_MAX_WIDTH, type NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
 import { talkSpot } from '@/src/features/room/libs/chatLogPlacement';
+import { highlightedFurniture } from '@/src/features/room/libs/highlight';
 import { hitTest } from '@/src/features/room/libs/hitTest';
 import { type FurnitureId, layoutRoom, type RoomLayout } from '@/src/features/room/libs/layout';
 import type { RoomController, RoomPose } from '@/src/features/room/libs/roomController';
@@ -39,6 +40,9 @@ export type NaviState = 'loading' | 'ready' | 'unsupported';
 /** 開いている吹き出し（パソコン・本棚）と、置く元になるナビの位置 */
 export type PanelState = { kind: 'pc' | 'skills'; anchor: ChatAnchor } | null;
 
+/** ナビが前に立っている家具と、「↑ 調べる」を出す位置（家具の上の真ん中。stage の左上からの CSS px） */
+export type NearFurniture = { id: FurnitureId; x: number; y: number } | null;
+
 export type RoomElements = {
   /** 部屋（フォーカスを受け、data-room-state などを書く） */
   root: HTMLElement;
@@ -66,6 +70,7 @@ export type RoomHooks = {
   examine: (id: FurnitureId | null) => void;
   setStatus: (status: string) => void;
   setPanel: (panel: PanelState) => void;
+  setNear: (near: NearFurniture) => void;
   setNavi: (navi: NaviState) => void;
   setRenderer: (renderer: RobotRenderer | null) => void;
 };
@@ -160,6 +165,12 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
   let naviCut = 0;
   let shownPanel: PanelState = null;
   let lastState = '';
+  let shownNear: NearFurniture = null;
+  /** 部屋の絵の上にあるマウスの位置（部屋のドット）。指すものは、ナビが動くので毎フレーム調べる */
+  let mouseDot: { x: number; y: number } | null = null;
+  /** マウス・フォーカスのある操作のボタンの家具 */
+  let hoveredButton: FurnitureId | null = null;
+  let focusedButton: FurnitureId | null = null;
 
   const measure = () => {
     stageRect = stage.getBoundingClientRect();
@@ -174,7 +185,14 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     el.art.style.height = `${scale.fullHeight * dotCss}px`;
     renderer?.setPxPerDot(scale.pxPerDot);
     naviLeft = Number.NaN;
+    mouseDot = null;
   };
+
+  /** 画面の座標を部屋のドットにする */
+  const toDot = (event: MouseEvent, rect: DOMRect) => ({
+    x: (event.clientX - rect.left) / dotCss - scale.originX,
+    y: (event.clientY - rect.top) / dotCss - scale.originY,
+  });
 
   /**
    * ナビの入れ物を、足の線が床・座面・マットレスにそろう位置へ動かす（部屋のドットにそろえる）。
@@ -252,6 +270,8 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
       p.panel === 'pc' || p.panel === 'skills' ? { kind: p.panel, anchor } : null;
     const changed =
       next?.kind !== shownPanel?.kind ||
+      // 閉じるボタン・Escape は Room が先に閉じるので、次のフレームまでに調べ直すと shownPanel と実際がずれる
+      (next && !hooks.panel()) ||
       (next && shownPanel && !sameChatAnchor(next.anchor, shownPanel.anchor));
     if (changed) {
       // 操作で吹き出しが閉じたとき、フォーカスが中にあれば部屋へ戻す（body に落とさない）
@@ -260,6 +280,28 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
       hooks.setPanel(next);
     }
     writeData(root, 'roomPanel', p.panel ?? 'none');
+  };
+
+  /** 前に立っている家具の「↑ 調べる」を出す・消す */
+  const syncNear = (p: RoomPose) => {
+    const f = layout.furniture.find((item) => item.id === p.near);
+    const next: NearFurniture = f
+      ? {
+          id: f.id,
+          x: (scale.originX + f.x + f.width / 2) * dotCss,
+          y: (scale.originY + f.y) * dotCss,
+        }
+      : null;
+    if (next?.id === shownNear?.id && next?.x === shownNear?.x && next?.y === shownNear?.y) return;
+    shownNear = next;
+    hooks.setNear(next);
+  };
+
+  /** マウスが指している家具。押せるもの（家具・ナビ）の上だけ、カーソルを指の形にする */
+  const syncPointer = (p: RoomPose): FurnitureId | null => {
+    const hit = mouseDot && hitTest(layout, p, mouseDot.x, mouseDot.y, naviState === 'ready');
+    writeData(stage, 'pointing', hit && hit.kind !== 'walk' ? 'true' : 'false');
+    return hit?.kind === 'examine' ? hit.id : null;
   };
 
   const readClock = (epoch: number) => {
@@ -285,7 +327,10 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     writeData(root, 'time', time);
     announce(p.state);
     syncPanel(p, anchor);
-    art.draw(layout, scale, { theme, time }, reduced ? null : now / 1000, clock);
+    syncNear(p);
+    const highlighted = highlightedFurniture(p, [syncPointer(p), hoveredButton, focusedButton]);
+    writeData(root, 'roomHighlight', highlighted.join(' ') || 'none');
+    art.draw(layout, scale, { theme, time }, reduced ? null : now / 1000, clock, highlighted);
   };
 
   let raf = 0;
@@ -338,16 +383,41 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     controller.activity(performance.now());
     renderer?.setPointer(event.clientX, event.clientY);
   };
+  const handleStagePointerMove = (event: PointerEvent) => {
+    // 指には「合わせる」が無い（タップのたびに一瞬光らせない）
+    if (event.pointerType !== 'touch') mouseDot = toDot(event, stageRect);
+  };
+  const handleStagePointerLeave = () => {
+    mouseDot = null;
+  };
+  /** 操作のボタン（data-examine）の家具 */
+  const buttonFurniture = (target: EventTarget | null): FurnitureId | null => {
+    const id = target instanceof HTMLElement ? target.dataset.examine : undefined;
+    return layout.furniture.find((f) => f.id === id)?.id ?? null;
+  };
+  const handlePointerOver = (event: PointerEvent) => {
+    hoveredButton = event.pointerType === 'touch' ? null : buttonFurniture(event.target);
+  };
+  const handlePointerLeave = () => {
+    hoveredButton = null;
+  };
+  const handleFocusIn = (event: FocusEvent) => {
+    // リングの出るフォーカスだけ（ボタンをクリックしたあとに縁取りを残さない）
+    const visible = event.target instanceof Element && event.target.matches(':focus-visible');
+    focusedButton = visible ? buttonFurniture(event.target) : null;
+  };
+  const handleFocusOut = () => {
+    focusedButton = null;
+  };
   const handleClick = (event: MouseEvent) => {
     if (!pose) return;
-    const rect = stage.getBoundingClientRect();
-    const hit = hitTest(
-      layout,
-      pose,
-      (event.clientX - rect.left) / dotCss - scale.originX,
-      (event.clientY - rect.top) / dotCss - scale.originY,
-      naviState === 'ready'
-    );
+    // 「タップで調べる」の文字は家具の外側（上）にあるので、当たり判定より先に見る
+    if (shownNear && event.target instanceof Element && event.target.closest('[data-near]')) {
+      hooks.examine(shownNear.id);
+      return;
+    }
+    const dot = toDot(event, stage.getBoundingClientRect());
+    const hit = hitTest(layout, pose, dot.x, dot.y, naviState === 'ready');
     hooks.setStatus('');
     if (hit.kind === 'navi') {
       hooks.openChat();
@@ -389,6 +459,12 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
   window.addEventListener('pointermove', handlePointerMove, { passive: true });
   window.addEventListener('resize', handleResize);
   stage.addEventListener('click', handleClick);
+  stage.addEventListener('pointermove', handleStagePointerMove, { passive: true });
+  stage.addEventListener('pointerleave', handleStagePointerLeave);
+  root.addEventListener('pointerover', handlePointerOver);
+  root.addEventListener('pointerleave', handlePointerLeave);
+  root.addEventListener('focusin', handleFocusIn);
+  root.addEventListener('focusout', handleFocusOut);
   reducedMotion.addEventListener('change', handleReducedMotion);
   document.addEventListener('visibilitychange', handleVisibility);
 
@@ -463,6 +539,12 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('resize', handleResize);
       stage.removeEventListener('click', handleClick);
+      stage.removeEventListener('pointermove', handleStagePointerMove);
+      stage.removeEventListener('pointerleave', handleStagePointerLeave);
+      root.removeEventListener('pointerover', handlePointerOver);
+      root.removeEventListener('pointerleave', handlePointerLeave);
+      root.removeEventListener('focusin', handleFocusIn);
+      root.removeEventListener('focusout', handleFocusOut);
       reducedMotion.removeEventListener('change', handleReducedMotion);
       document.removeEventListener('visibilitychange', handleVisibility);
       renderer?.dispose();

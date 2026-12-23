@@ -46,6 +46,11 @@ export class Raster {
     }
   }
 
+  /** この画素に何か描いたか */
+  isPainted(x: number, y: number): boolean {
+    return this.data[(y * this.width + x) * 4 + 3] !== 0;
+  }
+
   /** 画素の色（テスト用） */
   colorAt(x: number, y: number): Color {
     const i = (y * this.width + x) * 4;

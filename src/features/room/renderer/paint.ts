@@ -1,8 +1,8 @@
-import type { Furniture, RoomLayout } from '@/src/features/room/libs/layout';
+import type { Furniture, FurnitureId, RoomLayout } from '@/src/features/room/libs/layout';
 import { WINDOW_MARGIN } from '@/src/features/room/libs/layout';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
 import type { Light } from './lighting';
-import { type Box, type Color, type Raster, seeded } from './raster';
+import { type Box, type Color, Raster, seeded } from './raster';
 
 /** 部屋の色（光の計算の前の色。ダークのテーマでは lighting.ts が暗くする） */
 const C = {
@@ -634,6 +634,32 @@ export function paintStatic(r: Raster, layout: RoomLayout, time: TimeOfDay): Lig
   if (win)
     lights.push({ kind: 'win', x: win.x + win.width / 2, y: win.y + win.height / 2, r: 170 });
   return lights;
+}
+
+/**
+ * 調べられる家具の絵の形に沿った、1 ドットの縁取りの画素（絵のすぐ外側）。
+ * 椅子は、クリックすると机を調べるので、机に含める。飾りの家具・部屋に無い家具は空
+ */
+export function furnitureOutline(layout: RoomLayout, id: FurnitureId): { x: number; y: number }[] {
+  const item = find(layout, id);
+  if (!item || item.action === null) return [];
+  const shape = new Raster(layout.width, layout.height);
+  if (id === 'desk') {
+    drawDesk(shape, layout, item);
+    drawChair(shape, layout);
+  } else if (id === 'shelf') drawBookcase(shape, item, layout.backY);
+  else if (id === 'bed') drawBed(shape, layout, item);
+  const painted = (x: number, y: number) =>
+    x >= 0 && x < shape.width && y >= 0 && y < shape.height && shape.isPainted(x, y);
+  const outline: { x: number; y: number }[] = [];
+  for (let y = 0; y < shape.height; y++) {
+    for (let x = 0; x < shape.width; x++) {
+      if (painted(x, y)) continue;
+      if (painted(x - 1, y) || painted(x + 1, y) || painted(x, y - 1) || painted(x, y + 1))
+        outline.push({ x, y });
+    }
+  }
+  return outline;
 }
 
 /** 毎フレーム描き直す部分 */

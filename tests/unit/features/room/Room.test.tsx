@@ -194,6 +194,20 @@ describe('Room', () => {
     expect(talk().disabled).toBe(false);
   });
 
+  it('吹き出しを閉じてすぐ（部屋が次に進む前に）もう一度調べても、吹き出しが開く', async () => {
+    create.mockReturnValue(null);
+    render(<Room posts={[]} skillGroups={[]} />);
+    await loadNavi();
+    fireEvent.click(screen.getByRole('button', { name: '本棚を調べる' }));
+    act(() => frame());
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.keyDown(room(), { key: 'ArrowUp' });
+    act(() => frame());
+    expect(screen.getByRole('dialog', { name: '本棚：スキル' })).toBeTruthy();
+  });
+
   describe('チャットログ', () => {
     const toggle = () => screen.getByRole('button', { name: 'ナビとのチャット' });
     const input = () => screen.getByRole('textbox', { name: 'ナビに話しかける' });
