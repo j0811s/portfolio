@@ -1,0 +1,65 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { createRef } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import type { ChatAnchor } from '@/src/features/mascot';
+import { RoomPanel } from '@/src/features/room/components/RoomPanel';
+import type { RoomPost, RoomSkillGroup } from '@/src/features/room/types';
+
+const anchor: ChatAnchor = { x: 200, y: 100, size: 80, viewport: { w: 1280, h: 736 } };
+
+const renderPanel = (
+  kind: 'pc' | 'skills',
+  data: { posts?: readonly RoomPost[]; skillGroups?: readonly RoomSkillGroup[] } = {}
+) => {
+  const onClose = vi.fn();
+  render(
+    <RoomPanel
+      kind={kind}
+      anchor={anchor}
+      posts={data.posts ?? []}
+      skillGroups={data.skillGroups ?? []}
+      panelRef={createRef()}
+      onClose={onClose}
+    />
+  );
+  return { onClose };
+};
+
+describe('RoomPanel', () => {
+  it('パソコン: 投稿へのリンクを並べる', () => {
+    renderPanel('pc', { posts: [{ id: 'a1', title: '最初の記事' }] });
+    const dialog = screen.getByRole('dialog', { name: 'パソコン：最新の投稿' });
+    const link = within(dialog).getByRole('link', { name: '最初の記事' });
+    // テストでは next.config.js の trailingSlash が効かず、末尾の / を落とした href になる
+    expect(link.getAttribute('href')).toMatch(/^\/blog\/a1\/?$/);
+  });
+
+  it('パソコン: 投稿が無ければ、無いと知らせる（空のリストを出さない）', () => {
+    renderPanel('pc');
+    const dialog = screen.getByRole('dialog', { name: 'パソコン：最新の投稿' });
+    expect(within(dialog).queryByText('まだ投稿がありません。')).not.toBeNull();
+    expect(within(dialog).queryByRole('list')).toBeNull();
+  });
+
+  it('本棚: カテゴリーごとにスキルの名前を並べる', () => {
+    renderPanel('skills', { skillGroups: [{ category: 'フロントエンド', names: ['React'] }] });
+    const dialog = screen.getByRole('dialog', { name: '本棚：スキル' });
+    expect(within(dialog).queryByText('フロントエンド')).not.toBeNull();
+    expect(within(dialog).getByRole('listitem').textContent).toBe('React');
+  });
+
+  it('本棚: スキルが無ければ、無いと知らせる', () => {
+    renderPanel('skills');
+    const dialog = screen.getByRole('dialog', { name: '本棚：スキル' });
+    expect(within(dialog).queryByText('スキルはまだ並んでいません。')).not.toBeNull();
+    expect(within(dialog).queryByRole('listitem')).toBeNull();
+  });
+
+  it('Escape と閉じるボタンで閉じる', () => {
+    const { onClose } = renderPanel('pc');
+    const dialog = screen.getByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});

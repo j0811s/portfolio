@@ -2,7 +2,15 @@ import { createRef } from 'react';
 import { type ChatAnchor, sameChatAnchor } from '@/src/features/mascot/libs/chatPlacement';
 import type { ChatFaceEvent, FaceController } from '@/src/features/mascot/libs/faceController';
 import type { Point, Viewport } from '@/src/features/mascot/libs/placement';
-import type { TripController } from '@/src/features/mascot/libs/trip';
+
+/**
+ * 話す姿を切り替える状態機械（出かける流れの TripController・部屋の RoomController）。
+ * talk は話し始められたか（つままれているときなどは false で、欄を開かない）を返す
+ */
+export type ChatTalker = {
+  talk(now: number): boolean;
+  endTalk(now: number): void;
+};
 
 /**
  * Mascot（レンダラーの effect）とチャット欄（MascotTalk）をつなぐ。
@@ -10,7 +18,7 @@ import type { TripController } from '@/src/features/mascot/libs/trip';
  * - Mascot は家の位置が決まるたびに publish し、体のタップで open、ドラッグの始まりで dismiss を呼ぶ
  * - MascotTalk は useSyncExternalStore で欄の位置（開いていなければ null）を読み、ボタン・Escape・閉じるボタンで open・close を呼ぶ
  *
- * 開く・閉じると TripController の話す姿（talk・endTalk）を切り替え、閉じたら返事を待つ顔もやめる。
+ * 開く・閉じると状態機械（ChatTalker）の話す姿（talk・endTalk）を切り替え、閉じたら返事を待つ顔もやめる。
  * フォーカスは、開く前にフォーカスがあった要素へ戻す（ドラッグで閉じたときは戻さない）
  */
 export class MascotChatBridge {
@@ -24,7 +32,7 @@ export class MascotChatBridge {
   private readonly listeners = new Set<() => void>();
 
   constructor(
-    private readonly trip: TripController,
+    private readonly talker: ChatTalker,
     private readonly faces: FaceController
   ) {}
 
@@ -54,7 +62,7 @@ export class MascotChatBridge {
       this.inputRef.current?.focus();
       return;
     }
-    if (!this.latest || !this.trip.talk(performance.now())) return;
+    if (!this.latest || !this.talker.talk(performance.now())) return;
     const active = document.activeElement;
     this.opener = active instanceof HTMLElement && active !== document.body ? active : null;
     this.setAnchor(this.latest);
@@ -79,7 +87,7 @@ export class MascotChatBridge {
   private end(): HTMLElement | null {
     if (!this.anchor) return null;
     const now = performance.now();
-    this.trip.endTalk(now);
+    this.talker.endTalk(now);
     this.faces.request('chatCancel', now);
     const opener = this.opener;
     this.opener = null;

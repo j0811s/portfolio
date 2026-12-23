@@ -21,34 +21,48 @@ import {
   type MarkName,
 } from '@/src/features/mascot/libs/faces';
 import {
+  bodyTurn,
   cellsFor,
   devicePxPerDot,
   eyeOffset,
   type MascotSize,
   normalizePointer,
-  TURN_RAD_PER_STEP,
-  turnStep,
 } from '@/src/features/mascot/libs/grid';
 import { paletteFor } from '@/src/features/mascot/libs/palette';
+import type { NaviPose, PoseSource } from '@/src/features/mascot/libs/pose';
+import {
+  type DotLight,
+  lieTransform,
+  lyingLight,
+  shadeDots,
+} from '@/src/features/mascot/libs/shade';
 import { readSilhouette, type Silhouette, boltX } from '@/src/features/mascot/libs/silhouette';
-import type { TripController, TripPose } from '@/src/features/mascot/libs/trip';
 import { warnOnce } from '@/src/features/mascot/libs/warnOnce';
 import type { Theme } from '@/src/features/theme';
 
 /** RobotRenderer に渡す設定 */
 export type RobotRendererOptions = {
   size: MascotSize;
+  /**
+   * 1 ドットのデバイスピクセル数（整数）。省略すると devicePxPerDot(dpr)（約 2 CSS px）。
+   * ナビの部屋は、部屋を拡大して描くときに部屋と同じ大きさのドットで描く（setPxPerDot で変える）
+   */
+  pxPerDot?: number;
   theme: Theme;
   reducedMotion: boolean;
   faces: FaceController;
-  trip: TripController;
-  /** 毎回の描画で、今の家（画面の左下からキャンバスの左下までの CSS px）を渡す */
-  home: () => { x: number; y: number };
-  /** 毎回の描画で、マスコットが動ける画面の高さ（ヘッダーに覆われた分を除く。覗く高さの上限に使う）を渡す */
-  viewportH: () => number;
+  /**
+   * 描くたびに今の姿を返す（出かける流れ・部屋）。実際のキャンバスの CSS の大きさと動きを減らす設定を渡す。
+   * 返す姿の x・y の分だけ入れ物を動かすのは呼び出し側（同じ呼び出しの中で動かす）
+   */
+  pose: PoseSource;
+  /**
+   * 描くたびに、表示用キャンバスのドットごとの明かりを返す（ナビの部屋のダークのテーマ）。null・省略なら暗くしない。
+   * 掛けるのは体（体・足・耳のボルト・アンテナの棒・背中の通気口）だけで、顔の画面とその中身・アンテナの光・記号は
+   * 光るものとしてそのまま描く。渡すと毎フレーム画素を読むので、キャンバスを読み出し向け（willReadFrequently）にする
+   */
+  light?: () => DotLight | null;
   onFaceChange: (face: FaceName | 'sleep') => void;
-  /** 毎回の描画で、出かける流れの今の姿を渡す */
-  onTrip: (pose: TripPose) => void;
 };
 
 /** 画面に出す顔。'sleep' は目を閉じた線 */
@@ -70,6 +84,9 @@ const EYE_Y = 0.08;
 const FACE_Z = 0.53;
 const SCREEN_Y = 0.04;
 const FOOT_XS = [-0.28, 0.28] as const;
+/** 背中の通気口の幅と高さ（体の座標。背もたれに隠れない上の方に横に 3 本） */
+const BACK_VENT_W = 0.4;
+const BACK_VENT_YS = [0.26, 0.16, 0.06] as const;
 const ANTENNA_X = 0.35;
 /** 眠っているときの視線（見本の値） */
 const SLEEP_NY = 0.3;
@@ -134,13 +151,15 @@ export class RobotRenderer {
   private readonly antennaColor = new Color();
 
   private faces: FaceController;
-  private trip: TripController;
+  private readonly getPose: PoseSource;
+  private readonly getLight: (() => DotLight | null) | null;
   private onFaceChange: (face: ShownFace) => void;
-  private onTrip: (pose: TripPose) => void;
   private reducedMotion: boolean;
-  private colors = { dark: '', glow: '', dim: '' };
+  private colors = { dark: '', glow: '', dim: '', vent: '' };
 
   private size: MascotSize = 80;
+  /** 呼び出し側が決めた 1 ドットのデバイスピクセル数。null なら devicePxPerDot(dpr) */
+  private fixedPxPerDot: number | null = null;
   private cells = 0;
   private dpr = 1;
   private pxPerDot = 1;
@@ -150,21 +169,16 @@ export class RobotRenderer {
 
   private pointer: { x: number; y: number } | null = null;
   /**
-   * 家にいるときのキャンバスの中心（クライアント座標。フッターの持ち上げを含み、出かけている分とジャンプは含まない）。
-   * 毎フレーム測らないよう、大きさとウィンドウが変わったときに測り直す
+   * 基準の位置（setBase）にいるときのキャンバスの中心（クライアント座標。マスコットではフッターの持ち上げを含む。
+   * 姿のずれとジャンプは含まない）。毎フレーム測らないよう、大きさとウィンドウが変わったときに測り直す
    */
   private center = { cx: 0, cy: 0 };
-  /**
-   * position: fixed の入れ物が置かれる幅（CSS px）。:root の scrollbar-gutter: stable でスクロールバーの溝があると、
-   * innerWidth や html の clientWidth は溝を含むが、fixed の要素（入れ物・PageTop）は溝を除いた幅に置かれるため、html の offsetWidth を使う
-   */
-  private viewportW = 0;
-  private readonly getHome: () => { x: number; y: number };
-  private readonly getViewportH: () => number;
-  /** 入れ物を左下からずらしている量のうち、出かけている分とフッターの持ち上げを除いたもの（家。CSS px、右・上が正） */
+  /** 入れ物の基準の位置（マスコットでは家。CSS px、右・上が正）。姿のずれとフッターの持ち上げを除いたもの */
   private base = { x: 0, y: 0 };
-  /** 直近の描画で onTrip に渡した姿の、家からのずれ（CSS px、右・上が正） */
-  private tripOffset = { x: 0, y: 0 };
+  /** 直近の描画で受け取った姿の、基準の位置からのずれ（CSS px、右・上が正） */
+  private poseOffset = { x: 0, y: 0 };
+  /** 直近の描画の、立ち姿の足の下端の行（含まない。キャンバスの上から数えたドット）。描く前は 40 ドットで 36 の目安 */
+  private footRow: number | null = null;
   /** ジャンプでキャンバス要素を上へ動かしている量（CSS px） */
   private liftCss = 0;
   private jumpAt: number | null = null;
@@ -192,11 +206,9 @@ export class RobotRenderer {
     this.gl = gl;
     this.renderer = renderer;
     this.faces = options.faces;
-    this.trip = options.trip;
-    this.getHome = options.home;
-    this.getViewportH = options.viewportH;
+    this.getPose = options.pose;
+    this.getLight = options.light ?? null;
     this.onFaceChange = options.onFaceChange;
-    this.onTrip = options.onTrip;
     this.reducedMotion = options.reducedMotion;
 
     renderer.setPixelRatio(1);
@@ -218,14 +230,19 @@ export class RobotRenderer {
     window.addEventListener('resize', this.handleResize);
 
     this.applyTheme(options.theme);
+    this.fixedPxPerDot = options.pxPerDot ?? null;
     this.applySize(options.size);
   }
 
   /** レンダラーを作る。WebGL が使えなければ null を返す（console.warn は 1 回だけ） */
   static create(canvas: HTMLCanvasElement, options: RobotRendererOptions): RobotRenderer | null {
-    const ctx = canvas.getContext('2d');
+    // 明かりを掛けるときは毎フレーム getImageData で読むので、読み出し向けにする（左下のマスコットは今までどおり）
+    const settings: CanvasRenderingContext2DSettings = {
+      willReadFrequently: options.light !== undefined,
+    };
+    const ctx = canvas.getContext('2d', settings);
     const lieCanvas = document.createElement('canvas');
-    const lieCtx = lieCanvas.getContext('2d');
+    const lieCtx = lieCanvas.getContext('2d', settings);
     if (!ctx || !lieCtx) {
       warnRenderer('2D キャンバスが使えないため表示しません');
       return null;
@@ -257,6 +274,14 @@ export class RobotRenderer {
   }
 
   /**
+   * 足の下端の線（キャンバスの上から数えたドット。立ち姿の足のすぐ下の行）。寝転んだ姿もこの線に体の下端がそろう。
+   * 部屋では、この線を床・椅子の座面・マットレスの上面に合わせて置く。まだ描いていなければ大きさからの目安
+   */
+  footLine(): number {
+    return this.footRow ?? Math.round(this.cells * 0.9);
+  }
+
+  /**
    * 表示用キャンバスの CSS の大きさ（px）。1 ドットを整数のデバイスピクセルにするため、
    * 小数の dpr では名目の大きさ（80 / 60）と違う（dpr 1.25 では 96 / 72）。家を画面に収める計算に使う
    */
@@ -270,6 +295,14 @@ export class RobotRenderer {
   setSize(size: MascotSize): void {
     if (this.disposed) return;
     this.applySize(size);
+    this.redraw();
+  }
+
+  /** 1 ドットのデバイスピクセル数を変える（ナビの部屋の拡大）。null なら devicePxPerDot(dpr) に戻す */
+  setPxPerDot(pxPerDot: number | null): void {
+    if (this.disposed || pxPerDot === this.fixedPxPerDot) return;
+    this.fixedPxPerDot = pxPerDot;
+    this.applySize(this.size);
     this.redraw();
   }
 
@@ -352,15 +385,15 @@ export class RobotRenderer {
     this.measureCenter();
   };
 
-  /** 今のキャンバスの中心（クライアント座標）。出かけている分のずれを含み、ジャンプは含まない */
+  /** 今のキャンバスの中心（クライアント座標）。姿のずれ（出かけている分など）を含み、ジャンプは含まない */
   centerOnScreen(): { cx: number; cy: number } {
-    return { cx: this.center.cx + this.tripOffset.x, cy: this.center.cy - this.tripOffset.y };
+    return { cx: this.center.cx + this.poseOffset.x, cy: this.center.cy - this.poseOffset.y };
   }
 
   /**
-   * 入れ物の家の位置を伝える。Mascot が transform を書くのと同じ呼び出しで呼ぶ。
-   * 測ってある中心は前の家の位置の入れ物から測ったものなので、動いた分だけずらす
-   * （測り直さなくても、家を動かした直後から centerOnScreen が合う）
+   * 入れ物の基準の位置（マスコットでは家、部屋ではナビの立つ位置）を伝える。入れ物の transform を書くのと同じ呼び出しで呼ぶ。
+   * 測ってある中心は前の位置の入れ物から測ったものなので、動いた分だけずらす
+   * （測り直さなくても、入れ物を動かした直後から centerOnScreen が合う）
    */
   setBase(x: number, y: number): void {
     this.center = {
@@ -378,12 +411,11 @@ export class RobotRenderer {
 
   private measureCenter(): void {
     // getBoundingClientRect は transform を含むので、ジャンプ中に測ってもジャンプしていない位置にする。
-    // 入れ物は onTrip で受け取った姿の分だけ動かされている（Mascot が translate を書く）ので、その分も引いて家の位置にする
-    this.viewportW = document.documentElement.offsetWidth;
+    // 入れ物は直近の姿の分だけ動かされている（呼び出し側が translate を書く）ので、その分も引いて基準の位置にする
     const rect = this.canvas.getBoundingClientRect();
     this.center = {
-      cx: rect.left + rect.width / 2 - this.tripOffset.x,
-      cy: rect.top + rect.height / 2 + this.liftCss + this.tripOffset.y,
+      cx: rect.left + rect.width / 2 - this.poseOffset.x,
+      cy: rect.top + rect.height / 2 + this.liftCss + this.poseOffset.y,
     };
   }
 
@@ -438,6 +470,7 @@ export class RobotRenderer {
       dark: palette.dark,
       glow: palette.glow,
       dim: `#${this.glowColor.clone().lerp(screen, 0.7).getHexString()}`,
+      vent: `#${new Color(palette.body).lerp(new Color(palette.dark), 0.5).getHexString()}`,
     };
   }
 
@@ -447,7 +480,7 @@ export class RobotRenderer {
     this.cells = cells;
     const dpr = window.devicePixelRatio || 1;
     this.dpr = dpr;
-    this.pxPerDot = devicePxPerDot(dpr);
+    this.pxPerDot = this.fixedPxPerDot ?? devicePxPerDot(dpr);
     this.unit = VIEW_HEIGHT / cells;
 
     // 1 ドットを整数のデバイスピクセルにするため、CSS の大きさは描画バッファ ÷ dpr にする
@@ -499,10 +532,11 @@ export class RobotRenderer {
   }
 
   /** 視線（−1〜1）。眠り・覗く・決まった向き・ポインターの順に決める */
-  private gaze(t: number, pose: TripPose, sleeping: boolean): { nx: number; ny: number } {
+  private gaze(t: number, pose: NaviPose, sleeping: boolean): { nx: number; ny: number } {
     if (sleeping) return { nx: 0, ny: SLEEP_NY };
     if (this.reducedMotion) return { nx: 0, ny: 0 };
     if (pose.lookAround) return LOOK_AROUND[Math.floor(t / LOOK_STEP_S) % LOOK_AROUND.length];
+    if (pose.facing === 'back') return { nx: 0, ny: 0 };
     if (pose.facing !== null) return { nx: pose.facing / 2, ny: 0 };
     if (!this.pointer) return { nx: 0, ny: 0 };
     return normalizePointer(this.pointer.x, this.pointer.y, this.centerOnScreen(), {
@@ -515,16 +549,9 @@ export class RobotRenderer {
     const { ctx, cells, pxPerDot: s, reducedMotion: reduced } = this;
     const t = now / 1000;
 
-    const pose = this.trip.update(now, {
-      viewportW: this.viewportW,
-      viewportH: this.getViewportH(),
-      // 名目の大きさではなく実際のキャンバスの大きさ（小数の dpr でも外へ出きり、覗く量も 5/8 にそろう）
-      size: this.cssSize(),
-      reduced,
-      home: this.getHome(),
-    });
-    this.tripOffset = { x: pose.x, y: pose.y };
-    this.onTrip(pose);
+    // 名目の大きさではなく実際のキャンバスの大きさ（小数の dpr でも外へ出きり、覗く量も 5/8 にそろう）
+    const pose = this.getPose(now, { size: this.cssSize(), reduced });
+    this.poseOffset = { x: pose.x, y: pose.y };
 
     // FaceController の表情があるときはそちらを優先する（表情のきっかけで操作が記録され、起きるため）
     const controlled = this.faces.current(now);
@@ -550,14 +577,12 @@ export class RobotRenderer {
     let bodyOff = jumpSin > 0 || lying ? 0 : bob;
     let feetOff: readonly [number, number] = [0, 0];
     if (walking) {
-      const leftUp =
-        Math.floor(t / (pose.state === 'held' ? STRUGGLE_STEP_S : WALK_STEP_S)) % 2 === 1;
+      const leftUp = Math.floor(t / (pose.struggling ? STRUGGLE_STEP_S : WALK_STEP_S)) % 2 === 1;
       bodyOff = -1;
       feetOff = leftUp ? [-2, -1] : [-1, -2];
     }
 
-    const step = sleeping || lying || reduced ? 0 : (pose.facing ?? turnStep(nx));
-    const rotY = step * TURN_RAD_PER_STEP;
+    const { step, rotY, back } = bodyTurn(pose, nx, sleeping || reduced);
     this.robot.rotation.y = rotY;
     this.robot.updateMatrixWorld(true);
 
@@ -594,6 +619,7 @@ export class RobotRenderer {
       leftCol = Math.min(leftCol, x);
       rightCol = Math.max(rightCol, x + footW);
     });
+    this.footRow = footBottom + 1;
 
     // 耳のボルト: 正面は体の端の外側（体の後ろ）、横向きは見えている側面の中央（体の上）
     const boltW = this.dots(0.08);
@@ -628,16 +654,37 @@ export class RobotRenderer {
     target.drawImage(this.glCanvas, 0, 0, cells, cells, 0, bodyOff * s, cells * s, cells * s);
     if (turned) for (const b of bolts) put(b.x, b.y, boltW, boltH, this.colors.dark);
 
-    // アンテナ: 体のてっぺんから棒と光を立てる
+    // アンテナ: 体のてっぺんから棒と光を立てる（光は明かりを掛けたあとに描く）
     const col = Math.floor(this.toCell(ANTENNA_X, 0.52, 0).x);
     const top = silhouette.topRow(col) ?? cells;
     const stickLen = this.dots(0.2);
     let lamp = this.dots(0.17);
     if (lamp % 2 === 0) lamp += 1;
+    put(col, top - stickLen, 1, stickLen, this.colors.dark);
+    rightCol = Math.max(rightCol, col - (lamp - 1) / 2 + lamp);
+
+    // 背中を見せるときは、顔の画面が体の向こう側に隠れるので、背中の通気口を描く（体と一緒に屈伸する）
+    if (back) {
+      const w = this.dots(BACK_VENT_W);
+      for (const vy of BACK_VENT_YS) {
+        const q = this.toCell(0, vy, -FACE_Z);
+        put(Math.round(q.x - w / 2), Math.round(q.y), w, 1, this.colors.vent);
+      }
+    }
+
+    // 寝転ぶときに、回した絵の下端（立ち姿の左端の列）を立ち姿の足の下端の行にそろえるため、下げるドット数
+    const shift = footBottom + 1 + leftCol - cells;
+
+    // 部屋の明かりを、ここまでに描いた体にだけ掛ける。顔の画面は光るので、掛けたあとに画面だけを描き直す
+    const light = this.getLight?.() ?? null;
+    if (light) {
+      this.shade(target, lying ? lyingLight(light, cells, shift) : light);
+      if (!back) this.drawScreen(target, bodyOff);
+    }
+
     const pulse = (Math.sin(t * (sleeping ? 1.0 : 2.2)) + 1) / 2;
     const on = reduced ? 1 : MathUtils.smoothstep(pulse, 0.4, 0.6);
     this.antennaColor.copy(this.antennaOffColor).lerp(this.glowColor, sleeping ? on * 0.6 : on);
-    put(col, top - stickLen, 1, stickLen, this.colors.dark);
     put(
       col - (lamp - 1) / 2,
       top - stickLen - lamp,
@@ -645,42 +692,42 @@ export class RobotRenderer {
       lamp,
       `#${this.antennaColor.getHexString()}`
     );
-    rightCol = Math.max(rightCol, col - (lamp - 1) / 2 + lamp);
 
-    // 顔の画面の中身
-    if (shown === 'eyes' || shown === 'sleep') {
-      const blink = !reduced && !sleeping && t % BLINK_PERIOD_S < BLINK_S;
-      const w = this.dots(0.12);
-      const h = sleeping || blink ? 1 : Math.max(2, this.dots(0.18));
-      const offset = eyeOffset(nx, ny);
-      const dy = offset.y - (sleeping ? SLEEP_EYE_DROP : 0);
-      for (const ex of EYE_XS) {
-        const q = this.toCell(ex + offset.x, EYE_Y + dy, FACE_Z);
-        put(Math.round(q.x - w / 2), Math.round(q.y - h / 2), w, h, this.colors.glow);
-      }
-    } else {
-      const bitmap =
-        shown === 'loading'
-          ? loadingBitmap(reduced ? 'all' : ((Math.floor(now / LOADING_STEP_MS) % 3) as 0 | 1 | 2))
-          : FACE_BITMAPS[shown];
-      const center = this.toCell(0, SCREEN_Y, FACE_Z);
-      const x0 = Math.round(center.x - bitmap[0].length / 2);
-      const y0 = Math.round(center.y - bitmap.length / 2);
-      bitmap.forEach((row, y) => {
-        for (let x = 0; x < row.length; x++) {
-          const c = row[x];
-          if (c === '#') put(x0 + x, y0 + y, 1, 1, this.colors.glow);
-          else if (c === 'o') put(x0 + x, y0 + y, 1, 1, this.colors.dim);
+    // 顔の画面の中身（背中を見せるときは、画面が体の向こう側にあるので描かない）
+    if (!back) {
+      if (shown === 'eyes' || shown === 'sleep') {
+        const blink = !reduced && !sleeping && t % BLINK_PERIOD_S < BLINK_S;
+        const w = this.dots(0.12);
+        const h = sleeping || blink ? 1 : Math.max(2, this.dots(0.18));
+        const offset = eyeOffset(nx, ny);
+        const dy = offset.y - (sleeping ? SLEEP_EYE_DROP : 0);
+        for (const ex of EYE_XS) {
+          const q = this.toCell(ex + offset.x, EYE_Y + dy, FACE_Z);
+          put(Math.round(q.x - w / 2), Math.round(q.y - h / 2), w, h, this.colors.glow);
         }
-      });
+      } else {
+        const bitmap =
+          shown === 'loading'
+            ? loadingBitmap(
+                reduced ? 'all' : ((Math.floor(now / LOADING_STEP_MS) % 3) as 0 | 1 | 2)
+              )
+            : FACE_BITMAPS[shown];
+        const center = this.toCell(0, SCREEN_Y, FACE_Z);
+        const x0 = Math.round(center.x - bitmap[0].length / 2);
+        const y0 = Math.round(center.y - bitmap.length / 2);
+        bitmap.forEach((row, y) => {
+          for (let x = 0; x < row.length; x++) {
+            const c = row[x];
+            if (c === '#') put(x0 + x, y0 + y, 1, 1, this.colors.glow);
+            else if (c === 'o') put(x0 + x, y0 + y, 1, 1, this.colors.dim);
+          }
+        });
+      }
     }
 
     if (lying) {
-      // 中心で −90 度回して写す（頭が左）。バッファの列 c は表示の行 cells − 1 − c、行 r は列 r になる。
-      // 回した絵の下端（立ち姿の左端の列）が、立ち姿の足の下端の行にそろうよう shift ドット下げる。
-      // 行列の成分を整数にして、1 ドット = 整数デバイスピクセルのまま写す
-      const shift = footBottom + 1 + leftCol - cells;
-      ctx.setTransform(0, -1, 1, 0, 0, (cells + shift) * s);
+      // 中心で −90 度回し（頭が左）、回した絵の下端が立ち姿の足の下端の行にそろうよう shift ドット下げて写す
+      ctx.setTransform(...lieTransform(cells, shift, s));
       ctx.drawImage(this.lieCanvas, 0, 0);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       // 寝転んでいても、ほかの表情（テーマ切替のびっくりなど）を見せているあいだは Z を出さない
@@ -696,6 +743,26 @@ export class RobotRenderer {
       // 記号は向いている側の上に出す（右の端から内側を向いて覗くとき、右上だと画面の外になるため）
       this.drawMark(pose.mark, t, bodyOff, step < 0);
     }
+  }
+
+  /** target に描いたもの（体）に、ドットごとの明かりを掛ける */
+  private shade(target: CanvasRenderingContext2D, light: DotLight): void {
+    const { width, height } = target.canvas;
+    const image = target.getImageData(0, 0, width, height);
+    shadeDots(image.data, width, height, this.pxPerDot, light);
+    target.putImageData(image, 0, 0);
+  }
+
+  /**
+   * 顔の画面だけを描き直す。体は色を書かずに奥行きだけを書いて描き、体に隠れる部分は描かない
+   * （体を描いたときと同じ形になる。描いた直後の同じタスクの中なら、WebGL のキャンバスから写せる）
+   */
+  private drawScreen(target: CanvasRenderingContext2D, bodyOff: number): void {
+    const { cells, pxPerDot: s } = this;
+    this.bodyMaterial.colorWrite = false;
+    this.renderer.render(this.scene, this.camera);
+    this.bodyMaterial.colorWrite = true;
+    target.drawImage(this.glCanvas, 0, 0, cells, cells, 0, bodyOff * s, cells * s, cells * s);
   }
 
   /**

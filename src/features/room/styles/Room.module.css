@@ -1,0 +1,139 @@
+/* レイヤーの順番。本番ビルドで CSS がまとめられ、このファイルが index.css より先に読み込まれても順番を保つため（index.css と同じ並び） */
+@layer reset, variables, base, components, feature, page, utilities, overwrite;
+
+@layer feature {
+  /* 部屋（ヘッダーの下の高さいっぱい）。矢印キーを受けるためフォーカスでき、リングは内側に出す（外側は main で切れる） */
+  .room {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background-color: var(--bg-primary);
+  }
+
+  .room:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: -3px;
+  }
+
+  /* 部屋の絵とナビ。クリックで歩かせ・調べ・話しかける */
+  .stage {
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 1 ドット = 1 画素の絵を、整数のデバイスピクセルに拡大する（大きさは Room が style に書く） */
+  .art {
+    position: absolute;
+    top: 0;
+    left: 0;
+    image-rendering: pixelated;
+  }
+
+  /* ナビの入れ物。位置は Room が transform に書く（部屋のドットにそろえる） */
+  .navi {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
+
+  .naviCanvas {
+    display: block;
+  }
+
+  /* WebGL2 が使えないときは、ナビを出さない（部屋とボタンは使える） */
+  .room[data-navi="unsupported"] .navi {
+    display: none;
+  }
+
+  /* 操作のボタン（部屋の上の端）。fieldset の枠と余白を消す */
+  .toolbar {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  .action {
+    padding: 0.375rem 0.875rem;
+    font-size: var(--font-size-s);
+    color: var(--text-primary);
+    background-color: var(--bg-primary);
+    border-radius: 999px;
+    box-shadow: var(--neumorphism-shadow-sm);
+  }
+
+  .action:hover {
+    box-shadow: var(--neumorphism-shadow-sm-hover);
+  }
+
+  /* ナビが出るまでの「ナビと話す」 */
+  .action:disabled {
+    color: var(--text-secondary);
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  /* 操作の結果（眠った・調べるものが無い）と操作の案内を、部屋の下の端に縦に積む（狭い画面で折り返しても重ならない） */
+  .notes {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.25rem;
+    left: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    pointer-events: none;
+  }
+
+  /* 絵の上でも読めるよう背景を敷く */
+  .hint,
+  .status {
+    max-width: 100%;
+    margin: 0;
+    padding: 0.125rem 0.625rem;
+    font-size: var(--font-size-s);
+    line-height: 1.5;
+    color: var(--text-primary);
+    text-align: center;
+    background-color: var(--bg-primary);
+    border-radius: 1rem;
+  }
+
+  /* 操作の案内。指（pointer: coarse）ではタップの案内を、マウス・タッチパッドではキーボードとクリックの案内を出す */
+  .hintCoarse {
+    display: none;
+  }
+
+  @media (pointer: coarse) {
+    .hintFine {
+      display: none;
+    }
+
+    .hintCoarse {
+      display: inline;
+    }
+  }
+
+  /* 空のときも消さない（ライブリージョンを読み上げの木に残す）。背景と余白だけ消す */
+  .status:empty {
+    padding: 0;
+    background-color: transparent;
+  }
+}

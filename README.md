@@ -18,7 +18,7 @@ Next.js (App Router) + MicroCMS で構築したポートフォリオサイト。
 | フォーム | react-hook-form |
 | 状態管理 | Jotai |
 | スタイル | CSS Modules |
-| 3D 描画 | three（ログイン後のページの左下に出すドット絵のロボット） |
+| 3D 描画 | three（ログイン後のページの左下と、ナビの部屋に出すドット絵のロボット「ナビ」） |
 | フォント | next/font（Noto Sans JP / JetBrains Mono をビルド時に自己ホスト） |
 | Lint / Format | Biome |
 | ユニットテスト | Vitest |
@@ -108,6 +108,7 @@ npm run e2e:codegen  # E2E テスト自動生成
 | `/resume/agent/`・`/resume/index.md` | 職務経歴書を Markdown で表示（agent view）・生の Markdown |
 | `/blog/[postId]/agent/`・`/blog/[postId]/index.md` | 記事を Markdown で表示（agent view）・生の Markdown |
 | `/contact/` | お問い合わせフォーム |
+| `/room/` | ナビの部屋。横から見た部屋のドット絵にナビが住んでいて、歩かせる（←→・床のクリック）・家具を調べる（パソコンで最新の投稿 3 件、本棚でスキル、ベッドで眠る）・話しかける（チャット）ことができる。窓の外は日本時間の昼・夕方・夜、照明はテーマで変わる（ダークではナビの体も部屋の明かりで照らす）。ヘッダーだけでフッターは出さない |
 | `/auth/` | ログイン |
 | `/offline/` | オフライン時のフォールバックページ |
 | （存在しないパス） | 404 ページ。ブラウザ内で動くターミナル演出から `bash blog.sh` などでページを移動できる。未ログインでは `/auth/` へリダイレクトされる |
@@ -150,6 +151,7 @@ src/
 │   ├── (login)/          # 認証が必要なページ
 │   │   ├── blog/         # ブログ関連ページ
 │   │   └── contact/      # お問い合わせページ
+│   ├── (room)/           # ナビの部屋（認証が必要。ヘッダーだけのレイアウト）
 │   ├── (logout)/         # 認証不要なページ (ログイン画面)
 │   ├── api/              # API ルート (Hono)
 │   ├── offline/          # オフライン時のフォールバックページ
@@ -168,6 +170,8 @@ src/
 │   ├── resume/           # 職務経歴書ページの表示部品
 │   ├── skills/
 │   ├── skeleton/
+│   ├── mascot/           # 左下のドット絵のロボット「ナビ」(three) とチャット
+│   ├── room/             # ナビの部屋（部屋の絵・配置・ナビの状態機械）
 │   └── not-found/        # 404 ページのターミナル演出 (@wterm/react + @wterm/just-bash)
 ├── components/           # 共通 UI コンポーネント
 ├── libs/                 # ユーティリティ

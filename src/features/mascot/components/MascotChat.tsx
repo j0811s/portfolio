@@ -4,7 +4,6 @@ import { faXmark } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import Link from 'next/link';
 import {
-  type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
   type RefObject,
@@ -17,8 +16,8 @@ import { CtaActionButton } from '@/src/components';
 import clsx from 'clsx';
 import {
   type ChatAnchor,
-  type ChatPlacement,
   placeChatPanel,
+  placementStyle,
 } from '@/src/features/mascot/libs/chatPlacement';
 import type { ChatFaceEvent } from '@/src/features/mascot/libs/faceController';
 import styles from '@/src/features/mascot/styles/MascotChat.module.css';
@@ -79,15 +78,6 @@ const restoreFailedInput = (failed: string, current: string): string => {
   const cut = restored.slice(0, CHAT_USER_MAX_LENGTH);
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 };
-
-/** 位置をスタイルにする。top のときは、画面の下からの距離を上からの距離に直す（fixed の 100% は画面の高さ） */
-const placementStyle = (p: ChatPlacement): CSSProperties => ({
-  left: `${p.left}px`,
-  width: `${p.width}px`,
-  maxHeight: `${p.maxHeight}px`,
-  ...(p.edge === 'bottom' ? { bottom: `${p.y}px` } : { top: `calc(100% - ${p.y}px)` }),
-  ...(p.tailX === null ? {} : { '--tail-x': `${p.tailX}px` }),
-});
 
 type MascotChatProps = {
   /** 欄を置く元になる、マスコットの位置と画面の大きさ */

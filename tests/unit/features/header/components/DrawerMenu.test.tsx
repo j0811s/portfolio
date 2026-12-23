@@ -2,7 +2,13 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createStore, Provider } from 'jotai';
 import DrawerMenu from '@/src/features/header/components/DrawerMenu';
-import { isDrawerOpenAtom } from '@/src/features/header/stores/atoms';
+import { drawerOpenedAtAtom } from '@/src/features/header/stores/atoms';
+
+const pathname = vi.hoisted(() => ({ current: '/' }));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => pathname.current,
+}));
 
 vi.mock('next/link', () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => (
@@ -33,7 +39,28 @@ beforeEach(() => {
 });
 
 describe('DrawerMenu', () => {
-  it('isDrawerOpenAtom が false の場合は何も表示しない', () => {
+  beforeEach(() => {
+    pathname.current = '/';
+  });
+
+  it('開いたページと今のパスが違えば（ページを移ったあと）何も表示せず、閉じた扱いに戻す', () => {
+    const store = createStore();
+    store.set(drawerOpenedAtAtom, '/');
+    pathname.current = '/room/';
+
+    const { container } = render(
+      <Provider store={store}>
+        <DrawerMenu>
+          <button type="button">閉じる</button>
+        </DrawerMenu>
+      </Provider>
+    );
+
+    expect(container.firstChild).toBeNull();
+    expect(store.get(drawerOpenedAtAtom)).toBeNull();
+  });
+
+  it('drawerOpenedAtAtom が null の場合は何も表示しない', () => {
     const { container } = render(
       <DrawerMenu>
         <button>閉じる</button>
@@ -42,9 +69,9 @@ describe('DrawerMenu', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('isDrawerOpenAtom が true の場合はナビゲーションが表示される', () => {
+  it('drawerOpenedAtAtom が今のパス の場合はナビゲーションが表示される', () => {
     const store = createStore();
-    store.set(isDrawerOpenAtom, true);
+    store.set(drawerOpenedAtAtom, '/');
 
     const { container } = render(
       <Provider store={store}>
@@ -61,7 +88,7 @@ describe('DrawerMenu', () => {
 
   it('ドロワーが開いているとき子要素が表示される', () => {
     const store = createStore();
-    store.set(isDrawerOpenAtom, true);
+    store.set(drawerOpenedAtAtom, '/');
 
     render(
       <Provider store={store}>
@@ -76,7 +103,7 @@ describe('DrawerMenu', () => {
 
   it('ドロワーが開いているときナビリンクが表示される', () => {
     const store = createStore();
-    store.set(isDrawerOpenAtom, true);
+    store.set(drawerOpenedAtAtom, '/');
 
     const { container } = render(
       <Provider store={store}>
@@ -94,7 +121,7 @@ describe('DrawerMenu', () => {
 
   it('ドロワーに職務経歴書へのリンクを出さない', () => {
     const store = createStore();
-    store.set(isDrawerOpenAtom, true);
+    store.set(drawerOpenedAtAtom, '/');
 
     const { container } = render(
       <Provider store={store}>

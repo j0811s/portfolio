@@ -4,7 +4,14 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { Mascot } from '@/src/features/mascot/components/Mascot';
 import { HOME_STORAGE_KEY } from '@/src/features/mascot/libs/placement';
-import { OUT_MS, SLEEP_MS, TripController, type TripPose } from '@/src/features/mascot/libs/trip';
+import type { PoseFrame } from '@/src/features/mascot/libs/pose';
+import {
+  OUT_MS,
+  SLEEP_MS,
+  TripController,
+  type TripEnv,
+  type TripPose,
+} from '@/src/features/mascot/libs/trip';
 import { resetWarnOnce } from '@/src/features/mascot/libs/warnOnce';
 import type { RobotRendererOptions } from '@/src/features/mascot/renderer/RobotRenderer';
 import type { Theme } from '@/src/features/theme';
@@ -65,6 +72,7 @@ const homePose: TripPose = {
   y: 0,
   facing: null,
   walking: false,
+  struggling: false,
   asleep: false,
   lying: false,
   lookAround: false,
@@ -73,6 +81,48 @@ const homePose: TripPose = {
 };
 
 const optionsOf = (call = 0) => create.mock.calls[call][1] as RobotRendererOptions;
+
+/** レンダラーが描くときに渡す、キャンバスの大きさと設定 */
+const FRAME: PoseFrame = { size: 80, reduced: false };
+
+/** 直近に描いたことにした姿。envNow・tripOf は同じ姿をもう一度描く（位置や data-* を変えない） */
+let lastPose: TripPose = homePose;
+
+/**
+ * レンダラーが 1 回描いたことにする。TripController.update を差し替えて pose を返させ、
+ * そのとき渡された環境と、描いた TripController を返す
+ */
+const observeDraw = (pose: TripPose, call = 0): { env: TripEnv; trip: TripController } => {
+  const seen: { env?: TripEnv; trip?: TripController } = {};
+  const update = vi.spyOn(TripController.prototype, 'update').mockImplementation(function (
+    this: TripController,
+    _now: number,
+    env: TripEnv
+  ) {
+    seen.env = env;
+    seen.trip = this;
+    return pose;
+  });
+  try {
+    optionsOf(call).pose(performance.now(), FRAME);
+  } finally {
+    update.mockRestore();
+  }
+  lastPose = pose;
+  if (!seen.env || !seen.trip) throw new Error('TripController.update が呼ばれなかった');
+  return { env: seen.env, trip: seen.trip };
+};
+
+/** レンダラーが今の姿を pose にして描いたことにする（出かけている分・data-trip・data-pose を書かせる） */
+const drawPose = (pose: TripPose): void => {
+  observeDraw(pose);
+};
+
+/** 今の家・画面の高さなど、レンダラーが描くときに TripController へ渡す環境（直近の姿のまま描く） */
+const envNow = (call = 0): TripEnv => observeDraw(lastPose, call).env;
+
+/** そのレンダラーが描く TripController */
+const tripOf = (call = 0): TripController => observeDraw(lastPose, call).trip;
 
 /** 表情を求めた時刻と確かめる時刻をそろえる（表示時間より長く止まっても表情が切れないように） */
 const freezeClock = () => vi.spyOn(performance, 'now').mockReturnValue(1000);
@@ -87,6 +137,7 @@ describe('Mascot', () => {
   let activity: MockInstance<TripController['activity']>;
 
   beforeEach(() => {
+    lastPose = homePose;
     renderer = fakeRenderer();
     create.mockReset();
     create.mockReturnValue(renderer);
@@ -302,23 +353,45 @@ describe('Mascot', () => {
     );
 
     expect(create).toHaveBeenCalledTimes(2);
-    expect(optionsOf(0).trip).toBeInstanceOf(TripController);
-    expect(optionsOf(1).trip).toBe(optionsOf(0).trip);
+    expect(tripOf(0)).toBeInstanceOf(TripController);
+    expect(tripOf(1)).toBe(tripOf(0));
+  });
+
+  it('描くたびに、画面の幅（offsetWidth）・高さと、レンダラーのキャンバスの大きさ・動きを減らす設定を TripController に渡す', () => {
+    renderMascot();
+    // マウント後に画面の幅が変わっても、新しい幅を渡す（毎回読んでも、resize で覚え直してもよい）
+    Object.defineProperty(document.documentElement, 'offsetWidth', {
+      configurable: true,
+      value: 1111,
+    });
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    const update = vi.spyOn(TripController.prototype, 'update').mockReturnValue(homePose);
+
+    optionsOf().pose(performance.now(), { size: 96, reduced: true });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][1]).toMatchObject({
+      viewportW: 1111,
+      viewportH: 800,
+      size: 96,
+      reduced: true,
+    });
   });
 
   it('data-trip と data-pose を書く', () => {
     const { container } = renderMascot();
     const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
 
-    act(() => optionsOf().onTrip({ ...homePose, state: 'home', asleep: true, lying: true }));
+    act(() => drawPose({ ...homePose, state: 'home', asleep: true, lying: true }));
     expect(wrapper.dataset.trip).toBe('home');
     expect(wrapper.dataset.pose).toBe('lie');
 
-    act(() => optionsOf().onTrip({ ...homePose, state: 'walkOut', walking: true }));
+    act(() => drawPose({ ...homePose, state: 'walkOut', walking: true }));
     expect(wrapper.dataset.trip).toBe('walkOut');
     expect(wrapper.dataset.pose).toBe('walk');
 
-    act(() => optionsOf().onTrip({ ...homePose, state: 'peeking' }));
+    act(() => drawPose({ ...homePose, state: 'peeking' }));
     expect(wrapper.dataset.pose).toBe('stand');
   });
 
@@ -382,7 +455,7 @@ describe('Mascot', () => {
     const { container } = renderMascot();
     const hit = container.querySelector('[data-mascot-hit]') as HTMLElement;
 
-    act(() => optionsOf().onTrip({ ...homePose, state: 'walkOut', x: 200, walking: true }));
+    act(() => drawPose({ ...homePose, state: 'walkOut', x: 200, walking: true }));
     fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 230, clientY: 760 });
     fireEvent.pointerUp(hit, { pointerId: 1, clientX: 230, clientY: 760 });
 
@@ -432,7 +505,7 @@ describe('Mascot', () => {
       const { container } = renderMascot();
       const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
       expect(wrapper.style.transform).toBe('translate(20px, -20px)');
-      expect(optionsOf().home()).toEqual({ x: 20, y: 20 });
+      expect(envNow().home).toEqual({ x: 20, y: 20 });
     });
 
     it('スクロールでフッターが見えたら、見えている高さだけ持ち上げて位置を測り直す', () => {
@@ -456,14 +529,14 @@ describe('Mascot', () => {
       renderer.remeasure.mockClear();
       renderer.setBase.mockClear();
 
-      act(() => optionsOf().onTrip({ ...homePose, state: 'peeking', x: 100, y: 80 }));
+      act(() => drawPose({ ...homePose, state: 'peeking', x: 100, y: 80 }));
       // 家 (20, 20) + 出かけている分 (100, 80) + 持ち上げ 40
       expect(wrapper.style.transform).toBe('translate(120px, -140px)');
       expect(renderer.setBase).toHaveBeenLastCalledWith(20, 20);
       // 出かけている分のずれでは測り直さない（RobotRenderer が自分で差し引く）
       expect(renderer.remeasure).not.toHaveBeenCalled();
 
-      act(() => optionsOf().onTrip(homePose));
+      act(() => drawPose(homePose));
       expect(wrapper.style.transform).toBe('translate(20px, -60px)');
     });
 
@@ -472,7 +545,7 @@ describe('Mascot', () => {
       const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
       renderer.setBase.mockClear();
 
-      act(() => optionsOf().onTrip({ ...homePose, state: 'peeking', x: -50 }));
+      act(() => drawPose({ ...homePose, state: 'peeking', x: -50 }));
       expect(wrapper.style.transform).toBe('translate(-30px, -20px)');
       expect(renderer.setBase).toHaveBeenLastCalledWith(20, 20);
     });
@@ -482,11 +555,11 @@ describe('Mascot', () => {
       const { container } = renderMascot();
       const wrapper = container.querySelector('[data-mascot]') as HTMLElement;
 
-      act(() => optionsOf().onTrip({ ...homePose, state: 'walkOut', x: 2, walking: true }));
+      act(() => drawPose({ ...homePose, state: 'walkOut', x: 2, walking: true }));
       // 22px は 27.5 デバイスピクセル → 28 デバイスピクセル（22.4px）。y の 20px は 25 デバイスピクセルちょうど
       expect(wrapper.style.transform).toBe('translate(22.4px, -20px)');
 
-      act(() => optionsOf().onTrip(homePose));
+      act(() => drawPose(homePose));
       expect(wrapper.style.transform).toBe('translate(20px, -20px)');
     });
 
@@ -610,7 +683,7 @@ describe('Mascot', () => {
       grabAndMove(hit, [50, 740], 100, -100);
 
       // rAF の前に描画が来ても、位置は書かない
-      act(() => optionsOf().onTrip({ ...homePose, state: 'held', x: 500, y: 30 }));
+      act(() => drawPose({ ...homePose, state: 'held', x: 500, y: 30 }));
       expect(wrapper.style.transform).toBe('translate(20px, -20px)');
 
       flushFrames();
@@ -619,10 +692,10 @@ describe('Mascot', () => {
 
     it('押してから 4px 動くまでにマスコットが動いたら、ドラッグの始まりで今の位置からつまみ直す', () => {
       const { wrapper, hit } = parts();
-      act(() => optionsOf().onTrip({ ...homePose, state: 'peeking', x: 1210 }));
+      act(() => drawPose({ ...homePose, state: 'peeking', x: 1210 }));
       fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 1250, clientY: 740 });
       // 押した操作で引っ込み始めた（家 20 + 1000）
-      act(() => optionsOf().onTrip({ ...homePose, state: 'caught', x: 1000 }));
+      act(() => drawPose({ ...homePose, state: 'caught', x: 1000 }));
 
       fireEvent.pointerMove(hit, { pointerId: 1, buttons: 1, clientX: 1150, clientY: 740 });
       flushFrames();
@@ -645,7 +718,7 @@ describe('Mascot', () => {
       fireEvent.pointerUp(window, { pointerId: 1, clientX: 250, clientY: 540 });
 
       expect(place).toHaveBeenCalledTimes(1);
-      expect(optionsOf().home()).toEqual({ x: 220, y: 220 });
+      expect(envNow().home).toEqual({ x: 220, y: 220 });
       expect(wrapper.dataset.trip).toBe('home');
     });
 
@@ -671,21 +744,21 @@ describe('Mascot', () => {
       };
 
       // 右端に保存した家: 1 × (1280 − 96) = 1184 で、PageTop の上へ押し出す
-      expect(optionsOf().home()).toEqual({ x: 1184, y: 76 });
-      fits(optionsOf().home());
+      expect(envNow().home).toEqual({ x: 1184, y: 76 });
+      fits(envNow().home);
 
       // 右下の隅へ置いても同じ
       grabAndMove(hit, [1220, 680], 60, 100);
       fireEvent.pointerUp(hit, { pointerId: 1, clientX: 1280, clientY: 780 });
       // 隅 (1184, 0) は左へ 76px・上へ 76px で同じなので左へ（1204 − 96）
-      expect(optionsOf().home()).toEqual({ x: 1108, y: 0 });
-      fits(optionsOf().home());
+      expect(envNow().home).toEqual({ x: 1108, y: 0 });
+      fits(envNow().home);
     });
 
     it('devicePixelRatio が変わると、新しいキャンバスの大きさで家を収め直す', () => {
       localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 100 }));
       parts();
-      expect(optionsOf().home()).toEqual({ x: 600, y: 100 });
+      expect(envNow().home).toEqual({ x: 600, y: 100 });
 
       renderer.cssSize.mockReturnValue(96);
       const matchMedia = window.matchMedia as unknown as ReturnType<typeof vi.fn>;
@@ -696,7 +769,7 @@ describe('Mascot', () => {
       act(() => (dpr.addEventListener.mock.calls[0][1] as () => void)());
 
       // 0.5 × (1280 − 96)
-      expect(optionsOf().home()).toEqual({ x: 592, y: 100 });
+      expect(envNow().home).toEqual({ x: 592, y: 100 });
     });
 
     it('離すと、画面に収めた位置が家になって保存し、place を呼ぶ', () => {
@@ -708,7 +781,7 @@ describe('Mascot', () => {
       fireEvent.pointerUp(hit, { pointerId: 1, clientX: 150, clientY: 640 });
 
       expect(place).toHaveBeenCalledTimes(1);
-      expect(optionsOf().home()).toEqual({ x: 120, y: 120 });
+      expect(envNow().home).toEqual({ x: 120, y: 120 });
       expect(wrapper.style.transform).toBe('translate(120px, -120px)');
       expect(renderer.setBase).toHaveBeenLastCalledWith(120, 120);
       // 横は動ける幅（1280 − 80）に対する割合
@@ -726,7 +799,7 @@ describe('Mascot', () => {
       grabAndMove(hit, [50, 740], 1180, 0);
       fireEvent.pointerUp(hit, { pointerId: 1, clientX: 1230, clientY: 740 });
 
-      expect(optionsOf().home()).toEqual({ x: 1200, y: 76 });
+      expect(envNow().home).toEqual({ x: 1200, y: 76 });
       expect(wrapper.style.transform).toBe('translate(1200px, -76px)');
     });
 
@@ -735,12 +808,12 @@ describe('Mascot', () => {
       grabAndMove(hit, [50, 740], 100, -100);
       fireEvent.pointerCancel(hit, { pointerId: 1 });
       expect(place).toHaveBeenCalledTimes(1);
-      expect(optionsOf().home()).toEqual({ x: 120, y: 120 });
+      expect(envNow().home).toEqual({ x: 120, y: 120 });
 
       grabAndMove(hit, [150, 640], 100, 0);
       fireEvent(hit, new PointerEvent('lostpointercapture', { pointerId: 1 }));
       expect(place).toHaveBeenCalledTimes(2);
-      expect(optionsOf().home()).toEqual({ x: 220, y: 120 });
+      expect(envNow().home).toEqual({ x: 220, y: 120 });
       // タップとしては扱わない
       expect(renderer.jump).not.toHaveBeenCalled();
     });
@@ -757,7 +830,7 @@ describe('Mascot', () => {
 
     it('覗いているときにつまむと、家へ飛ばずに今の位置から動く', () => {
       const { wrapper, hit } = parts();
-      act(() => optionsOf().onTrip({ ...homePose, state: 'peeking', x: 1210 }));
+      act(() => drawPose({ ...homePose, state: 'peeking', x: 1210 }));
 
       grabAndMove(hit, [1250, 740], -100, 0);
       flushFrames();
@@ -806,7 +879,7 @@ describe('Mascot', () => {
       localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 100 }));
       const { wrapper } = parts();
 
-      expect(optionsOf().home()).toEqual({ x: 600, y: 100 });
+      expect(envNow().home).toEqual({ x: 600, y: 100 });
       expect(wrapper.style.transform).toBe('translate(600px, -100px)');
     });
 
@@ -825,7 +898,7 @@ describe('Mascot', () => {
       fireEvent.pointerUp(hit, { pointerId: 1 });
 
       expect(place).toHaveBeenCalledTimes(1);
-      expect(optionsOf().home()).toEqual({ x: 120, y: 120 });
+      expect(envNow().home).toEqual({ x: 120, y: 120 });
 
       // もう一度置いても、保存の警告は増えない
       grabAndMove(hit, [150, 640], 100, 0);
@@ -844,7 +917,7 @@ describe('Mascot', () => {
       fireEvent.pointerMove(window, { pointerId: 1, buttons: 0, clientX: 300, clientY: 300 });
 
       expect(place).toHaveBeenCalledTimes(1);
-      expect(optionsOf().home()).toEqual({ x: 120, y: 120 });
+      expect(envNow().home).toEqual({ x: 120, y: 120 });
       expect(wrapper.dataset.trip).toBe('home');
 
       // そのあとは付いてこず、次のクリックで置き直さない
@@ -951,7 +1024,7 @@ describe('Mascot', () => {
         expect(wrapper.style.transform).not.toBe(first);
         // 描画の onTrip（thrown のずれは 0）で家へ戻さない
         const sliding = wrapper.style.transform;
-        act(() => optionsOf().onTrip({ ...homePose, state: 'thrown' }));
+        act(() => drawPose({ ...homePose, state: 'thrown' }));
         expect(wrapper.style.transform).toBe(sliding);
       });
 
@@ -962,7 +1035,7 @@ describe('Mascot', () => {
         slideUntilPlaced();
 
         expect(place).toHaveBeenCalledTimes(1);
-        const home = optionsOf().home();
+        const home = envNow().home;
         expect(home.x).toBeGreaterThanOrEqual(0);
         expect(home.x).toBeLessThanOrEqual(1280 - 80);
         expect(home.y).toBeGreaterThanOrEqual(0);
@@ -1007,7 +1080,7 @@ describe('Mascot', () => {
           }
 
           expect(Math.max(...ys)).toBeLessThanOrEqual(648);
-          expect(optionsOf().home().y).toBeLessThanOrEqual(648);
+          expect(envNow().home.y).toBeLessThanOrEqual(648);
           expect(place).toHaveBeenCalledWith(expect.any(Number), { dizzy: true });
         } finally {
           header.remove();
@@ -1040,7 +1113,7 @@ describe('Mascot', () => {
         expect(throwSpy).not.toHaveBeenCalled();
         expect(place).toHaveBeenCalledTimes(1);
         expect(place).toHaveBeenCalledWith(expect.any(Number), { dizzy: false });
-        expect(optionsOf().home()).toEqual({ x: 220, y: 120 });
+        expect(envNow().home).toEqual({ x: 220, y: 120 });
         expect(wrapper.dataset.trip).toBe('home');
       });
 
@@ -1188,7 +1261,7 @@ describe('Mascot', () => {
       });
       fireEvent(window, new Event('resize'));
       // 0.5 × (880 − 80)
-      expect(optionsOf().home()).toEqual({ x: 400, y: 100 });
+      expect(envNow().home).toEqual({ x: 400, y: 100 });
       expect(wrapper.style.transform).toBe('translate(400px, -100px)');
 
       const matchMedia = window.matchMedia as unknown as ReturnType<typeof vi.fn>;
@@ -1201,7 +1274,7 @@ describe('Mascot', () => {
       const handleWide = wide.addEventListener.mock.calls[0][1] as () => void;
       act(() => handleWide());
       // 0.5 × (880 − 60)
-      expect(optionsOf().home()).toEqual({ x: 410, y: 100 });
+      expect(envNow().home).toEqual({ x: 410, y: 100 });
       expect(renderer.setSize).toHaveBeenLastCalledWith(60);
 
       expect(setItem).not.toHaveBeenCalled();
@@ -1253,25 +1326,25 @@ describe('Mascot', () => {
       localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 760 }));
       renderMascot();
 
-      expect(optionsOf().home()).toEqual({ x: 600, y: 648 });
+      expect(envNow().home).toEqual({ x: 600, y: 648 });
     });
 
     it('出かける流れには、ヘッダーに覆われた分を除いた高さを渡す', () => {
       renderMascot();
 
-      expect(optionsOf().viewportH()).toBe(728);
+      expect(envNow().viewportH).toBe(728);
     });
 
     it('ヘッダーの高さが変わったら（ResizeObserver）、家を収め直し、アンマウントで見張りをやめる', () => {
       localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify({ v: 1, xRate: 0.5, y: 648 }));
       const { unmount } = renderMascot();
-      expect(optionsOf().home()).toEqual({ x: 600, y: 648 });
+      expect(envNow().home).toEqual({ x: 600, y: 648 });
 
       headerBottom = 120;
       act(() => headerObserver().cb([], {} as ResizeObserver));
 
-      expect(optionsOf().home()).toEqual({ x: 600, y: 600 });
-      expect(optionsOf().viewportH()).toBe(680);
+      expect(envNow().home).toEqual({ x: 600, y: 600 });
+      expect(envNow().viewportH).toBe(680);
       unmount();
       expect(headerObserver().disconnect).toHaveBeenCalled();
     });
@@ -1291,7 +1364,7 @@ describe('Mascot', () => {
       now += 200;
       fireEvent.pointerUp(hit, { pointerId: 1, clientX: 50, clientY: -10 });
 
-      expect(optionsOf().home()).toEqual({ x: 20, y: 648 });
+      expect(envNow().home).toEqual({ x: 20, y: 648 });
     });
 
     it('画面の大きさが変わったら（resize）、ヘッダーの高さを測り直して家を収め直す', () => {
@@ -1302,8 +1375,8 @@ describe('Mascot', () => {
       headerBottom = 120;
       fireEvent(window, new Event('resize'));
 
-      expect(optionsOf().home()).toEqual({ x: 600, y: 600 });
-      expect(optionsOf().viewportH()).toBe(680);
+      expect(envNow().home).toEqual({ x: 600, y: 600 });
+      expect(envNow().viewportH).toBe(680);
     });
 
     it('つままれている間にヘッダーの高さが変わっても家を決め直さず、離したときに新しい下端で収める', () => {
@@ -1320,13 +1393,13 @@ describe('Mascot', () => {
       headerBottom = 120;
       act(() => headerObserver().cb([], {} as ResizeObserver));
       // つままれている間の家は元のまま
-      expect(optionsOf().home()).toEqual({ x: 20, y: 20 });
+      expect(envNow().home).toEqual({ x: 20, y: 20 });
 
       now += 200;
       fireEvent.pointerUp(hit, { pointerId: 1, clientX: 50, clientY: -10 });
 
       // 800 − 120 − 80
-      expect(optionsOf().home()).toEqual({ x: 20, y: 600 });
+      expect(envNow().home).toEqual({ x: 20, y: 600 });
     });
 
     it('WebGL が使えないときは、ヘッダーの見張りをすぐにやめる', () => {
@@ -1340,7 +1413,7 @@ describe('Mascot', () => {
       header.remove();
       renderMascot();
 
-      expect(optionsOf().viewportH()).toBe(800);
+      expect(envNow().viewportH).toBe(800);
     });
   });
 
@@ -1395,7 +1468,7 @@ describe('Mascot', () => {
       home: { x: 20, y: 20 },
     };
     /** 今の出かける流れの状態（本物の TripController を今の時刻で進めて読む） */
-    const tripState = () => optionsOf().trip.update(now, tripEnv).state;
+    const tripState = () => tripOf().update(now, tripEnv).state;
     const dialog = () => screen.queryByRole('dialog', { name: 'ナビとおしゃべり' });
     const tap = (hit: HTMLElement) => {
       fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 50, clientY: 740 });

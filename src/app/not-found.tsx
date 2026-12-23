@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { TerminalFrame } from '@/src/components';
 import { GlobalHeader } from '@/src/features/header';
 import { GlobalFooter } from '@/src/features/footer';
-import { MascotClient } from '@/src/features/mascot';
+// バレル（@/src/features/mascot）はナビの部屋と共有するクライアントの部品も出すため、Server Component からは MascotClient だけを読み込む
+import { MascotClient } from '@/src/features/mascot/components/MascotClient';
 import { NotFoundTerminal } from '@/src/features/not-found';
 
 export default function NotFound() {

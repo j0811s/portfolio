@@ -50,3 +50,34 @@ export const jstYearOf = (iso: string): string => toJstDateParts(iso).year;
 /** 2 つの日時が日本時間で同じ日か */
 export const isSameJstDate = (a: string, b: string): boolean =>
   formatJstDate(a, '-') === formatJstDate(b, '-');
+
+const jstClockFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Tokyo',
+  hour: 'numeric',
+  minute: 'numeric',
+  hourCycle: 'h23',
+});
+
+/**
+ * 時刻（エポックミリ秒）の、日本時間の時（0〜23）と分（0〜59）。ナビの部屋の窓の空と壁の時計に使う。
+ * 解釈できない時刻は `RangeError` を投げる。
+ *
+ * @example jstClockOf(Date.parse('2026-01-01T15:04:00.000Z')) // { hour: 0, minute: 4 }
+ */
+export const jstClockOf = (epochMs: number): { hour: number; minute: number } => {
+  const parts = jstClockFormatter.formatToParts(new Date(epochMs));
+  const get = (type: 'hour' | 'minute'): number => {
+    const value = parts.find((part) => part.type === type)?.value;
+    if (!value) throw new RangeError(`Missing ${type} in formatted date`);
+    return Number(value);
+  };
+  return { hour: get('hour'), minute: get('minute') };
+};
+
+/**
+ * 時刻（エポックミリ秒）の、日本時間の時（0〜23）。ナビの部屋の窓の空（昼・夕方・夜）を決める。
+ * 解釈できない時刻は `RangeError` を投げる。
+ *
+ * @example jstHourOf(Date.parse('2026-01-01T15:00:00.000Z')) // 0
+ */
+export const jstHourOf = (epochMs: number): number => jstClockOf(epochMs).hour;

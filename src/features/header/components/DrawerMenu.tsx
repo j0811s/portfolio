@@ -2,12 +2,13 @@
 
 import styles from '@/src/features/header/styles/Drawer.module.css';
 import { useAtom } from 'jotai';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { isDrawerOpenAtom } from '@/src/features/header/stores/atoms';
-import { faHouse, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
+import { usePathname } from 'next/navigation';
+import { drawerOpenedAtAtom } from '@/src/features/header/stores/atoms';
+import { faHouse, faPenToSquare, faRobot } from '@fortawesome/free-solid-svg-icons';
 import { GithubLink } from '@/src/features/header/components/GithubLink';
 
 const waitModalAnimation = (
@@ -44,6 +45,12 @@ const MenuList = ({
             </Link>
           </li>
           <li>
+            <Link href={`/room/`}>
+              <FontAwesomeIcon icon={faRobot} />
+              <span>ナビの部屋</span>
+            </Link>
+          </li>
+          <li>
             <GithubLink />
           </li>
         </ul>
@@ -55,8 +62,32 @@ const MenuList = ({
   );
 
 export default function Drawer({ children }: { children: React.ReactNode }) {
-  const [isDrawerOpen, setIsDrawerOpen] = useAtom(isDrawerOpenAtom);
+  const [openedAt, setOpenedAt] = useAtom(drawerOpenedAtAtom);
+  const pathname = usePathname();
+  const isDrawerOpen = openedAt !== null && openedAt === pathname;
+  // 閉じるアニメーションの途中。リンクで同じレイアウトの別のページへ移っても、閉じ終わるまで描き続ける
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const shown = isDrawerOpen || closing;
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  // 開いたページから移ったら閉じた扱いに戻す（戻るボタンで元のページへ戻ったときに開き直さないように）。
+  // ルートグループをまたいでヘッダーが作り直されたときは、新しいドロワーがここで閉じた扱いにする
+  useEffect(() => {
+    if (!closing && openedAt !== null && openedAt !== pathname) {
+      setOpenedAt(null);
+    }
+  }, [closing, openedAt, pathname, setOpenedAt]);
+
+  // 開いたままページを移ってドロワーが外れたら、スクロールの止めを外す
+  useEffect(() => {
+    if (!shown) {
+      return;
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [shown]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -67,16 +98,22 @@ export default function Drawer({ children }: { children: React.ReactNode }) {
     const openDialog = () => {
       dialog.showModal();
       dialog.dataset.open = 'true';
-      setIsDrawerOpen(true);
       document.body.style.overflow = 'hidden';
     };
 
     const closeDialog = async () => {
+      if (closingRef.current) {
+        return;
+      }
+      closingRef.current = true;
+      setClosing(true);
       dialog.dataset.open = '';
       await waitModalAnimation(dialog);
       dialog.close();
-      setIsDrawerOpen(false);
+      setOpenedAt(null);
       document.body.style.overflow = '';
+      closingRef.current = false;
+      setClosing(false);
     };
 
     const handleKeyDown = async (e: KeyboardEvent) => {
@@ -101,7 +138,7 @@ export default function Drawer({ children }: { children: React.ReactNode }) {
       dialog.removeEventListener('click', closeDialog);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isDrawerOpen, setIsDrawerOpen]);
+  }, [isDrawerOpen, setOpenedAt]);
 
-  return isDrawerOpen && <MenuList dialogRef={dialogRef}>{children}</MenuList>;
+  return shown && <MenuList dialogRef={dialogRef}>{children}</MenuList>;
 }

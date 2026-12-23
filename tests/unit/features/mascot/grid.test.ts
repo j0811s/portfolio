@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bodyTurn,
   cellsFor,
   devicePxPerDot,
   eyeOffset,
   normalizePointer,
   sizeForViewport,
+  TURN_RAD_PER_STEP,
   turnStep,
 } from '@/src/features/mascot/libs/grid';
 
@@ -68,5 +70,36 @@ describe('grid', () => {
   });
   it('目のずれ', () => {
     expect(eyeOffset(1, -1)).toEqual({ x: 0.045, y: 0.035 });
+  });
+});
+
+describe('bodyTurn', () => {
+  const front = { step: 0, rotY: 0, back: false };
+
+  it('決まった向きが無ければ視線の方を向き、決まった向きはそのまま向く（左下のマスコットの向きは今までどおり）', () => {
+    expect(bodyTurn({ facing: null, lying: false }, 0.6, false)).toEqual({
+      step: 1,
+      rotY: TURN_RAD_PER_STEP,
+      back: false,
+    });
+    expect(bodyTurn({ facing: -2, lying: false }, 1, false)).toEqual({
+      step: -2,
+      rotY: -2 * TURN_RAD_PER_STEP,
+      back: false,
+    });
+    expect(bodyTurn({ facing: 0, lying: false }, 1, false)).toEqual(front);
+  });
+
+  it('眠っている・動きを減らす設定（still）と、寝転ぶときは正面', () => {
+    expect(bodyTurn({ facing: 2, lying: false }, 1, true)).toEqual(front);
+    expect(bodyTurn({ facing: null, lying: false }, 1, true)).toEqual(front);
+    expect(bodyTurn({ facing: 2, lying: true }, 1, false)).toEqual(front);
+  });
+
+  it("'back' は半回転して背中を見せ、動きを減らす設定でも同じ（寝転ぶときは正面）", () => {
+    const back = { step: 0, rotY: Math.PI, back: true };
+    expect(bodyTurn({ facing: 'back', lying: false }, 1, false)).toEqual(back);
+    expect(bodyTurn({ facing: 'back', lying: false }, -1, true)).toEqual(back);
+    expect(bodyTurn({ facing: 'back', lying: true }, 0, false)).toEqual(front);
   });
 });

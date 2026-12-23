@@ -1,0 +1,21 @@
+/* レイヤーの順番。本番ビルドで CSS がまとめられ、このファイルが index.css より先に読み込まれても順番を保つため（index.css と同じ並び） */
+@layer reset, variables, base, components, feature, page, utilities, overwrite;
+
+@layer page {
+  /* ナビの部屋は、ヘッダーの下の高さいっぱいに広げ、スクロールさせない（body のグリッドの 1fr の行に収まる）。
+     base 層の main の幅の上限と余白を打ち消す */
+  .main {
+    position: relative;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  /* エラーの画面は、部屋の高さの中でスクロールする */
+  .error {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+  }
+}
