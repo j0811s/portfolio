@@ -132,5 +132,17 @@
     .lines {
       height: min(7rem, 30vh);
     }
+
+    /* 同じ文が開いたログにあり、ログの見出しに重なるので出さない */
+    .expanded ~ [data-navi-bubble] {
+      display: none;
+    }
+  }
+
+  /* 横向きのスマホ。開いても、部屋の上の端のボタンを隠さない高さにする */
+  @media (max-height: 500px) {
+    .lines {
+      height: 3.5rem;
+    }
   }
 }

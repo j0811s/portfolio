@@ -14,6 +14,8 @@ const respond = (status: number, body: unknown) => ({
 
 /** 最後に作られた ResizeObserver のコールバック（テストが呼んで、大きさが変わったことにする） */
 let resized = () => {};
+/** 画面の向きの matchMedia に登録された change のコールバック */
+let rotated = () => {};
 
 const NOON = Date.parse('2026-06-01T12:00:00+09:00');
 const REPLY = 'ここはぼくの部屋だよ！';
@@ -87,6 +89,12 @@ describe('RoomChatLog', () => {
   beforeEach(() => {
     fetchMock = vi.fn().mockResolvedValue(respond(200, { reply: REPLY }));
     vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('matchMedia', () => ({
+      addEventListener: (_type: string, callback: () => void) => {
+        rotated = callback;
+      },
+      removeEventListener: vi.fn(),
+    }));
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -393,6 +401,18 @@ describe('RoomChatLog', () => {
       pushedUp = 0;
       act(() => resized());
       expect(place()).toEqual({ left: 444, top: 0 });
+    });
+
+    it('画面の向きが変わったら、動かしたログを右下に戻す', () => {
+      setup();
+      drag(-5000, -5000);
+      expect(place()).toEqual({ left: 0, top: 0 });
+      roomWidth = 800;
+      act(() => rotated());
+      expect(place()).toEqual({ left: 344, top: 388 });
+      fireEvent.click(toggle(), { detail: 0 });
+      act(() => rotated());
+      expect(place()).toEqual({ left: 624, top: 552 });
     });
 
     it('部屋が狭くなったら内側へ寄せ、広がったら置いた場所に戻す', () => {
