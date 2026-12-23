@@ -387,12 +387,12 @@ describe('POST /api/chat', () => {
 });
 
 describe('MASCOT_SYSTEM_PROMPT', () => {
-  it('導線を隠している職務経歴書には触れない', () => {
-    expect(MASCOT_SYSTEM_PROMPT).not.toMatch(/resume|職務経歴/i);
+  it('導線を隠している職務経歴書とお問い合わせには触れない', () => {
+    expect(MASCOT_SYSTEM_PROMPT).not.toMatch(/resume|職務経歴|contact|お問い合わせ/i);
   });
 
-  it('案内するページ（トップ・投稿・お問い合わせ）のパスを書いている', () => {
-    for (const path of ['（/）', '/blog/', '/contact/']) {
+  it('案内するページ（トップ・投稿・ナビの部屋）のパスを書いている', () => {
+    for (const path of ['（/）', '/blog/', '/room/']) {
       expect(MASCOT_SYSTEM_PROMPT).toContain(path);
     }
   });
