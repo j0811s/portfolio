@@ -270,6 +270,8 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
       p.panel === 'pc' || p.panel === 'skills' ? { kind: p.panel, anchor } : null;
     const changed =
       next?.kind !== shownPanel?.kind ||
+      // 閉じるボタン・Escape は Room が先に閉じるので、次のフレームまでに調べ直すと shownPanel と実際がずれる
+      (next && !hooks.panel()) ||
       (next && shownPanel && !sameChatAnchor(next.anchor, shownPanel.anchor));
     if (changed) {
       // 操作で吹き出しが閉じたとき、フォーカスが中にあれば部屋へ戻す（body に落とさない）
