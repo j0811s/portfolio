@@ -43,7 +43,7 @@ describe('RelatedArticles', () => {
     const region = screen.getByRole('region', { name: '関連記事' });
     expect(within(region).getByRole('heading', { level: 2, name: '関連記事' })).toBeTruthy();
     expect(hrefs(region)).toEqual(['/blog/first/', '/blog/second/']);
-    expect(within(region).getByText('一つ目の記事')).toBeTruthy();
+    expect(within(region).getByRole('heading', { level: 3, name: '一つ目の記事' })).toBeTruthy();
   });
 
   it('表示中の記事自身が選ばれていても出さない', () => {

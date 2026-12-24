@@ -60,13 +60,15 @@ API ルートはミドルウェアの `matcher` 対象外のため認証され�
 
 一覧の画像は遅延読み込みにするが、ページの先頭に置く一覧（`ArticleCardList` の `aboveTheFold`。`/blog/` とアーカイブ・カテゴリ・タグ別一覧）では、最初に出る画像だけを `loading="eager"`・`fetchPriority="high"` で優先して読み込む。画像の無い記事は飛ばして、画像のある最初の記事を選ぶ。記事ページの一番上のアイキャッチも同じく優先する。
 
+記事カードのタイトルの見出しレベルは、`ArticleCardList` の `headingLevel`（既定は 3）で、一覧のすぐ上の見出しの 1 つ下にする。`h1` の直後に置く `/blog/` とアーカイブ・カテゴリ・タグ別一覧は 2、`h2` の下に置くトップと関連記事は 3。
+
 ## ブログコンテンツのレンダリング
 
 MicroCMS から取得したブログ記事の HTML は `html-react-parser` でレンダリングする。`ArticleDetail` は `<pre>` ブロックを `highlight.js`（自動検出モード）でシンタックスハイライトした出力に置き換える。コードのファイル名は親要素の `data-filename` 属性から読み取る。ハイライトのテーマ `highlight.js/styles/hybrid.css` は `src/styles/index.css` から `@import ... layer(components)` で読み込む（レイヤーの外にあると `ArticleDetail.module.css` から色や余白を上書きできないため。コメント・meta・meta の中のキーワードの色 `#707880` は背景に対して 3.69:1、数字・リテラルなどの赤 `#cc6666` は 4.46:1 で AA に届かず、記事側で 5.26:1・4.76:1 の色に上書きしている）。本番ビルドでは `@import` の中身が `index.css` 本体より前に置かれ、`index.css` の中のレイヤー順の宣言より先に reset・components 層が現れる。そのため、順番の宣言だけを書いた `src/styles/layers.css` を `layout.tsx` の最初に import して順番を保つ（`tests/unit/styles/layerOrder.test.ts` はソースだけを見るため、この並びは検出できない）。
 
 記事本文の文字組みは読みやすさのため、段落の前を `1.5em`（見出しの直後は `1rem`）、リストの行間を本文と同じ `1.8`、項目の間を `0.5em` にしている。インラインコードと表の見出しは `--theme-primary` を文字色に使わず `--text-primary` にする（`--bg-secondary` の上でライト 1.95:1・ダーク 3.51:1 と AA の 4.5:1 に届かないため）。コードブロックの背景はテーマによらず `#1d1f21` で、ダークではページの背景とほぼ同じ色になるため、`--code-block-border` で枠線を出す（ライトは `transparent`）。
 
-目次（ToC）は `src/libs/blog/extractToc.ts` で生の HTML から正規表現により `id` 属性を持つ `<h2>`〜`<h3>` タグを抽出して生成する。
+目次（ToC）は `src/libs/blog/extractToc.ts` で生の HTML から正規表現により `id` 属性を持つ `<h2>`〜`<h3>` タグを抽出して生成する。目次のリンクは、押しやすいよう行の幅いっぱいに広げ、高さを 24px 以上（WCAG 2.5.8）にする。
 
 関連記事は、microCMS の `blog` API に追加する複数コンテンツ参照のフィールド（フィールド ID は `related`、参照先は `blog` 自身）で記事ごとに選び、`ArticleDetail` が本文と「一覧へ戻る」の間に `RelatedArticles` で出す（見出しは「関連記事」の `h2`、カードは一覧と同じ `ArticleCardList`）。新しい取得はしない。`fetchBlogDetail` は `depth` を指定しないため、既定の `depth=1` で選んだ記事の全項目が返る。ただし、その記事の中の参照フィールド（`category`・`tag`・`related`）は `{ id }` だけで、型（`BlogPost`）にある `name` などは入っていない（実データで確認済み。カードにカテゴリーやタグを出すなら、`depth` を上げるか別に取得する）。フィールドを追加する前の記事には `related` のキーが無く、未選択なら `[]` で、どちらも何も出さない。編集者が記事自身を選んでいても、その記事は出さない。見出しは本文の HTML の外にあるため、目次には入らない。agent view（Markdown）には出さない。
 

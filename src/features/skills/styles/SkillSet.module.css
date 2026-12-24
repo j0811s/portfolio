@@ -53,6 +53,7 @@
     height: auto;
     margin-inline: auto;
     aspect-ratio: 1;
+    object-fit: contain;
     /* ダークで黒っぽいロゴが背景に溶けないよう縁取る（値は index.css の --icon-outline） */
     filter: var(--icon-outline);
   }

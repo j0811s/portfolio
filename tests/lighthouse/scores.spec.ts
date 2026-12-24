@@ -30,8 +30,6 @@ const TARGETS: Target[] = [
     name: 'top',
     path: '/',
     loggedIn: true,
-    // image-aspect-ratio（スキルのアイコン）
-    passScores: { 'best-practices': 96 },
   },
   {
     name: 'blog',
@@ -39,16 +37,15 @@ const TARGETS: Target[] = [
     loggedIn: true,
     // Performance は LCP。リクエストのたびにサーバーで作るため先に loading.tsx が出て、React がそれを最低 300ms
     // 見せてから一覧に替えるので、最初の画像が届いていても描かれるのが遅れる（82〜90 点）。
-    // Accessibility は heading-order
-    passScores: { performance: 75, accessibility: 98 },
+    passScores: { performance: 75 },
   },
   {
     name: 'post',
     path: findFirstPostPath,
     loggedIn: true,
     // 最新の記事が入れ替わっても落ちないよう、公開中の全記事を測った最低点から決める。
-    // Accessibility は target-size（目次）、SEO は noindex と link-text（本文のリンク）
-    passScores: { accessibility: 96, seo: 61 },
+    // SEO は noindex と link-text（本文のリンク）
+    passScores: { seo: 61 },
   },
   // ここから下の SEO は、noindex（is-crawlable）の分だけ下がる
   { name: 'contact', path: '/contact/', loggedIn: true, passScores: { seo: 66 } },
