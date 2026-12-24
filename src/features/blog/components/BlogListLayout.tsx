@@ -22,7 +22,7 @@ export default function BlogListLayout({ breadcrumb, title, contents, pager, typ
       <div className={styles.container}>
         <section>
           <SectionTitle title={title} />
-          <ArticleCardList contents={contents} aboveTheFold />
+          <ArticleCardList contents={contents} aboveTheFold headingLevel={2} />
           <Pagination pager={pager} type={type} />
         </section>
         <AsideMenu />

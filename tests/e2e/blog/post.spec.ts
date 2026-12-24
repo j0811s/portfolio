@@ -47,4 +47,10 @@ test('目次のスタイルが効いている', async ({ page }) => {
   await expect(toc).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(toc.locator('summary')).toHaveCSS('display', 'grid');
   await expect(toc.getByRole('list')).toHaveCSS('display', 'grid');
+
+  // WCAG 2.5.8 の最小の大きさ（24px）
+  const heights = await toc
+    .getByRole('link')
+    .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(24);
 });

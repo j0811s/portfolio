@@ -242,6 +242,7 @@ export default function SearchExperience({
       <ArticleCardList
         contents={contents}
         aboveTheFold
+        headingLevel={2}
         emptyMessage={
           contents.length < 1
             ? trimmedKeyword

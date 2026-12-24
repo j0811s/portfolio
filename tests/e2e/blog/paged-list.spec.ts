@@ -25,6 +25,9 @@ for (const { name, prefix } of [
     const first = await page.goto(`${base}/page/1/`);
     expect(first?.status()).toBe(200);
     await expect(page.locator('a:has(article)').first()).toBeVisible();
+    await expect(
+      page.locator('a:has(article)').first().getByRole('heading', { level: 2 })
+    ).toBeVisible();
 
     // 1 ページ 12 件なので、999 ページ目はどのタグ・カテゴリー・年でも記事数を超える
     const outOfRange = await page.goto(`${base}/page/999/`);

@@ -41,6 +41,16 @@ test('読み込み表示から一覧に替わるとき、フッターが動い�
   expect(await page.evaluate(() => Reflect.get(window, 'movedElements'))).toEqual([]);
 });
 
+test('記事カードの見出しは、/blog/ では h2、トップでは h3 になる', async ({ page }) => {
+  const cards = page.locator('a:has(article)');
+
+  await page.goto('/blog/');
+  await expect(cards.first().getByRole('heading', { level: 2 })).toBeVisible();
+
+  await page.goto('/');
+  await expect(cards.first().getByRole('heading', { level: 3 })).toBeVisible();
+});
+
 test('サイドバーのカテゴリー一覧が表示される', async ({ page }) => {
   await page.goto('/blog/');
 

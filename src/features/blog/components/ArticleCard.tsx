@@ -7,9 +7,12 @@ import Eyecatch from '@/src/features/blog/components/Eyecatch';
 interface Props extends BlogPost {
   className?: string;
   eagerEyecatch?: boolean;
+  headingLevel?: 2 | 3;
 }
 
 export default function ArticleCard(props: Props) {
+  const TitleTag = `h${props.headingLevel ?? 3}` as const;
+
   return (
     <Link className={clsx(styles.link, props.className ?? '')} href={`/blog/${props.id}/`}>
       <article className={styles.post}>
@@ -21,7 +24,7 @@ export default function ArticleCard(props: Props) {
           eager={props.eagerEyecatch}
         />
         <div className={styles.postInner}>
-          <h3 className={clsx(styles.title, 'u-ellipsis')}>{props.title}</h3>
+          <TitleTag className={clsx(styles.title, 'u-ellipsis')}>{props.title}</TitleTag>
           <PublishDate publishedAt={props.publishedAt} updatedAt={props.updatedAt} />
         </div>
       </article>
