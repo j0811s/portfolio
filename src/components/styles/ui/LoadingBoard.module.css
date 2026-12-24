@@ -1,0 +1,92 @@
+/* レイヤーの順番。本番ビルドで CSS がまとめられ、このファイルが index.css より先に読み込まれても順番を保つため（index.css と同じ並び） */
+@layer reset, variables, base, components, feature, page, utilities, overwrite;
+
+@layer components {
+  .container {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    background-color: var(--bg-primary);
+    display: grid;
+    place-items: center;
+  }
+
+  .inline {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    /* 読み込みのあいだフッターを画面の外に置き、中身に替わったときに押し下げられて見えないようにする */
+    min-height: 100svh;
+    padding: 2.5rem 1rem;
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), 18px);
+    gap: min(12px, 3vw);
+  }
+
+  .tile {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 3px;
+  }
+
+  .tile::before,
+  .tile::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    opacity: 0;
+    animation: var(--wave-duration) ease-in-out var(--wave-delay) infinite;
+  }
+
+  .tile::before {
+    /* 影と背景色が消える強制カラーモードで、枠として見せる */
+    border: 1px solid transparent;
+    background-color: color-mix(in srgb, var(--theme-primary) 65%, var(--bg-primary));
+    box-shadow: var(--neumorphism-shadow-sm);
+    animation-name: rise;
+  }
+
+  .tile::after {
+    box-shadow: var(--neumorphism-shadow-sm-hover);
+    animation-name: sink;
+  }
+
+  @keyframes rise {
+    0%,
+    50%,
+    100% {
+      opacity: 0;
+    }
+
+    25% {
+      opacity: var(--wave-strength);
+    }
+  }
+
+  @keyframes sink {
+    0%,
+    50%,
+    100% {
+      opacity: 0;
+    }
+
+    75% {
+      opacity: var(--wave-strength);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tile::before,
+    .tile::after {
+      animation: none;
+    }
+
+    .tile::before {
+      opacity: calc(0.6 * var(--wave-strength));
+    }
+  }
+}
