@@ -1,5 +1,5 @@
-import { LoadingSpinner } from '@/src/components/';
+import { LoadingBoard } from '@/src/components/';
 
 export default function Loading() {
-  return <LoadingSpinner />;
+  return <LoadingBoard />;
 }
