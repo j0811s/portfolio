@@ -62,10 +62,6 @@ const PostContentElement = ({
 
 async function ArticleDetail({ post }: { post: Blog }) {
   const tags: ResultPostData = getTotalCount([post], 'tag');
-  const eyecatchPath =
-    typeof post.eyecatch?.url === 'undefined'
-      ? undefined
-      : `${post.eyecatch.url}?auto=format&w=880&ar=16:9&fit=crop&q=50`;
 
   return (
     <article id={post.id} className={styles.postWrapper}>
@@ -73,9 +69,8 @@ async function ArticleDetail({ post }: { post: Blog }) {
         <div className={styles.postTextContainer}>
           <Eyecatch
             className={styles.postEyecatchContainer}
-            src={eyecatchPath}
-            width={post.eyecatch?.width}
-            height={post.eyecatch?.height}
+            postId={post.id}
+            eyecatch={post.eyecatch}
             eager
           />
           <h1 className={styles.postTitle}>{post.title}</h1>

@@ -304,6 +304,38 @@
   }
 }
 
+@layer base {
+  /* 動いている間も、新しいページを操作できるようにする */
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-group(.eyecatch) {
+    animation-duration: 0.45s;
+    animation-timing-function: cubic-bezier(0.3, 0.8, 0.3, 1);
+  }
+
+  /*
+   * 広がる画像がヘッダーの上を通らないようにする。
+   * 常に名前を付けると、ほかの遷移でもヘッダーが浮き出て、その間ボタンを押せなくなるため、記事を開くときだけにする
+   */
+  :root:active-view-transition-type(open-post) [data-global-header] {
+    view-transition-name: site-header;
+  }
+
+  ::view-transition-group(site-header) {
+    z-index: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none;
+    }
+  }
+}
+
 @layer utilities {
   .sr-only {
     position: absolute;
