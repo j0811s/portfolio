@@ -286,7 +286,7 @@
       <ol class="steps">
         <li><div class="step-body"><h3>Issue を作る</h3><span class="who">Claude + 人</span><p><code>/propose-issues</code> がコード・過去のセッション・本番（Vercel・Lighthouse）・依存パッケージから根拠付きの候補を出します。人が選んだものだけが Issue になります。引数 <code>code</code> / <code>sessions</code> / <code>prod</code> / <code>deps</code> で情報源を絞れます。</p></div></li>
         <li><div class="step-body"><h3>方針を決めて実装する</h3><span class="who">Claude（方針は人が承認）</span><p><code>/ship-issue &lt;番号&gt;</code> で Issue を読み込み、方針を人が承認してから実装します。<code>src/</code> を編集するたびに PostToolUse フックがそのファイルだけ <code>biome check</code> します。</p></div></li>
-        <li><div class="step-body"><h3>push 前の品質ゲート</h3><span class="who">Claude</span><p><code>/pre-push</code> が check → ユニットテスト → e2e（本番ビルドを含む）→ コードレビューを一括で実行します（詳細は次の節）。</p></div></li>
+        <li><div class="step-body"><h3>push 前の品質ゲート</h3><span class="who">Claude</span><p><code>/pre-push</code> が check → knip → ユニットテスト → e2e（本番ビルドを含む）→ コードレビューを一括で実行します（詳細は次の節）。</p></div></li>
         <li><div class="step-body"><h3>コミットと PR</h3><span class="who">Claude（内容は人が承認）</span><p>Conventional Commits の型（<code>feat</code> / <code>fix</code> など）は変更内容に正確に合わせます。型がリリースのバージョンを決めるためです。PR 本文の <code>Closes #N</code> で Issue はマージ時に自動で閉じます。</p></div></li>
         <li><div class="step-body"><h3>CI を通す</h3><span class="who">GitHub Actions</span><p><code>check.yml</code> が <code>npm run check</code> と <code>npm run test</code> を実行します。<code>main</code> はルールセットで守られており、PR 経由のみ・<code>check</code> ジョブ必須・force push 禁止です。</p></div></li>
         <li><div class="step-body"><h3>マージ</h3><span class="who human">人</span><p>GitHub 上で人がマージします。Claude は <code>gh pr merge</code> を実行しません。</p></div></li>
@@ -315,7 +315,7 @@
             <tr><td>ファイル編集時</td><td>Claude Code の PostToolUse フック</td><td>編集した <code>src/</code> のファイルだけ <code>npx biome check</code>。<code>.env</code> を含むパスへの書き込みは PreToolUse フックでブロック</td></tr>
             <tr><td>git commit 時</td><td>husky + lint-staged</td><td>ステージした <code>src/**/*.{ts,tsx,css}</code> を整形し lint。lint エラーはコミットを止める（自動修正は整形のみ）</td></tr>
             <tr><td>push・PR 前</td><td><code>/pre-push</code> スキル</td><td>
-              ① <code>git add</code> と確認 ② <code>npm run check</code> ③ <code>npm run coverage</code>（カバレッジは参考） ④ <code>npm run e2e</code>（本番ビルドを含む。e2e が不要な変更は <code>npm run build</code> だけ）⑤ react-doctor → code-reviewer → 変更に応じた追加レビュー</td></tr>
+              ① <code>git add</code> と確認 ② <code>npm run check</code> と <code>npm run knip</code> ③ <code>npm run coverage</code>（カバレッジは参考） ④ <code>npm run e2e</code>（本番ビルドを含む。e2e が不要な変更は <code>npm run build</code> だけ）⑤ react-doctor → code-reviewer → 変更に応じた追加レビュー</td></tr>
             <tr><td>PR</td><td>GitHub Actions <code>check.yml</code></td><td><code>npm ci</code> → <code>npm run check</code> → <code>npm run test</code>（Node は <code>.nvmrc</code>）</td></tr>
           </tbody>
         </table>
@@ -439,6 +439,7 @@
         <div><code>npm run dev</code><span>開発サーバー（ポート 3000）</span></div>
         <div><code>npm run dev:safe</code><span>開発サーバー（メール・Claude API・GA のキーを空にする）</span></div>
         <div><code>npm run doctor</code><span>react-doctor（React の問題の検査）</span></div>
+        <div><code>npm run knip</code><span>使っていないファイル・export・依存の検査</span></div>
         <div><code>npm run build</code><span>本番ビルド</span></div>
         <div><code>npm run check</code><span>Biome の lint + フォーマットチェック（<code>src/</code>）</span></div>
         <div><code>npm run lint:fix</code><span>Biome lint の自動修正</span></div>

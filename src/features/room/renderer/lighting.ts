@@ -91,7 +91,7 @@ const gainAt = (
 };
 
 /** 何も変えない明るさ（ライトの昼）か */
-export const isNeutral = (lit: Lighting): boolean =>
+const isNeutral = (lit: Lighting): boolean =>
   lit.amb[0] === 1 && lit.amb[1] === 1 && lit.amb[2] === 1 && !lit.win && !lit.lamp && !lit.mon;
 
 /**

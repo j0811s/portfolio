@@ -14,7 +14,7 @@
 
 | スキル | 提供元 | 用途 |
 |--------|--------|------|
-| `/pre-push` | `.claude/skills/` | push・PR 作成前の品質ゲート（check → test（カバレッジは参考） → e2e またはビルド → コードレビュー） |
+| `/pre-push` | `.claude/skills/` | push・PR 作成前の品質ゲート（check → knip → test（カバレッジは参考） → e2e またはビルド → コードレビュー） |
 | `/wrap-up` | `.claude/skills/` | セッション終了時に `docs/sessions/` にセッションサマリーを書く（コミットはしない。`/wrap-up` と打ったときだけ動く） |
 | `/biome-autofix` | `.claude/skills/` | `biome check --write src` で自動修正（import の並び替えを含む）を一括適用し、残りを報告 |
 | `/verify-auth-boundary` | `.claude/skills/` | 未ログインで届くパスが公開すると決めたものだけであることを、すべてのパスについて検証する。matcher・ルート・Next.js の版を変えたときに使う |

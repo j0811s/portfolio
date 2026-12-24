@@ -16,7 +16,7 @@ export type Furniture = Rect & {
 };
 
 /** 絵だけに使う飾り（壁の棚・ポスター・時計・ガーランド・照明・ラグ） */
-export type RoomDecor = {
+type RoomDecor = {
   /** 壁に付けた棚（本と小さな植物を載せる）。y は棚板の上面 */
   wallShelves: readonly { x: number; y: number; width: number; plant: boolean }[];
   posters: readonly Rect[];

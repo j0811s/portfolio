@@ -8,7 +8,7 @@ export const SLEEP_MS = 25_000;
 /** 自分で帰ってきたあと、眠るまでの最短（ミリ秒）。着いた瞬間には寝転ばない */
 export const SETTLE_MS = 5_000;
 /** キャンバスの中心からポインターまでの距離がこれ未満なら、覗いているところを見つかったとみなす（CSS px） */
-export const CAUGHT_PX = 180;
+const CAUGHT_PX = 180;
 /** 404 ページで、家で ? を出して見回す長さ（ms） */
 export const LOST_MS = 4000;
 

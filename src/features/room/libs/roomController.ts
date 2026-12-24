@@ -13,7 +13,7 @@ export type Arrival =
   | { kind: 'talk' };
 
 /** 吹き出しを出して調べている家具 */
-export type UsingId = 'desk' | 'shelf';
+type UsingId = 'desk' | 'shelf';
 
 /** 部屋のナビの状態 */
 export type RoomState =
@@ -31,7 +31,7 @@ export type RoomState =
   /** チャットで話している。その場で止まる（歩かせる・調べると終わる） */
   | { kind: 'chatting' };
 
-export type RoomStateName = RoomState['kind'];
+type RoomStateName = RoomState['kind'];
 
 /** 毎フレーム渡す、部屋の配置と設定 */
 export type RoomEnv = {
@@ -73,7 +73,7 @@ export const WALK_SPEED = 48;
 /** 操作で歩くとき、遠くてもこの時間で着くよう速める（秒） */
 export const MAX_WALK_S = 2.5;
 /** ひとりで歩く速さ（ドット／秒） */
-export const WANDER_SPEED = 24;
+const WANDER_SPEED = 24;
 /** 瞬間移動のとき、矢印キー 1 回で動く量（ドット） */
 export const STEP_DOTS = 16;
 /** 1 回の update で進める時間の上限（タブが隠れて止まっていても、戻ったときに瞬間移動しない） */
