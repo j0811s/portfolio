@@ -128,7 +128,6 @@ const monitorOf = (layout: RoomLayout) => {
   return { x: dx + (layout.narrow ? 14 : 16), y: top - (sh + 9), sw, sh };
 };
 
-/** モニターの画面の範囲（部屋のドット） */
 export const monitorScreenOf = (layout: RoomLayout): Box => {
   const m = monitorOf(layout);
   return { x: Math.round(m.x + 2), y: Math.round(m.y + 2), width: m.sw, height: m.sh };

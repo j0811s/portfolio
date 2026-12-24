@@ -2,7 +2,6 @@
 @layer reset, variables, base, components, feature, page, utilities, overwrite;
 
 @layer feature {
-  /* ヘッダー（z-index: 10000）も含めて画面全体でタップを受け、どこを押しても飛ばせるようにする */
   .overlay {
     position: fixed;
     inset: 0;
@@ -11,7 +10,6 @@
     touch-action: none;
   }
 
-  /* 絵を出すのは、部屋と同じくヘッダーの下だけ */
   .view {
     position: absolute;
     overflow: hidden;

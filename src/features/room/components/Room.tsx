@@ -236,13 +236,13 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
     (opener?.isConnected ? opener : rootRef.current)?.focus();
   };
 
-  const handleOpenPost = (post: RoomPost): boolean => {
+  const takeOverPostNavigation = (post: RoomPost): boolean => {
     const stage = stageRef.current;
     const panel = panelRef.current;
     if (!stage || !panel || isReducedMotion()) return false;
     try {
       const push = () => router.push(`/blog/${post.id}/`);
-      return playPostOpen({ stage, panel, title: post.title, push });
+      return playPostOpen({ stage, panel, title: post.title, push }) !== 'unsupported';
     } catch (error) {
       warnOnce('post-open-start', `投稿を開く動きを見せずに移ります: ${String(error)}`);
       return false;
@@ -387,7 +387,7 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
           pastPosts={pastPosts}
           skillGroups={skillGroups}
           panelRef={panelRef}
-          onOpenPost={handleOpenPost}
+          takeOverPostNavigation={takeOverPostNavigation}
           onClose={handleClosePanel}
         />
       )}

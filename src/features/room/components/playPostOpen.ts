@@ -22,21 +22,26 @@ import styles from '@/src/features/room/styles/PostOpen.module.css';
 
 const FRAME_MS = 50;
 const BLINK_MS = 400;
-/** 記事が出るのを待つ時間の上限 */
 const MAX_WAIT_MS = 3000;
 const SKIP_KEYS = ['Escape', 'Enter', ' '];
-/** 記事の本文の列の幅と、画面の端との間（CSS px） */
 const COLUMN = { width: 800, margin: 20 };
 
 type Phase = 'zooming' | 'typing' | 'waiting' | 'sharpening';
 
 type PostOpenTarget = {
-  /** 部屋の絵とナビの入れ物 */
   stage: HTMLElement;
-  /** パソコンの吹き出し */
   panel: HTMLElement;
   title: string;
   push: () => void;
+};
+
+type PostOpenResult = 'started' | 'alreadyPlaying' | 'unsupported';
+
+const isRepeatedClick = (event: MouseEvent): boolean => event.detail > 1;
+
+const findPostPage = (): HTMLElement | null => {
+  const main = document.querySelector('main');
+  return main?.querySelector('article h1') ? main : null;
 };
 
 let playing = false;
@@ -69,7 +74,6 @@ const readPaper = (): Paper => {
   };
 };
 
-/** 名前を、本文の列の幅で折り返す */
 const wrapTitle = (ctx: CanvasRenderingContext2D, title: string, width: number): string[] => {
   const lines = [''];
   for (const char of title) {
@@ -80,14 +84,8 @@ const wrapTitle = (ctx: CanvasRenderingContext2D, title: string, width: number):
   return lines;
 };
 
-/**
- * パソコンで選んだ投稿を開く動き。モニターへ寄っていき、画面がページの地の色になったら投稿の名前を打ち込む。
- * 記事は白黒の粗いドットで映り、細かくなりながら色が付いて、本来の見え方になる。
- *
- * 2D のキャンバスが使えないときは何もせず false を返す。再生中なら、今の動きに任せて true を返す
- */
-export function playPostOpen({ stage, panel, title, push }: PostOpenTarget): boolean {
-  if (playing) return true;
+export function playPostOpen({ stage, panel, title, push }: PostOpenTarget): PostOpenResult {
+  if (playing) return 'alreadyPlaying';
   const area = stage.getBoundingClientRect();
   const view: Rect = {
     x: area.left,
@@ -115,7 +113,7 @@ export function playPostOpen({ stage, panel, title, push }: PostOpenTarget): boo
   const veilCtx = veil.getContext('2d');
   const pageCtx = page.getContext('2d');
   const layerCtx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  if (!veilCtx || !pageCtx || !layerCtx) return false;
+  if (!veilCtx || !pageCtx || !layerCtx) return 'unsupported';
   page.hidden = true;
 
   const paper = readPaper();
@@ -185,7 +183,6 @@ export function playPostOpen({ stage, panel, title, push }: PostOpenTarget): boo
     root.remove();
   };
 
-  /** 部屋の絵を片付けて、ページの地の色だけにする */
   const leaveRoom = () => {
     list.remove();
     room.remove();
@@ -193,7 +190,6 @@ export function playPostOpen({ stage, panel, title, push }: PostOpenTarget): boo
     page.hidden = false;
   };
 
-  /** 記事がまだ出ていなければ、出るまで名前を見せて覆ったままにする */
   const skip = () => {
     if (phase === 'sharpening') {
       finish();
@@ -204,9 +200,8 @@ export function playPostOpen({ stage, panel, title, push }: PostOpenTarget): boo
     if (phase !== 'waiting') setPhase('waiting', performance.now());
   };
 
-  /** ダブルクリックの 2 回目では飛ばさない */
   const handleClick = (event: MouseEvent) => {
-    if (event.detail <= 1) skip();
+    if (!isRepeatedClick(event)) skip();
   };
 
   function handleKeyDown(event: KeyboardEvent): void {
@@ -244,14 +239,13 @@ export function playPostOpen({ stage, panel, title, push }: PostOpenTarget): boo
           dots.drawTyped(lines, Math.ceil((ms / TYPE_MS) * titleLength), true, place);
         return;
       case 'waiting': {
-        const main = document.querySelector('main');
         if (isPageShown()) {
-          // ログインの期限が切れていてログイン画面に移った、など
-          if (skipped || !main?.querySelector('article h1')) {
+          const postPage = findPostPage();
+          if (skipped || !postPage) {
             finish();
             return;
           }
-          shapes = collectShapes(main, view);
+          shapes = collectShapes(postPage, view);
           setPhase('sharpening', now);
           const { dot: coarse, colored } = sharpenFrame(0);
           dots.drawShapes(shapes, coarse, colored);
@@ -302,5 +296,5 @@ export function playPostOpen({ stage, panel, title, push }: PostOpenTarget): boo
     throw error;
   }
   push();
-  return true;
+  return 'started';
 }

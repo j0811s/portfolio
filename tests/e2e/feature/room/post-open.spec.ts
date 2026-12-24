@@ -4,7 +4,6 @@ const room = (page: Page) => page.getByRole('region', { name: 'ナビの部屋' 
 const overlay = (page: Page) => page.locator('[data-post-open]');
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 
-/** 部屋のパソコンをのぞいて、一番上の投稿のリンクを返す */
 const lookAtComputer = async (page: Page) => {
   await expect(room(page)).toHaveAttribute('data-navi', /^(ready|unsupported)$/);
   await page.getByRole('button', { name: 'パソコンをのぞく' }).click();
@@ -17,7 +16,6 @@ const lookAtComputer = async (page: Page) => {
   };
 };
 
-/** 重ね絵の段階の変わり目を記録し始める。読むときは返した関数を呼ぶ */
 const recordPhases = async (page: Page) => {
   await page.evaluate(() => {
     const phases: string[] = [];
@@ -42,7 +40,6 @@ const expectPost = async (page: Page, { href, title }: { href: string; title: st
   await expect(heading(page)).toHaveText(title);
 };
 
-/** 記事の取得を、返した関数を呼ぶまで止める（先読みも止まる） */
 const holdPosts = async (page: Page) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
@@ -58,7 +55,6 @@ const holdPosts = async (page: Page) => {
   return () => release();
 };
 
-/** 動きが例外や時間切れで終わったときの警告を集める */
 const collectWarnings = (page: Page) => {
   const warnings: string[] = [];
   page.on('console', (message) => {

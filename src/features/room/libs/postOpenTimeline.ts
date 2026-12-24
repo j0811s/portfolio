@@ -1,28 +1,20 @@
-/** モニターへ寄っていき、ページの地の色に変わるまで */
 export const ZOOM_MS = 580;
-/** 投稿の名前を打ち込む長さ */
 export const TYPE_MS = 290;
-/** 記事が粗いドットから本来の見え方に変わる長さ */
 export const SHARPEN_MS = 580;
 
 export type Size = { width: number; height: number };
 export type Rect = Size & { x: number; y: number };
 
 export type ZoomFrame = {
-  /** 部屋の絵の縮尺と、ずらす量（CSS px）。基準の点はモニターの真ん中 */
   scale: number;
   shiftX: number;
   shiftY: number;
-  /** 投稿の一覧の縮尺（モニターへ吸い込まれる）。0 なら出さない */
   panelScale: number;
-  /** ページの地の色のドットで覆う割合 */
   veil: number;
 };
 
 export type SharpenFrame = {
-  /** 1 ドットの CSS px */
   dot: number;
-  /** 上からこの割合までは、本来の色で描く */
   colored: number;
 };
 
@@ -33,7 +25,6 @@ const progress = (ms: number, from: number, to: number): number =>
   clamp01((ms - from) / (to - from));
 const easeInOut = (t: number): number => t * t * (3 - 2 * t);
 
-/** モニターの画面（screen）が、描く範囲（view）を覆うまで寄る */
 export function zoomFrame(ms: number, view: Size, screen: Rect): ZoomFrame {
   const cover = Math.max(1, view.width / screen.width, view.height / screen.height) * 1.35;
   const near = easeInOut(progress(ms, 100, ZOOM_MS));

@@ -30,7 +30,7 @@ const renderPanel = (
     posts?: readonly RoomPost[];
     pastPosts?: readonly RoomPost[];
     skillGroups?: readonly RoomSkillGroup[];
-    onOpenPost?: (post: RoomPost) => boolean;
+    takeOverPostNavigation?: (post: RoomPost) => boolean;
   } = {}
 ) => {
   const onClose = vi.fn();
@@ -42,7 +42,7 @@ const renderPanel = (
       pastPosts={data.pastPosts ?? []}
       skillGroups={data.skillGroups ?? []}
       panelRef={createRef()}
-      onOpenPost={data.onOpenPost ?? (() => false)}
+      takeOverPostNavigation={data.takeOverPostNavigation ?? (() => false)}
       onClose={onClose}
     />
   );
@@ -63,11 +63,11 @@ describe('RoomPanel', () => {
     [false, 'リンクで移る'],
   ])('パソコン: 投稿を選ぶと知らせる。%s が返れば、%s', (handled) => {
     const post = { id: 'a1', title: '最初の記事' };
-    const onOpenPost = vi.fn(() => handled);
-    renderPanel('pc', { posts: [post], onOpenPost });
+    const takeOverPostNavigation = vi.fn(() => handled);
+    renderPanel('pc', { posts: [post], takeOverPostNavigation });
     const go = vi.spyOn(navigation, 'go');
     fireEvent.click(screen.getByRole('link', { name: post.title }));
-    expect(onOpenPost).toHaveBeenCalledExactlyOnceWith(post);
+    expect(takeOverPostNavigation).toHaveBeenCalledExactlyOnceWith(post);
     expect(go).toHaveBeenCalledTimes(handled ? 0 : 1);
   });
 

@@ -2,7 +2,6 @@ import type { Rect, Size } from '@/src/features/room/libs/postOpenTimeline';
 
 export type Rgb = readonly [number, number, number];
 
-/** ページの地の色と文字の色。白黒のドットは、この 2 色だけで描く */
 export type Paper = { back: Rgb; ink: Rgb };
 
 type Shape =
@@ -11,27 +10,33 @@ type Shape =
   | { kind: 'text'; text: string; x: number; y: number; clip: Rect; font: string; color: Rgb };
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-/** これより薄い画素は描かない（文字の縁をにじませず、ドットの形にする） */
 const TEXT_ALPHA = 90;
-/** 文字よりドットが大きいときは、薄い画素も残す（消えて読めなくなるより、つぶれた形を見せる） */
 const COARSE_TEXT_ALPHA = 50;
+
+const minAlphaToKeepTextLegible = (dot: number): number =>
+  dot > 3 ? COARSE_TEXT_ALPHA : TEXT_ALPHA;
+
+type PixelFilter = (image: ImageData) => void;
+
+const keepOpaquePixels =
+  (minAlpha: number): PixelFilter =>
+  ({ data }) => {
+    for (let i = 3; i < data.length; i += 4) data[i] = data[i] > minAlpha ? 255 : 0;
+  };
 
 const luminance = ([r, g, b]: Rgb): number => (r * 0.3 + g * 0.59 + b * 0.11) / 255;
 
-/** rgb()・rgba() を読む。透明か、ほかの書き方なら null */
 export function parseRgb(css: string): Rgb | null {
   const match = css.match(/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/);
   if (!match || Number(match[4] ?? 1) < 0.5) return null;
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
-/** 地の色と文字の色のうち、明るさの近いほう */
 export function nearerOf(color: Rgb, { back, ink }: Paper): Rgb {
   const value = luminance(color);
   return Math.abs(value - luminance(back)) <= Math.abs(value - luminance(ink)) ? back : ink;
 }
 
-/** 画像を、地の色と文字の色の点描にする（data を書き換える） */
 export function ditherImage(data: Uint8ClampedArray, width: number, { back, ink }: Paper): void {
   const [dark, bright] = luminance(back) < luminance(ink) ? [back, ink] : [ink, back];
   for (let i = 0; i < data.length; i += 4) {
@@ -51,7 +56,6 @@ export function ditherImage(data: Uint8ClampedArray, width: number, { back, ink 
   }
 }
 
-/** キャンバスを、割合 amount だけ色のドットで埋める（1 ドット = 1 画素） */
 export function paintVeil(ctx: CanvasRenderingContext2D, amount: number, [r, g, b]: Rgb): void {
   const { width, height } = ctx.canvas;
   const image = ctx.createImageData(width, height);
@@ -80,7 +84,6 @@ const isEmpty = ({ width, height }: Rect): boolean => width <= 1 || height <= 1;
 const isSameOrigin = (url: string): boolean =>
   new URL(url, window.location.href).origin === window.location.origin;
 
-/** 文字を、折り返した行ごとに集める */
 function collectText(
   node: Text,
   style: CSSStyleDeclaration,
@@ -109,7 +112,6 @@ function collectText(
   }
 }
 
-/** 見えている要素の、地の色・画像・文字の位置を集める。影・枠線・アイコンは集めない */
 export function collectShapes(root: Element, view: Rect): Shape[] {
   const shapes: Shape[] = [];
   const visible: Rect = { x: 0, y: 0, width: view.width, height: view.height };
@@ -132,7 +134,6 @@ export function collectShapes(root: Element, view: Rect): Shape[] {
 
     const back = parseRgb(style.backgroundColor);
     if (back) {
-      // 折り返したインラインの要素は、行ごとに塗る
       const parts = style.display === 'inline' ? [...el.getClientRects()].map(toView) : [rect];
       for (const part of parts) {
         const shown = intersect(part, clip);
@@ -155,7 +156,6 @@ export function collectShapes(root: Element, view: Rect): Shape[] {
   return shapes;
 }
 
-/** object-fit: cover と同じように切り抜いて描く */
 function drawCover(ctx: CanvasRenderingContext2D, image: HTMLImageElement, rect: Rect): void {
   const scale = Math.max(rect.width / image.naturalWidth, rect.height / image.naturalHeight);
   const width = rect.width / scale;
@@ -165,23 +165,19 @@ function drawCover(ctx: CanvasRenderingContext2D, image: HTMLImageElement, rect:
   ctx.drawImage(image, x, y, width, height, rect.x, rect.y, rect.width, rect.height);
 }
 
-/** ページの見た目を、粗いドットでキャンバスに描く（キャンバスは 1 画素 = 1 CSS px） */
 export class DotPage {
-  /** layerCtx は、縮めて描くための作業用のキャンバス（画面には出さない） */
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
     private readonly layerCtx: CanvasRenderingContext2D,
     private readonly paper: Paper
   ) {}
 
-  /** 地の色で塗りつぶす */
   clear(): void {
     const { ctx } = this;
     ctx.fillStyle = `rgb(${this.paper.back})`;
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   }
 
-  /** 名前を途中まで打ち込んだ姿。cursor なら、続きの位置にカーソルを出す */
   drawTyped(
     lines: readonly string[],
     count: number,
@@ -189,7 +185,7 @@ export class DotPage {
     place: { x: number; y: number; size: number; lineHeight: number; font: string }
   ): void {
     this.clear();
-    this.drawLayer(3, TEXT_ALPHA, (layer) => {
+    this.drawLayer(3, keepOpaquePixels(TEXT_ALPHA), (layer) => {
       layer.font = place.font;
       layer.textBaseline = 'middle';
       layer.fillStyle = `rgb(${this.paper.ink})`;
@@ -209,7 +205,6 @@ export class DotPage {
     });
   }
 
-  /** 1 ドットを dot CSS px にして描く。上から colored の割合までは本来の色、残りは白黒 */
   drawShapes(shapes: readonly Shape[], dot: number, colored: number): void {
     const { ctx } = this;
     const { width, height } = ctx.canvas;
@@ -222,6 +217,7 @@ export class DotPage {
 
   private drawPart(shapes: readonly Shape[], dot: number, mono: boolean, part: Rect): void {
     const { ctx, paper } = this;
+    const toDither: PixelFilter = (image) => ditherImage(image.data, image.width, paper);
     const css = (color: Rgb) => `rgb(${mono ? nearerOf(color, paper) : color})`;
     ctx.save();
     ctx.beginPath();
@@ -237,13 +233,13 @@ export class DotPage {
     });
     for (const shape of shapes) {
       if (shape.kind !== 'image') continue;
-      this.drawLayer(dot, mono ? 'dither' : null, (layer) => {
+      this.drawLayer(dot, mono ? toDither : null, (layer) => {
         this.clipTo(layer, shape.clip);
         layer.imageSmoothingQuality = 'high';
         drawCover(layer, shape.image, shape.rect);
       });
     }
-    this.drawLayer(dot, dot > 3 ? COARSE_TEXT_ALPHA : TEXT_ALPHA, (layer) => {
+    this.drawLayer(dot, keepOpaquePixels(minAlphaToKeepTextLegible(dot)), (layer) => {
       layer.textBaseline = 'middle';
       for (const shape of shapes) {
         if (shape.kind !== 'text') continue;
@@ -264,13 +260,12 @@ export class DotPage {
     ctx.clip();
   }
 
-  /** 縮めて描いた層を、にじませずに元の大きさへ広げて重ねる。sharpen は、半透明の画素の落とし方 */
   private drawLayer(
     dot: number,
-    sharpen: number | 'dither' | null,
+    filter: PixelFilter | null,
     draw: (layer: CanvasRenderingContext2D) => void
   ): void {
-    const { ctx, layerCtx, paper } = this;
+    const { ctx, layerCtx } = this;
     const layer = layerCtx.canvas;
     const size: Size = {
       width: Math.ceil(ctx.canvas.width / dot),
@@ -280,12 +275,9 @@ export class DotPage {
     layer.height = size.height;
     layerCtx.setTransform(1 / dot, 0, 0, 1 / dot, 0, 0);
     draw(layerCtx);
-    if (sharpen !== null) {
+    if (filter) {
       const image = layerCtx.getImageData(0, 0, size.width, size.height);
-      if (sharpen === 'dither') ditherImage(image.data, size.width, paper);
-      else
-        for (let i = 3; i < image.data.length; i += 4)
-          image.data[i] = image.data[i] > sharpen ? 255 : 0;
+      filter(image);
       layerCtx.putImageData(image, 0, 0);
     }
     ctx.imageSmoothingEnabled = false;
