@@ -9,6 +9,7 @@ npm run lint:fix     # Biome lint 自動修正 (src/)
 npm run format       # Biome フォーマット自動修正 (src/)
 npm run check        # Biome lint + format チェック (src/)
 npm run doctor       # react-doctor（React の問題の検査。版は package.json で固定）
+npm run knip         # 使っていないファイル・export・依存の検査（約1秒）
 npm run test         # Vitest ユニットテスト（ウォッチモード）
 npm run coverage     # Vitest ユニットテスト + カバレッジ（1回実行。目安を下回ると終了コードが 1 になる。詳しくは coverage/index.html）
 npm run e2e          # Playwright e2e テスト（毎回本番ビルドしてポート 3100 で起動。1〜2分かかる）

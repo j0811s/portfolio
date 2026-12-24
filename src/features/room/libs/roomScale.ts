@@ -1,5 +1,3 @@
-// バレル（@/src/features/mascot）ではなく純粋な計算のモジュールから直接読み込む。バレルは MascotClient（next/dynamic）も
-// 読み込むため、この計算を使う e2e（Playwright は Node で読み込み、next/dynamic を解決できない）が読み込めなくなる
 import { devicePxPerDot } from '@/src/features/mascot/libs/grid';
 import { MIN_ROOM, NARROW_BELOW } from './layout';
 

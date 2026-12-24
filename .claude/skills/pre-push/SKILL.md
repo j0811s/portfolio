@@ -1,6 +1,6 @@
 ---
 name: pre-push
-description: git push前に品質ゲート（check → test → e2e またはビルド → コードレビュー）を一括実行し、全てパスしたことを確かめる。push と PR の作成の前に必ず通す。
+description: git push前に品質ゲート（check → knip → test → e2e またはビルド → コードレビュー）を一括実行し、全てパスしたことを確かめる。push と PR の作成の前に必ず通す。
 ---
 
 # Pre-Push Quality Gate
@@ -31,6 +31,14 @@ npm run check
 
 エラーがあれば `/biome-autofix` を実行する。
 修正不可能なエラーがある場合はここで停止してユーザーに報告する。
+
+続けて、使っていないファイル・`export`・依存が無いことを確かめる：
+
+```bash
+npm run knip
+```
+
+指摘は `.claude/reference/architecture.md` の「knip」の節に従って 0 件にする。
 
 ### 3. テストとビルド
 
@@ -77,6 +85,7 @@ npm run build
 | ステップ | 結果 |
 |---------|------|
 | Biome check | ✅ / ❌ |
+| knip | ✅ / ❌ |
 | Unit test | ✅ / ❌ |
 | カバレッジ（参考） | statements / branches / functions / lines の値。目安を下回ったものに印 |
 | E2E test（ビルドを含む） | ✅ / ❌ / スキップ |
