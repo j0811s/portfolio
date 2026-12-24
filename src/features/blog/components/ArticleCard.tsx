@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import PublishDate from '@/src/features/blog/components/PublishDate';
 import Eyecatch from '@/src/features/blog/components/Eyecatch';
+import { OPEN_ANY_POST, openPostOf } from '@/src/libs/blog/openPostTransition';
 
 interface Props extends BlogPost {
   className?: string;
@@ -14,13 +15,16 @@ export default function ArticleCard(props: Props) {
   const TitleTag = `h${props.headingLevel ?? 3}` as const;
 
   return (
-    <Link className={clsx(styles.link, props.className ?? '')} href={`/blog/${props.id}/`}>
+    <Link
+      className={clsx(styles.link, props.className ?? '')}
+      href={`/blog/${props.id}/`}
+      transitionTypes={[OPEN_ANY_POST, openPostOf(props.id)]}
+    >
       <article className={styles.post}>
         <Eyecatch
           className={styles.thmubnail}
-          src={props.eyecatch?.url}
-          width={props.eyecatch?.width}
-          height={props.eyecatch?.height}
+          postId={props.id}
+          eyecatch={props.eyecatch}
           eager={props.eagerEyecatch}
         />
         <div className={styles.postInner}>
