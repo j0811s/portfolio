@@ -11,6 +11,7 @@ import {
   type RoomLayout,
   WINDOW_MARGIN,
 } from '@/src/features/room/libs/layout';
+import { furnitureAt } from '@/src/features/room/libs/roomController';
 
 /**
  * 画面の幅・高さ（CSS px）を、mountRoom と同じく 1 ドット = devicePxPerDot(dpr) デバイスピクセルの部屋の大きさにする
@@ -47,6 +48,9 @@ for (let w = MIN_ROOM.width; w <= 700; w += 3) {
   }
 }
 
+/** 床が空いているときだけ置く家具 */
+const OPTIONAL: readonly string[] = ['door', 'record', 'tank', 'plant'];
+
 /** 窓とその周り（カーテン・窓台） */
 const windowArea = (win: { x: number; y: number; width: number; height: number }) => ({
   x: win.x - WINDOW_MARGIN.x,
@@ -58,8 +62,8 @@ const windowArea = (win: { x: number; y: number; width: number; height: number }
 /** 配置の決まりのうち、崩れているもの（無ければ空） */
 const issuesOf = (layout: RoomLayout): string[] => {
   const issues: string[] = [];
-  const floor = layout.furniture.filter((f) => f.id !== 'window');
-  const ids = floor.map((f) => f.id).filter((id) => id !== 'plant');
+  const floor = layout.furniture.filter((f) => f.mount === 'floor');
+  const ids = floor.map((f) => f.id).filter((id) => !OPTIONAL.includes(id));
   if (ids.join() !== 'desk,shelf,bed') issues.push(`床の家具が ${ids.join()}`);
   for (let i = 1; i < floor.length; i++) {
     if (floor[i].x < floor[i - 1].x + floor[i - 1].width) {
@@ -93,6 +97,22 @@ const issuesOf = (layout: RoomLayout): string[] => {
       issues.push('窓が壁の外');
     for (const f of floor) if (overlaps(win, f)) issues.push(`窓が ${f.id} に重なる`);
   }
+  // 載せた物は本棚の天板の上に収まり、窓に重ならない
+  const record = layout.furniture.find((f) => f.id === 'record');
+  const shelf = floor.find((f) => f.id === 'shelf');
+  if (record?.mount === 'top' && shelf) {
+    if (record.y + record.height !== shelf.y) issues.push('レコードが本棚の上に載っていない');
+    if (record.x < shelf.x || record.x + record.width > shelf.x + shelf.width)
+      issues.push('レコードが本棚からはみ出す');
+    if (win && overlaps(record, windowArea(win))) issues.push('レコードが窓に重なる');
+  }
+  // 床の家具の前に立って ↑ を押すと、その家具を調べる
+  for (const f of floor) {
+    if (f.action !== null && furnitureAt(layout, f.spotX)?.id !== f.id)
+      issues.push(`${f.id} の前でほかの家具を調べる`);
+  }
+  const { dog } = layout.decor;
+  if (dog.x - 11 < layout.wallLeft || dog.x + 11 > layout.wallRight) issues.push('犬が壁の外');
   const bed = floor.find((f) => f.id === 'bed');
   if (bed && (layout.pillow.x <= bed.x || layout.pillow.x >= bed.x + bed.width)) {
     issues.push('枕がベッドの外');
@@ -102,7 +122,8 @@ const issuesOf = (layout: RoomLayout): string[] => {
   if (clock) items.push({ x: clock.x - 8, y: clock.y - 8, width: 16, height: 16 });
   for (const item of items) {
     if (win && overlaps(item, windowArea(win))) issues.push('飾りが窓に重なる');
-    for (const f of floor) if (overlaps(item, f)) issues.push(`飾りが ${f.id} に重なる`);
+    for (const f of layout.furniture)
+      if (f.mount !== 'wall' && overlaps(item, f)) issues.push(`飾りが ${f.id} に重なる`);
   }
   return issues;
 };
@@ -151,11 +172,11 @@ describe('layoutRoom', () => {
   );
 
   it.each(SIZES)(
-    '$name: 床の家具は重ならず、左から机・本棚・（植物）・ベッドの順に並ぶ',
+    '$name: 床の家具は重ならず、左から机・本棚・（ドア・水槽・植物）・ベッドの順に並ぶ',
     ({ layout }) => {
-      const floor = layout.furniture.filter((f) => f.id !== 'window');
+      const floor = layout.furniture.filter((f) => f.mount === 'floor');
       const ids = floor.map((f) => f.id);
-      expect(ids.filter((id) => id !== 'plant')).toEqual(['desk', 'shelf', 'bed']);
+      expect(ids.filter((id) => !OPTIONAL.includes(id))).toEqual(['desk', 'shelf', 'bed']);
       for (let i = 1; i < floor.length; i++) {
         expect(floor[i].x).toBeGreaterThanOrEqual(floor[i - 1].x + floor[i - 1].width);
       }
@@ -174,7 +195,7 @@ describe('layoutRoom', () => {
     expect(win.x - WINDOW_MARGIN.x).toBeGreaterThanOrEqual(layout.wallLeft);
     expect(win.x + win.width + WINDOW_MARGIN.x).toBeLessThanOrEqual(layout.wallRight);
     expect(win.y - WINDOW_MARGIN.top).toBeGreaterThan(layout.wallTop);
-    for (const f of layout.furniture.filter((f) => f.id !== 'window')) {
+    for (const f of layout.furniture.filter((f) => f.mount === 'floor')) {
       expect(overlaps(win, f)).toBe(false);
     }
   });
@@ -188,6 +209,25 @@ describe('layoutRoom', () => {
     for (const { name, layout } of SWEEP) {
       expect.soft(issuesOf(layout), name).toEqual([]);
     }
+  });
+
+  it('幅 360px のスマホから上なら、出口のドアとレコードを置く。水槽は広い部屋だけ', () => {
+    for (const layout of [room(360, 740), room(390, 844), room(768, 1024), room(1280, 800)]) {
+      expect(byId(layout, 'door').action).toBe('leave');
+      expect(byId(layout, 'record').action).toBe('music');
+    }
+    expect(byId(room(1280, 800), 'tank').action).toBeNull();
+    // パソコンの画面では、レコードの前に立って ↑ でかけられる
+    for (const [w, h] of [
+      [1280, 720],
+      [1280, 800],
+      [1440, 900],
+      [1536, 864],
+      [1920, 1080],
+      [2560, 1440],
+    ])
+      expect(byId(room(w, h), 'record').mount, `${w}×${h}`).toBe('floor');
+    expect(room(390, 844).furniture.some((f) => f.id === 'tank')).toBe(false);
   });
 
   it('幅 600px 未満は狭い部屋になり、スタンドを置かない', () => {

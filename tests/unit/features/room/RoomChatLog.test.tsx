@@ -329,7 +329,12 @@ describe('RoomChatLog', () => {
         const [x = 0, y = 0] = (this.style.transform.match(/-?[0-9.]+/g) ?? []).map(Number);
         const open = this.querySelector('[aria-expanded="true"]') !== null;
         const [width, height] = open ? [440, 200] : [160, 36];
-        return DOMRect.fromRect({ x: roomWidth - 16 - width + x, y: 588 - pushedUp - height + y, width, height });
+        return DOMRect.fromRect({
+          x: roomWidth - 16 - width + x,
+          y: 588 - pushedUp - height + y,
+          width,
+          height,
+        });
       });
     });
 

@@ -6,7 +6,7 @@ import type { RoomPose } from './roomController';
 export type RoomHit =
   /** ナビをクリックした: チャット欄を開く */
   | { kind: 'navi' }
-  /** 調べられる家具（机・本棚・ベッド）をクリックした: 歩いて行って調べる */
+  /** 調べられる家具（机・本棚・レコード・ドア・ベッド）をクリックした: 歩いて行って調べる */
   | { kind: 'examine'; id: FurnitureId }
   /** 床・壁・飾りをクリックした: その x へ歩く */
   | { kind: 'walk'; x: number };

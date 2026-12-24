@@ -1,6 +1,8 @@
 'use client';
 
 import clsx from 'clsx';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   type Dispatch,
   type RefObject,
@@ -12,7 +14,7 @@ import {
 } from 'react';
 // react-doctor-disable-next-line react-doctor/no-flush-sync -- ログの大きさを測る・タップの処理の中で入力欄にフォーカスするには、先に描く必要がある。View Transitions は使っていない
 import { flushSync } from 'react-dom';
-import { type RobotRenderer, useMascotFaces } from '@/src/features/mascot';
+import { type RobotRenderer, useMascotFaces, warnOnce } from '@/src/features/mascot';
 import {
   mountRoom,
   type NaviState,
@@ -22,6 +24,7 @@ import {
 import { NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
 import { RoomChatLog } from '@/src/features/room/components/RoomChatLog';
 import { RoomPanel } from '@/src/features/room/components/RoomPanel';
+import { RoomMusic } from '@/src/features/room/components/roomMusic';
 import { isEntering } from '@/src/features/room/libs/entrance';
 import type { FurnitureId } from '@/src/features/room/libs/layout';
 import { RoomController } from '@/src/features/room/libs/roomController';
@@ -29,6 +32,39 @@ import styles from '@/src/features/room/styles/Room.module.css';
 import type { RoomPost, RoomSkillGroup } from '@/src/features/room/types';
 
 const NOTHING_HERE = 'ここには調べるものがありません。家具の前で調べてください。';
+const NO_SOUND = 'このブラウザでは音を鳴らせませんでした。';
+const TOP_PATH = '/';
+/** これより長くかかるなら、出ていく動きを見せずに移る */
+const MAX_PREPARE_MS = 1000;
+
+const loadExit = () => import('@/src/features/room/components/playRoomExit');
+
+const warnExit = (error: unknown) =>
+  warnOnce('room-exit', `部屋を出る動きを見せずに移ります: ${String(error)}`);
+
+const isReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const preloadExit = () => {
+  if (!isReducedMotion()) loadExit().catch(warnExit);
+};
+
+/** 部屋を出て、トップページへ移る。動きを見せられなければ、そのまま移る */
+async function leaveRoom(root: HTMLElement | null, push: () => void): Promise<void> {
+  let played = false;
+  if (!isReducedMotion() && root?.dataset.navi === 'ready') {
+    try {
+      const timeout = new Promise<null>((resolve) => setTimeout(resolve, MAX_PREPARE_MS, null));
+      const exit = await Promise.race([loadExit(), timeout]);
+      if (!exit) warnOnce('room-exit-slow', '部屋を出る動きが間に合わないので、見せずに移ります');
+      // 読み込みを待つあいだに、ほかのページへ移っていたら何もしない
+      if (!root.isConnected) return;
+      played = exit?.playRoomExit(push) ?? false;
+    } catch (error) {
+      warnExit(error);
+    }
+  }
+  if (!played && root?.isConnected) push();
+}
 
 type RoomProps = {
   posts: readonly RoomPost[];
@@ -38,6 +74,7 @@ type RoomProps = {
 
 type ExamineDeps = {
   controller: RoomController;
+  music: RoomMusic;
   openerRef: RefObject<HTMLElement | null>;
   rootRef: RefObject<HTMLElement | null>;
   setStatus: Dispatch<SetStateAction<string>>;
@@ -52,6 +89,8 @@ function runExamine(deps: ExamineDeps, id: FurnitureId | null): void {
   deps.openerRef.current =
     active instanceof HTMLElement && active !== document.body ? active : deps.rootRef.current;
   const action = deps.controller.examine(id, performance.now());
+  if (action === 'music') deps.music.unlock();
+  if (action === 'leave') preloadExit();
   deps.setStatus(action === null ? NOTHING_HERE : '');
 }
 
@@ -83,6 +122,8 @@ function runOpenChat(deps: OpenChatDeps): void {
 const NEAR_VERBS: Partial<Record<FurnitureId, string>> = {
   desk: 'のぞく',
   shelf: '眺める',
+  record: '聴く',
+  door: '出る',
   bed: '眠る',
 };
 
@@ -118,6 +159,9 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
   const { faces, syncedThemeRef } = useMascotFaces(rendererRef);
   const [controller] = useState(() => new RoomController(performance.now(), isEntering()));
   const [anchors] = useState(() => new NaviAnchorStore());
+  const [music] = useState(() => new RoomMusic());
+  const [playing, setPlaying] = useState(false);
+  const router = useRouter();
   const talkRef = useRef<() => void>(() => {});
   // たたんで始める。右の壁際のベッドにかかる大きさなので、開いて始めると、夜はベッドで眠るナビが最初から隠れてしまう
   // （話しかけると、ナビがログの横へ出てくる）
@@ -142,7 +186,7 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
     const navi = naviRef.current;
     const naviCanvas = naviCanvasRef.current;
     if (!root || !stage || !art || !navi || !naviCanvas) return;
-    const deps: ExamineDeps = { controller, openerRef, rootRef, setStatus };
+    const deps: ExamineDeps = { controller, music, openerRef, rootRef, setStatus };
     const mounted = mountRoom(
       { root, stage, art, navi, naviCanvas },
       {
@@ -159,6 +203,8 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
         setPanel,
         setNear,
         setNavi,
+        setPlaying,
+        leave: () => leaveRoom(root, () => router.push(TOP_PATH)),
         setRenderer: (renderer) => {
           rendererRef.current = renderer;
         },
@@ -166,9 +212,22 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
     );
     talkRef.current = mounted.talk;
     return mounted.dispose;
-  }, [controller, hasDreams, anchors, faces, syncedThemeRef]);
+  }, [controller, music, hasDreams, anchors, faces, syncedThemeRef, router]);
 
-  const deps: ExamineDeps = { controller, openerRef, rootRef, setStatus };
+  useEffect(() => {
+    if (!playing) return;
+    music.start(() => setStatus(NO_SOUND));
+    const handleVisibility = () => music.setHidden(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      music.stop();
+    };
+  }, [playing, music]);
+
+  useEffect(() => () => music.dispose(), [music]);
+
+  const deps: ExamineDeps = { controller, music, openerRef, rootRef, setStatus };
   const handleClosePanel = () => {
     controller.closePanel(performance.now());
     setPanel(null);
@@ -231,6 +290,14 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
             >
               ベッドで眠る
             </button>
+            <button
+              type="button"
+              className={styles.action}
+              data-examine="record"
+              onClick={() => runExamine(deps, 'record')}
+            >
+              {playing ? 'レコードを止める' : 'レコードをかける'}
+            </button>
             {/* ナビが出るまでは押せない（場所だけ取っておき、出たときにボタンの並びを動かさない）。描けなければ出さない */}
             {navi !== 'unsupported' && (
               <button
@@ -242,6 +309,21 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
                 ナビと話す
               </button>
             )}
+            <Link
+              className={styles.action}
+              href={TOP_PATH}
+              data-examine="door"
+              onNavigate={(event) => {
+                if (navi !== 'ready' || isReducedMotion()) return;
+                event.preventDefault();
+                // ドアを付けられない狭い部屋では、歩かずに出る
+                if (controller.examine('door', performance.now()) === null)
+                  leaveRoom(rootRef.current, () => router.push(TOP_PATH));
+                else preloadExit();
+              }}
+            >
+              部屋を出る
+            </Link>
           </div>
         </fieldset>
         <div

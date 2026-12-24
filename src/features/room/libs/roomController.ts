@@ -2,6 +2,7 @@ import type { MarkName, NaviPose } from '@/src/features/mascot';
 import type { RoomPanelKind } from '@/src/features/room/types';
 import { entranceX } from './entrance';
 import type { Furniture, FurnitureAction, FurnitureId, RoomLayout } from './layout';
+import { TEMPO_BPM } from './tune';
 
 /** 歩いて着いたときにすること */
 export type Arrival =
@@ -13,7 +14,7 @@ export type Arrival =
   /** チャットログに隠れない場所まで出てきて話す */
   | { kind: 'talk' };
 
-type UsingId = 'desk' | 'shelf';
+type UsingId = 'desk' | 'shelf' | 'record';
 
 /** 部屋のナビの状態 */
 export type RoomState =
@@ -23,11 +24,13 @@ export type RoomState =
   | { kind: 'walking'; targetX: number; speed: number; arrival: Arrival }
   /** 矢印キーを押しているあいだ、その向きへ歩き続ける */
   | { kind: 'stepping'; dir: -1 | 1 }
-  /** パソコン（椅子に座る）・本棚を調べて、吹き出しを出している */
+  /** パソコン（椅子に座る）・本棚を調べて吹き出しを出しているか、レコードを聴いている */
   | { kind: 'using'; id: UsingId }
   /** ひとりで家具を見ている。until を過ぎたら次の家具へ */
   | { kind: 'visiting'; id: FurnitureId; until: number }
   | { kind: 'sleeping'; dreaming: boolean }
+  /** ドアから出ていく。since から LEAVE_MS 経つと、部屋からいなくなる */
+  | { kind: 'leaving'; since: number }
   /** チャットで話している。その場で止まる（歩かせる・調べると終わる） */
   | { kind: 'chatting' };
 
@@ -60,6 +63,10 @@ export type RoomPose = {
   coverY: number | null;
   /** 立ち止まっているとき、↑ で調べられる家具（examine(null) の対象）。歩いている・家具を使っている・話しているときは null */
   near: FurnitureId | null;
+  /** 今使っている家具（調べている・聴いている・眠っている・通っている） */
+  using: FurnitureId | null;
+  /** ドアの向こうへ出ていった */
+  gone: boolean;
 };
 
 /** 操作が無いまま、ひとりで歩き出すまでの時間 */
@@ -73,14 +80,25 @@ export const WALK_SPEED = 48;
 /** 操作で歩くとき、遠くてもこの時間で着くよう速める（秒） */
 export const MAX_WALK_S = 2.5;
 const WANDER_SPEED = 24;
+/** 部屋を出るときは、ドアまでこの時間で着くよう速める（秒） */
+const MAX_LEAVE_WALK_S = 1;
+/** ドアの前からドアの向こうへ入る時間 */
+export const LEAVE_MS = 400;
+/** レコードに合わせて体を揺らす間隔（1 拍） */
+const SWAY_MS = 60_000 / TEMPO_BPM;
 /** 瞬間移動のとき、矢印キー 1 回で動く量（ドット） */
 export const STEP_DOTS = 16;
 /** 1 回の update で進める時間の上限（タブが隠れて止まっていても、戻ったときに瞬間移動しない） */
 const MAX_DT_MS = 250;
 /** 「ここ」にある家具とみなす、家具の立つ位置からの距離（ドット） */
 const NEAR_DOTS = 12;
+const PANELS: Record<UsingId, RoomPanelKind | null> = {
+  desk: 'pc',
+  shelf: 'skills',
+  record: null,
+};
 /** ひとりで見に行く順番（部屋に無いものは飛ばす） */
-const WANDER_ORDER: readonly FurnitureId[] = ['desk', 'window', 'shelf', 'plant'];
+const WANDER_ORDER: readonly FurnitureId[] = ['desk', 'window', 'tank', 'shelf', 'plant'];
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), Math.max(min, max));
@@ -89,11 +107,11 @@ const findFurniture = (layout: RoomLayout, id: FurnitureId): Furniture | undefin
   layout.furniture.find((f) => f.id === id);
 
 /**
- * ナビが立っている位置で調べられる家具。外形の左右の範囲に入っているもの、
+ * ナビが立っている位置で調べられる、床の家具。外形の左右の範囲に入っているもの、
  * 無ければ立つ位置が NEAR_DOTS 以内でいちばん近いもの
  */
 export function furnitureAt(layout: RoomLayout, x: number): Furniture | null {
-  const actionable = layout.furniture.filter((f) => f.action !== null);
+  const actionable = layout.furniture.filter((f) => f.action !== null && f.mount === 'floor');
   const inside = actionable.find((f) => x >= f.x && x < f.x + f.width);
   if (inside) return inside;
   let best: Furniture | null = null;
@@ -171,13 +189,30 @@ export class RoomController {
 
   /**
    * 家具を調べる。id が無ければ、立っている位置の家具（furnitureAt）。
-   * 調べられる家具が無ければ何もせず null を返す
+   * 調べられる家具が無ければ何もせず null を返す。レコードは、かかっていれば止め、置けない狭い部屋ではその場で聴く
    */
   examine(id: FurnitureId | null, now: number): FurnitureAction | null {
     const env = this.env;
     if (!env || this.x === null) return null;
     const target = id ? findFurniture(env.layout, id) : furnitureAt(env.layout, this.x);
+    if (target?.id === 'record' && this.isAt('record')) {
+      this.closePanel(now);
+      return 'music';
+    }
+    if (id === 'record' && !target) {
+      if (this.isAt(id)) this.closePanel(now);
+      else {
+        this.command(now);
+        this.state = { kind: 'using', id };
+      }
+      return 'music';
+    }
     if (!target || target.action === null) return null;
+    // 出ていったあともページが移っていなければ、もう一度出ていき直す（移る処理をもう一度呼ぶため）
+    if (this.state.kind === 'leaving' && target.id === 'door') {
+      if (now - this.state.since >= LEAVE_MS) this.state = { kind: 'leaving', since: now };
+      return target.action;
+    }
     if (this.isAt(target.id)) {
       this.lastInput = now;
       if (this.state.kind === 'sleeping') this.sleepAndDream(env.hasDreams);
@@ -290,6 +325,7 @@ export class RoomController {
     const s = this.state;
     if (s.kind === 'using') return s.id === id;
     if (s.kind === 'sleeping') return id === 'bed';
+    if (s.kind === 'leaving') return id === 'door';
     return false;
   }
 
@@ -298,6 +334,7 @@ export class RoomController {
     const s = this.state;
     if (s.kind === 'using' || s.kind === 'visiting') return findFurniture(layout, s.id);
     if (s.kind === 'sleeping') return findFurniture(layout, 'bed');
+    if (s.kind === 'leaving') return findFurniture(layout, 'door');
     return undefined;
   }
 
@@ -314,7 +351,9 @@ export class RoomController {
       this.arrive(arrival, now);
       return;
     }
-    const speed = byUser ? Math.max(WALK_SPEED, distance / MAX_WALK_S) : WANDER_SPEED;
+    const maxWalkS =
+      arrival.kind === 'use' && arrival.id === 'door' ? MAX_LEAVE_WALK_S : MAX_WALK_S;
+    const speed = byUser ? Math.max(WALK_SPEED, distance / maxWalkS) : WANDER_SPEED;
     this.dir = targetX > this.x ? 1 : -1;
     this.state = { kind: 'walking', targetX, speed, arrival };
   }
@@ -326,7 +365,8 @@ export class RoomController {
         return;
       case 'use':
         if (arrival.id === 'bed') this.sleepAndDream(this.env?.hasDreams ?? false);
-        else if (arrival.id === 'desk' || arrival.id === 'shelf')
+        else if (arrival.id === 'door') this.state = { kind: 'leaving', since: now };
+        else if (arrival.id === 'desk' || arrival.id === 'shelf' || arrival.id === 'record')
           this.state = { kind: 'using', id: arrival.id };
         else this.state = { kind: 'idle' };
         return;
@@ -379,6 +419,8 @@ export class RoomController {
       panel: null,
       coverY: null,
       near: null,
+      using: null,
+      gone: false,
     };
     switch (s.kind) {
       case 'walking':
@@ -399,11 +441,34 @@ export class RoomController {
           face: null,
           mark: null,
           panel: s.dreaming ? 'dream' : null,
+          using: 'bed',
         };
+      case 'leaving': {
+        const progress = this.env?.instant ? 1 : clamp((now - s.since) / LEAVE_MS, 0, 1);
+        return {
+          ...base,
+          footY: Math.round(layout.walkY + (layout.backY - layout.walkY) * progress),
+          facing: 'back',
+          walking: true,
+          using: 'door',
+          gone: progress >= 1,
+        };
+      }
       case 'using':
       case 'visiting': {
-        const panel: RoomPanelKind | null =
-          s.kind === 'using' ? (s.id === 'desk' ? 'pc' : 'skills') : null;
+        const using = s.kind === 'using' ? s.id : null;
+        const panel: RoomPanelKind | null = using ? PANELS[using] : null;
+        if (using === 'record') {
+          const beat = this.env?.instant ? 0 : Math.floor(now / SWAY_MS) % 4;
+          return {
+            ...base,
+            x: base.x + [0, 1, 0, -1][beat],
+            facing: ([0, 2, 0, -2] as const)[beat],
+            face: base.face ?? 'smile',
+            mark: base.mark ?? 'note',
+            using,
+          };
+        }
         if (s.id === 'desk') {
           // 机の真ん中の椅子に座ってパソコンの方を向き、背中を見せる（背もたれより下の体は隠れる）
           const { seat } = layout;
@@ -414,15 +479,16 @@ export class RoomController {
             facing: 'back',
             coverY: seat.backTop,
             panel,
+            using,
           };
         }
         if (s.id === 'window') return { ...base, facing: 0, lookAround: true, panel };
-        if (s.id === 'plant') {
-          const plant = findFurniture(layout, 'plant');
-          const toward = plant && plant.x + plant.width / 2 < x ? -2 : 2;
+        if (s.id === 'plant' || s.id === 'tank') {
+          const item = findFurniture(layout, s.id);
+          const toward = item && item.x + item.width / 2 < x ? -2 : 2;
           return { ...base, facing: toward, face: base.face ?? 'smile', panel };
         }
-        return { ...base, facing: 0, panel };
+        return { ...base, facing: 0, panel, using };
       }
     }
   }

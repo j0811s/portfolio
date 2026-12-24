@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutRoom } from '@/src/features/room/libs/layout';
+import { layoutRoom, overlaps, type RoomLayout } from '@/src/features/room/libs/layout';
 import {
   applyLighting,
   gainMap,
@@ -15,6 +15,8 @@ const SIZES = [
   [640, 368],
 ] as const;
 const clock = { hour: 10, minute: 30 };
+const ADDED = ['door', 'record', 'tank'];
+const has = (layout: RoomLayout, id: string) => layout.furniture.some((f) => f.id === id);
 
 describe('paintStatic・animatedParts', () => {
   it.each(SIZES)('%i×%i: 部屋全体を描き、窓・画面・電球の明かりを返す', (w, h) => {
@@ -46,6 +48,55 @@ describe('paintStatic・animatedParts', () => {
           b.y + b.height <= a.y;
         expect(apart).toBe(true);
       }
+    }
+  });
+
+  it('ドア・レコード・水槽・犬の動く部分は、高さ 120 ドット以上の部屋ならほかの動く部分に重ならない', () => {
+    const overlapped: string[] = [];
+    for (let w = 130; w <= 480; w += 5) {
+      for (let h = 120; h <= 270; h += 5) {
+        const layout = layoutRoom(w, h);
+        const boxes = animatedParts(layout, 'day').map((part) => part.box);
+        const added = boxes.slice(boxes.length - 1 - ADDED.filter((id) => has(layout, id)).length);
+        for (const a of added) {
+          for (const b of boxes) {
+            if (a !== b && overlaps(a, b)) overlapped.push(`${w}×${h}`);
+          }
+        }
+      }
+    }
+    expect(overlapped).toEqual([]);
+  });
+
+  it('レコードをかける・ドアを開けると、その家具の絵だけが変わる', () => {
+    const layout = layoutRoom(640, 368);
+    const paint = (live: { playing?: boolean; doorOpen?: boolean }) => {
+      const r = new Raster(640, 368);
+      for (const part of animatedParts(layout, 'day')) {
+        r.setClip(part.box);
+        part.paint(r, null, { ...clock, ...live });
+      }
+      return r;
+    };
+    const still = paint({});
+    for (const [id, live] of [
+      ['record', { playing: true }],
+      ['door', { doorOpen: true }],
+    ] as const) {
+      const f = layout.furniture.find((item) => item.id === id);
+      if (!f) throw new Error(`${id} が無い`);
+      const changed = paint(live);
+      let count = 0;
+      let outside = 0;
+      for (let y = 0; y < 368; y++) {
+        for (let x = 0; x < 640; x++) {
+          if (still.colorAt(x, y) === changed.colorAt(x, y)) continue;
+          count++;
+          if (x < f.x || x >= f.x + f.width || y < f.y || y >= f.y + f.height) outside++;
+        }
+      }
+      expect(count).toBeGreaterThan(0);
+      expect(outside).toBe(0);
     }
   });
 

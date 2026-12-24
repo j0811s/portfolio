@@ -23,9 +23,12 @@ const standAt = (id: string) => {
 };
 
 describe('pose.near（ナビが前に立っている、調べられる家具）', () => {
-  it.each(['desk', 'shelf', 'bed'] as const)('%s の前で立ち止まると、その家具', (id) => {
-    expect(standAt(id).update(1, instant).near).toBe(id);
-  });
+  it.each(['desk', 'shelf', 'record', 'door', 'bed'] as const)(
+    '%s の前で立ち止まると、その家具',
+    (id) => {
+      expect(standAt(id).update(1, instant).near).toBe(id);
+    }
+  );
 
   it('立ち止まったどの場所でも、↑ で調べる家具（examine(null)）と一致する', () => {
     for (let x = layout.minX; x <= layout.maxX; x += 1) {
@@ -66,12 +69,15 @@ describe('highlightedFurniture', () => {
     expect(highlightedFurniture(pose, ['bed', 'desk', null])).toEqual(['bed', 'desk']);
   });
 
-  it.each(['desk', 'shelf', 'bed'] as const)('使っている %s は、指しても縁取らない', (id) => {
-    const c = standAt('desk');
-    c.examine(id, 1);
-    const pose = c.update(2, instant);
-    expect(highlightedFurniture(pose, [id])).toEqual([]);
-  });
+  it.each(['desk', 'shelf', 'record', 'door', 'bed'] as const)(
+    '使っている %s は、指しても縁取らない',
+    (id) => {
+      const c = standAt('desk');
+      c.examine(id, 1);
+      const pose = c.update(2, instant);
+      expect(highlightedFurniture(pose, [id])).toEqual([]);
+    }
+  );
 });
 
 describe('furnitureOutline', () => {
