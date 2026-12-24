@@ -1,6 +1,6 @@
 import type { DreamCloudFrame } from '@/src/features/room/libs/dreamOpenTimeline';
 import { easeInOut, type Rect } from '@/src/features/room/libs/postOpenTimeline';
-import { ditherThreshold, type Rgb } from '@/src/features/room/renderer/dotPage';
+import { ditherThreshold, type Rgb } from '@/src/features/room/renderer/dither';
 import { seeded } from '@/src/features/room/renderer/raster';
 
 type CloudColors = { shade: Rgb; body: Rgb; rim: Rgb; far: Rgb };

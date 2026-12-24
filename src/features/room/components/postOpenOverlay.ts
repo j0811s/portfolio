@@ -17,21 +17,25 @@ export type PostOpenScene = {
   leaving: Step<'zooming' | 'covering'>;
   /** 部屋の絵を外すときに片付ける。直後に描く次の段が、画面全体を覆う */
   leaveRoom?: () => void;
-  covered: readonly Step<'typing'>[];
   drawWaiting: Draw;
-  reveal: Step<'sharpening' | 'clearing'> & { prepare: (postPage: HTMLElement) => void };
+  reveal: Step<'glitching' | 'clearing'> & { prepare: (postPage: HTMLElement) => void };
 };
 
 export type PostOpenOverlay = {
   root: HTMLElement;
   frame: HTMLElement;
   room: HTMLElement;
-  area: DOMRect;
   view: Rect;
   scale: RoomScale;
 };
 
 export type PostOpenResult = 'started' | 'alreadyPlaying' | 'unsupported';
+
+export type PostOpenTarget = {
+  stage: HTMLElement;
+  panel: HTMLElement;
+  push: () => void;
+};
 
 type PostOpenRequest = {
   stage: HTMLElement;
@@ -95,7 +99,7 @@ const createOverlay = (stage: HTMLElement): PostOpenOverlay => {
   frame.append(room);
   root.append(frame);
   const scale = roomScale(area.width, area.height, window.devicePixelRatio || 1);
-  return { root, frame, room, area, view, scale };
+  return { root, frame, room, view, scale };
 };
 
 export function playPostOpenOverlay({ stage, push, createScene }: PostOpenRequest): PostOpenResult {
@@ -104,18 +108,17 @@ export function playPostOpenOverlay({ stage, push, createScene }: PostOpenReques
   const scene = createScene(overlay);
   if (!scene) return 'unsupported';
   const { root, room } = overlay;
-  const { leaving, covered, reveal } = scene;
+  const { leaving, reveal } = scene;
   const waiting = { phase: 'waiting', ms: MAX_WAIT_MS, draw: scene.drawWaiting } as const;
-  const steps = [leaving, ...covered, waiting, reveal];
 
   const startedAt = performance.now();
-  let current: (typeof steps)[number] = leaving;
+  let current: typeof leaving | typeof waiting | typeof reveal = leaving;
   let currentAt = startedAt;
   let lastFrame = 0;
   let raf = 0;
   let skipped = false;
 
-  const enter = (next: (typeof steps)[number], now: number) => {
+  const enter = (next: typeof current, now: number) => {
     const clock = now - startedAt;
     if (current === leaving && next !== leaving) {
       room.remove();
@@ -176,8 +179,8 @@ export function playPostOpenOverlay({ stage, push, createScene }: PostOpenReques
     if (elapsed >= current.ms) {
       if (current === waiting)
         warnOnce('post-open-timeout', '記事が出るのを待ちきれず、投稿を開く動きを終えます');
-      if (current === waiting || current === reveal) finish();
-      else enter(steps[steps.indexOf(current) + 1], now);
+      if (current === leaving) enter(waiting, now);
+      else finish();
       return;
     }
     const frame = Math.floor(elapsed / FRAME_MS);

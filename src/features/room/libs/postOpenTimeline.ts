@@ -1,6 +1,5 @@
 export const ZOOM_MS = 580;
-export const TYPE_MS = 290;
-export const SHARPEN_MS = 580;
+export const GLITCH_MS = 500;
 
 export type Size = { width: number; height: number };
 export type Rect = Size & { x: number; y: number };
@@ -13,12 +12,14 @@ export type ZoomFrame = {
   veil: number;
 };
 
-export type SharpenFrame = {
-  dot: number;
-  colored: number;
+export type GlitchFrame = {
+  /** 記事が映った割合 */
+  shown: number;
+  /** 乱れの強さ */
+  power: number;
 };
 
-const DOTS = [7, 5, 3, 2] as const;
+const POWERS = [1, 0.9, 0.75, 0.85, 0.45, 0.6, 0.2, 0.3, 0.08] as const;
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 export const progress = (ms: number, from: number, to: number): number =>
@@ -38,10 +39,10 @@ export function zoomFrame(ms: number, view: Size, screen: Rect): ZoomFrame {
   };
 }
 
-export function sharpenFrame(ms: number): SharpenFrame {
-  const index = Math.floor(clamp01(ms / SHARPEN_MS) * DOTS.length);
+export function glitchFrame(ms: number): GlitchFrame {
+  const passed = progress(ms, 0, GLITCH_MS);
   return {
-    dot: DOTS[Math.min(index, DOTS.length - 1)],
-    colored: easeInOut(progress(ms, SHARPEN_MS * 0.42, SHARPEN_MS * 0.74)),
+    shown: clamp01(0.3 + passed * 1.3),
+    power: POWERS[Math.min(POWERS.length - 1, Math.floor(passed * POWERS.length))],
   };
 }

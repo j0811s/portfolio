@@ -3,6 +3,7 @@ import {
   type PostOpenOverlay,
   type PostOpenResult,
   type PostOpenScene,
+  type PostOpenTarget,
   playPostOpenOverlay,
 } from '@/src/features/room/components/postOpenOverlay';
 import {
@@ -15,12 +16,6 @@ import { DreamCloud } from '@/src/features/room/renderer/dreamCloud';
 
 /** 吹き出しの、枠の外へ出ている雲のふくらみ（ドット） */
 const PUFF = { side: 3, top: 4, bottom: 3 };
-
-type DreamOpenTarget = {
-  stage: HTMLElement;
-  panel: HTMLElement;
-  push: () => void;
-};
 
 const createDreamScene = (
   { frame, view, scale: { dotCss: dot } }: PostOpenOverlay,
@@ -47,7 +42,6 @@ const createDreamScene = (
       ms: COVER_MS,
       draw: (ms, clock) => cloud.draw(dreamCloudFrame(ms), clock),
     },
-    covered: [],
     drawWaiting: (_, clock) => cloud.draw(full, clock),
     reveal: {
       phase: 'clearing',
@@ -60,7 +54,7 @@ const createDreamScene = (
   };
 };
 
-export const playDreamOpen = ({ stage, panel, push }: DreamOpenTarget): PostOpenResult =>
+export const playDreamOpen = ({ stage, panel, push }: PostOpenTarget): PostOpenResult =>
   playPostOpenOverlay({
     stage,
     push,
