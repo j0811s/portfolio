@@ -46,10 +46,9 @@ const TARGETS: Target[] = [
     name: 'post',
     path: findFirstPostPath,
     loggedIn: true,
-    // 最新の記事が入れ替わっても落ちないよう、公開中の全記事を測った最低点（順に 79・96・61）から決める。
-    // Performance は、アイキャッチのある記事だけ、その遅延読み込みが LCP になって下がる（揺れの分も下げておく）。
+    // 最新の記事が入れ替わっても落ちないよう、公開中の全記事を測った最低点から決める。
     // Accessibility は target-size（目次）、SEO は noindex と link-text（本文のリンク）
-    passScores: { performance: 75, accessibility: 96, seo: 61 },
+    passScores: { accessibility: 96, seo: 61 },
   },
   // ここから下の SEO は、noindex（is-crawlable）の分だけ下がる
   { name: 'contact', path: '/contact/', loggedIn: true, passScores: { seo: 66 } },

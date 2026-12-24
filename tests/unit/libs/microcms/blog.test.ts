@@ -44,6 +44,23 @@ afterAll(() => {
   vi.unstubAllEnvs();
 });
 
+describe('fetchBlogList の並び順', () => {
+  it.each([
+    [
+      '指定が無ければ、公開日の新しい順にする',
+      { limit: 12 },
+      { limit: 12, orders: '-publishedAt' },
+    ],
+    ['指定があれば、それに従う', { orders: 'title' }, { orders: 'title' }],
+  ])('%s', async (_, queries, expected) => {
+    const getList = vi.spyOn(blog.client, 'getList').mockResolvedValue({ contents: [] } as never);
+
+    await blog.fetchBlogList('blog', queries);
+
+    expect(getList).toHaveBeenCalledWith(expect.objectContaining({ queries: expected }));
+  });
+});
+
 describe('fetchBlogSummaryAll', () => {
   it('ページの ISR と同じ 1 時間でキャッシュする', () => {
     expect(cacheArgs).toEqual([

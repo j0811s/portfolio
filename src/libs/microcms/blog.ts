@@ -20,7 +20,7 @@ export const client = createClient({
   retry: true,
 });
 
-// 投稿一覧を取得
+// 投稿一覧を取得。microCMS の既定の並びは管理画面の表示順なので、指定が無ければ公開日の新しい順にする
 export const fetchBlogList = async (
   endpoint: string = 'blog',
   queries?: MicroCMSQueries,
@@ -31,7 +31,7 @@ export const fetchBlogList = async (
   try {
     response = await client.getList<Blog>({
       endpoint,
-      queries,
+      queries: { orders: '-publishedAt', ...queries },
       customRequestInit,
     });
   } catch (error) {

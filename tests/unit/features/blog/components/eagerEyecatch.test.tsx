@@ -1,6 +1,9 @@
 import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ArticleCardList from '@/src/features/blog/components/ArticleCardList';
+import ArticleDetail from '@/src/features/blog/components/ArticleDetail';
+
+vi.mock('@/src/libs/microcms/blog', () => ({}));
 
 const posts: BlogPost[] = ['a', 'b', 'c'].map((id) => ({
   id,
@@ -52,5 +55,18 @@ describe('一覧の画像の読み込み方', () => {
     const { container } = render(<ArticleCardList contents={posts} />);
 
     expect(imagesOf(container)).toEqual(posts.map(() => ['lazy', null]));
+  });
+});
+
+describe('記事ページの画像の読み込み方', () => {
+  it('一番上のアイキャッチを優先し、下の関連記事の画像は遅延読み込みにする', async () => {
+    const [post, ...related] = posts;
+    const { container } = render(await ArticleDetail({ post: { ...post, related } as Blog }));
+
+    expect(imagesOf(container)).toEqual([
+      ['eager', 'high'],
+      ['lazy', null],
+      ['lazy', null],
+    ]);
   });
 });
