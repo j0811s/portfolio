@@ -6,6 +6,7 @@ import { watchHeaderInset } from '@/src/features/mascot/components/headerInset';
 import { MascotChatBridge } from '@/src/features/mascot/components/chatBridge';
 import { MascotTalk } from '@/src/features/mascot/components/MascotTalk';
 import { useMascotFaces } from '@/src/features/mascot/hooks/useMascotFaces';
+import { usePageFaces } from '@/src/features/mascot/hooks/usePageFaces';
 import { DragController } from '@/src/features/mascot/libs/drag';
 import { footerLift } from '@/src/features/mascot/libs/footerLift';
 import { type MascotSize, sizeForViewport } from '@/src/features/mascot/libs/grid';
@@ -103,6 +104,7 @@ export function Mascot({ lost = false }: MascotProps) {
   const hitRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<RobotRenderer | null>(null);
   const { faces, syncedThemeRef } = useMascotFaces(rendererRef);
+  usePageFaces(faces);
   const [trip] = useState(() => new TripController(performance.now(), { lost }));
   // チャット欄（MascotTalk）とのつなぎ。欄の開閉で再レンダーするのは MascotTalk だけ
   const [chat] = useState(() => new MascotChatBridge(trip, faces));
@@ -263,7 +265,7 @@ export function Mascot({ lost = false }: MascotProps) {
     };
     updateLift();
 
-    // 一番下まで読んだときのハートは useMascotFaces が受け持つ
+    // 一番下まで読んだときのハートは usePageFaces が受け持つ
     const handleScroll = () => {
       markActive();
       trip.scroll(performance.now());

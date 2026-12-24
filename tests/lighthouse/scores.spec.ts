@@ -49,13 +49,7 @@ const TARGETS: Target[] = [
   },
   // ここから下の SEO は、noindex（is-crawlable）の分だけ下がる
   { name: 'contact', path: '/contact/', loggedIn: true, passScores: { seo: 66 } },
-  {
-    name: 'room',
-    path: '/room/',
-    loggedIn: true,
-    // Performance は、部屋をブラウザだけで描くために JavaScript の実行を待つ LCP
-    passScores: { performance: 80, seo: 66 },
-  },
+  { name: 'room', path: '/room/', loggedIn: true, passScores: { seo: 66 } },
   { name: 'auth', path: '/auth/', loggedIn: false, passScores: { seo: 66 } },
 ];
 

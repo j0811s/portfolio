@@ -100,6 +100,7 @@ function NearLabel({ near }: { near: NonNullable<NearFurniture> }) {
 /**
  * ナビの部屋。横から見た部屋の断面にナビが住んでいて、歩かせたり家具を調べたり、話しかけたりできる。
  *
+ * - ボタンと案内の文はサーバーで描き、JavaScript を待たずに出す
  * - 部屋の絵（RoomArt）と状態機械（RoomController）は、mountRoom の 15fps のループで進める
  * - ナビは RobotRenderer（マスコットと同じ）で描き、three はブラウザが空いてから読み込む。WebGL2 が使えなければナビを隠す
  */

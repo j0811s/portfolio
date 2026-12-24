@@ -4,5 +4,6 @@ import type { RoomLayout } from './layout';
 export const entranceX = (layout: RoomLayout): number =>
   Math.round((layout.minX + layout.maxX) / 2);
 
-/** 部屋に入る動きの重ね絵が出ているか */
-export const isEntering = (): boolean => document.querySelector('[data-room-entrance]') !== null;
+/** 部屋に入る動きの重ね絵が出ているか（サーバーで描くときは出ていない） */
+export const isEntering = (): boolean =>
+  typeof document !== 'undefined' && document.querySelector('[data-room-entrance]') !== null;

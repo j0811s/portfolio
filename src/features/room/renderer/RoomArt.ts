@@ -2,7 +2,7 @@ import { type Gain, warnOnce } from '@/src/features/mascot';
 import type { FurnitureId, RoomLayout } from '@/src/features/room/libs/layout';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
 import type { Theme } from '@/src/features/theme';
-import { applyLighting, type Light, lightingFor, lightSampler } from './lighting';
+import { applyLighting, type GainMap, gainMap, lightingFor, lightSampler } from './lighting';
 import {
   type AnimatedPart,
   animatedParts,
@@ -43,10 +43,9 @@ export class RoomArt {
   private work: Raster | null = null;
   /** 明かりを掛けた、キャンバスへ写す絵 */
   private lit: ImageData | null = null;
-  private lights: Light[] = [];
+  private gains: GainMap | null = null;
   private sampler: ((x: number, y: number) => Gain) | null = null;
   private parts: AnimatedPart[] = [];
-  private scene: RoomScene | null = null;
   private frame: RoomFrame | null = null;
   /** 動きを減らす設定で、最後に描いた時計の分（同じなら描き直さない） */
   private stillKey = '';
@@ -145,13 +144,14 @@ export class RoomArt {
     const { width, height } = layout;
     const frame = this.frame ?? { fullWidth: width, fullHeight: height, originX: 0, originY: 0 };
     this.key = key;
-    this.scene = scene;
     this.outlines.clear();
     this.canvas.width = frame.fullWidth;
     this.canvas.height = frame.fullHeight;
     const base = new Raster(width, height);
-    this.lights = paintStatic(base, layout, scene.time);
-    this.sampler = lightSampler(lightingFor(scene.theme, scene.time), this.lights);
+    const lit = lightingFor(scene.theme, scene.time);
+    const lights = paintStatic(base, layout, scene.time);
+    this.gains = gainMap(width, height, lit, lights);
+    this.sampler = lightSampler(lit, lights);
     // 部屋のまわり（拡大して描くときの余り）を断面の斜線で埋める。部屋の明かりを部屋の位置だけずらして同じように掛ける
     // （掛けないと、ガーランドやランプに照らされた部屋の切り口と、その外の斜線の境目で明るさが段になる）
     if (frame.fullWidth > width || frame.fullHeight > height) {
@@ -162,12 +162,16 @@ export class RoomArt {
         section,
         out.data,
         { x: 0, y: 0, width: frame.fullWidth, height: frame.fullHeight },
-        lightingFor(scene.theme, scene.time),
-        this.lights.map((light) => ({
-          ...light,
-          x: light.x + frame.originX,
-          y: light.y + frame.originY,
-        }))
+        gainMap(
+          frame.fullWidth,
+          frame.fullHeight,
+          lit,
+          lights.map((light) => ({
+            ...light,
+            x: light.x + frame.originX,
+            y: light.y + frame.originY,
+          }))
+        )
       );
       ctx.putImageData(out, 0, 0);
     }
@@ -181,24 +185,18 @@ export class RoomArt {
       part.paint(this.work, t, clock);
     }
     this.work.setClip(null);
-    applyLighting(
-      this.work,
-      this.lit.data,
-      { x: 0, y: 0, width, height },
-      lightingFor(scene.theme, scene.time),
-      this.lights
-    );
+    applyLighting(this.work, this.lit.data, { x: 0, y: 0, width, height }, this.gains);
     this.stillKey = t === null ? `${clock.hour}:${clock.minute}` : '';
     ctx.putImageData(this.lit, frame.originX, frame.originY);
   }
 
   private paintPart(part: AnimatedPart, t: number | null, clock: ClockTime): void {
-    const { base, work, lit, scene } = this;
-    if (!base || !work || !lit || !scene) return;
+    const { base, work, lit } = this;
+    if (!base || !work || !lit) return;
     work.copyFrom(base, part.box);
     work.setClip(part.box);
     part.paint(work, t, clock);
     work.setClip(null);
-    applyLighting(work, lit.data, part.box, lightingFor(scene.theme, scene.time), this.lights);
+    applyLighting(work, lit.data, part.box, this.gains);
   }
 }

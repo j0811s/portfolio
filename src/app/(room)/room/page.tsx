@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { metadata as rootMetadata } from '@/src/app/layout';
-import { groupSkills, RoomClient, splitPosts } from '@/src/features/room';
+import { groupSkills, Room, splitPosts } from '@/src/features/room';
 import { fetchBlogList } from '@/src/libs/microcms/blog';
 import { fetchSkillAll } from '@/src/libs/microcms/skill';
 
@@ -28,7 +28,7 @@ export default async function RoomPage() {
   return (
     <>
       <h1 className="sr-only">ナビの部屋</h1>
-      <RoomClient posts={latest} pastPosts={past} skillGroups={skillGroups} />
+      <Room posts={latest} pastPosts={past} skillGroups={skillGroups} />
     </>
   );
 }
