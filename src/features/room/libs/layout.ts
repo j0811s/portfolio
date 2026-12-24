@@ -156,8 +156,7 @@ export const RECORD = { width: 24, height: 12 } as const;
 const RECORD_STAND_HEIGHT = 20;
 /** ドアの高さ（上の看板を含む）の下限 */
 const MIN_DOOR_HEIGHT = 50;
-/** ドアの高さのうち、「EXIT」の看板とその下のすき間 */
-export const DOOR_SIGN_HEIGHT = 9;
+export const DOOR_BODY_OFFSET = 9;
 const SHELF_BELOW_DOOR = 3;
 /** 水槽（台を含む）の大きさ */
 const TANK = { width: 38, height: 40 } as const;
@@ -258,10 +257,9 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     action: 'pc',
     mount: 'floor',
   };
-  // 天井の低い部屋では、ガーランドに掛からない高さまで縮める
   const doorHeight = Math.max(MIN_DOOR_HEIGHT, Math.min(s.doorHeight, backY - wallTop - DECOR_TOP));
   const shelfHeight = hasDoor
-    ? Math.min(s.shelfHeight, doorHeight - DOOR_SIGN_HEIGHT - SHELF_BELOW_DOOR)
+    ? Math.min(s.shelfHeight, doorHeight - DOOR_BODY_OFFSET - SHELF_BELOW_DOOR)
     : s.shelfHeight;
   const furniture: Furniture[] = [
     desk,
