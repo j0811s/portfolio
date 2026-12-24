@@ -22,6 +22,7 @@ import {
 import { NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
 import { RoomChatLog } from '@/src/features/room/components/RoomChatLog';
 import { RoomPanel } from '@/src/features/room/components/RoomPanel';
+import { isEntering } from '@/src/features/room/libs/entrance';
 import type { FurnitureId } from '@/src/features/room/libs/layout';
 import { RoomController } from '@/src/features/room/libs/roomController';
 import styles from '@/src/features/room/styles/Room.module.css';
@@ -114,7 +115,7 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
   const openerRef = useRef<HTMLElement | null>(null);
   const rendererRef = useRef<RobotRenderer | null>(null);
   const { faces, syncedThemeRef } = useMascotFaces(rendererRef);
-  const [controller] = useState(() => new RoomController(performance.now()));
+  const [controller] = useState(() => new RoomController(performance.now(), isEntering()));
   const [anchors] = useState(() => new NaviAnchorStore());
   const talkRef = useRef<() => void>(() => {});
   // たたんで始める。右の壁際のベッドにかかる大きさなので、開いて始めると、夜はベッドで眠るナビが最初から隠れてしまう

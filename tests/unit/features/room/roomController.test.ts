@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { entranceX } from '@/src/features/room/libs/entrance';
 import { layoutRoom } from '@/src/features/room/libs/layout';
 import {
   furnitureAt,
@@ -54,6 +55,20 @@ function started(env: RoomEnv = day): RoomController {
 }
 
 describe('RoomController（始まり）', () => {
+  it.each([
+    ['昼', day],
+    ['夜', night],
+  ])('ドアから入ったときは、%sでも真ん中に立って始まる', (_, env) => {
+    const pose = new RoomController(t0, true).update(t0, env);
+    expect(pose).toMatchObject({
+      state: 'idle',
+      x: entranceX(layout),
+      lying: false,
+      asleep: false,
+      coverY: null,
+    });
+  });
+
   it('昼は机の椅子に座ってパソコンの方を向き（背中を見せ、背もたれより下は隠れる）、吹き出しは出さない', () => {
     const pose = started().update(t0 + FRAME, day);
     expect(pose).toMatchObject({

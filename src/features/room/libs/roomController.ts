@@ -1,5 +1,6 @@
 import type { MarkName, NaviPose } from '@/src/features/mascot';
 import type { RoomPanelKind } from '@/src/features/room/types';
+import { entranceX } from './entrance';
 import type { Furniture, FurnitureAction, FurnitureId, RoomLayout } from './layout';
 
 /** 歩いて着いたときにすること */
@@ -108,7 +109,7 @@ export function furnitureAt(layout: RoomLayout, x: number): Furniture | null {
  *
  * - 操作（矢印キー・クリック・ボタン）は press・release・walkTo・examine・talk で受け、眠っていれば起こす
  * - 操作が無いまま WANDER_AFTER_MS 経つと、家具を順に見て回る（夜はベッドへ行って眠る）
- * - 位置は最初の update で決める（昼は机、夜はベッドで眠っている）。それより前の操作は無視する
+ * - 位置は最初の update で決める（昼は机、夜はベッドで眠っている。ドアから入ったときは真ん中に立つ）。それより前の操作は無視する
  */
 export class RoomController {
   private state: RoomState = { kind: 'idle' };
@@ -122,7 +123,10 @@ export class RoomController {
   private wanderIndex = 0;
   private env: RoomEnv | null = null;
 
-  constructor(now: number) {
+  constructor(
+    now: number,
+    private readonly entered = false
+  ) {
     this.lastInput = now;
     this.lastUpdate = now;
   }
@@ -219,7 +223,9 @@ export class RoomController {
 
     if (this.x === null) {
       // 昼は机で座って、夜はベッドで眠って待っている
-      if (env.night) {
+      if (this.entered) {
+        this.x = entranceX(layout);
+      } else if (env.night) {
         this.x = findFurniture(layout, 'bed')?.spotX ?? layout.minX;
         this.state = { kind: 'sleeping', dreaming: false };
       } else {

@@ -3,6 +3,7 @@
 import styles from '@/src/features/footer/styles/GlobalFooter.module.css';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { RoomEntranceLink } from '@/src/features/room/components/RoomEntranceLink';
 
 const PageTop = dynamic(() => import('./PageTop'), { ssr: false });
 
@@ -27,9 +28,9 @@ export default function GlobalFooter() {
                   </Link>
                 </li>
                 <li className={styles.navigationListItem}>
-                  <Link className={styles.navigationListItemLink} href="/room/">
+                  <RoomEntranceLink className={styles.navigationListItemLink}>
                     ナビの部屋
-                  </Link>
+                  </RoomEntranceLink>
                 </li>
               </ul>
             </nav>
