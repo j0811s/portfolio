@@ -15,8 +15,8 @@ type Step<Phase extends string> = { phase: Phase; ms: number; draw: Draw };
 export type PostOpenScene = {
   /** 部屋の絵が見えているあいだの段 */
   leaving: Step<'zooming' | 'covering'>;
-  /** 画面全体を覆う。覆いきる前に飛ばされたときも呼ばれる */
-  cover: (clock: number) => void;
+  /** 部屋の絵を外すときに片付ける。直後に描く次の段が、画面全体を覆う */
+  leaveRoom?: () => void;
   covered: readonly Step<'typing'>[];
   drawWaiting: Draw;
   reveal: Step<'sharpening' | 'clearing'> & { prepare: (postPage: HTMLElement) => void };
@@ -119,7 +119,7 @@ export function playPostOpenOverlay({ stage, push, createScene }: PostOpenReques
     const clock = now - startedAt;
     if (current === leaving && next !== leaving) {
       room.remove();
-      scene.cover(clock);
+      scene.leaveRoom?.();
     }
     current = next;
     currentAt = now;
@@ -172,7 +172,7 @@ export function playPostOpenOverlay({ stage, push, createScene }: PostOpenReques
       revealPost(now);
       return;
     }
-    const elapsed = now - currentAt;
+    const elapsed = Math.max(0, now - currentAt);
     if (elapsed >= current.ms) {
       if (current === waiting)
         warnOnce('post-open-timeout', '記事が出るのを待ちきれず、投稿を開く動きを終えます');

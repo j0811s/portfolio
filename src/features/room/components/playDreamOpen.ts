@@ -47,7 +47,6 @@ const createDreamScene = (
       ms: COVER_MS,
       draw: (ms, clock) => cloud.draw(dreamCloudFrame(ms), clock),
     },
-    cover: (clock) => cloud.draw(full, clock),
     covered: [],
     drawWaiting: (_, clock) => cloud.draw(full, clock),
     reveal: {

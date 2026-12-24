@@ -116,7 +116,7 @@ const createMonitorScene = (
         if (next.veil > 0) paintVeil(veilCtx, next.veil, paper.back);
       },
     },
-    cover: () => {
+    leaveRoom: () => {
       list.remove();
       veil.remove();
       page.hidden = false;
