@@ -64,6 +64,13 @@ const createLayer = <K extends 'div' | 'canvas'>(
 };
 
 /**
+ * 部屋の高さを決める body の min-height（100svh）。スマホでアドレスバーが縮んでいると innerHeight より低く、
+ * innerHeight で描くと、部屋に替わったときに絵がずれる
+ */
+const pageHeight = (): number =>
+  Number.parseFloat(getComputedStyle(document.body).minHeight) || window.innerHeight;
+
+/**
  * ナビがドアを開けて部屋に入る動きを、今のページに重ねて見せる。ドアの中が画面を覆ったら push でページを移り、
  * 部屋のナビが出るまで同じ絵を見せてから外す。レイアウトが替わっても残るよう、React の外で body に置く。
  *
@@ -78,7 +85,7 @@ export function playRoomEntrance(push: () => void): boolean {
   const header = document.querySelector('[data-global-header]');
   const top = Math.max(0, header?.getBoundingClientRect().bottom ?? 0);
   const width = document.documentElement.offsetWidth;
-  const height = window.innerHeight - top;
+  const height = pageHeight() - top;
   const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   const scale = roomScale(width, height, window.devicePixelRatio || 1);
   const dot = scale.dotCss;
@@ -91,17 +98,19 @@ export function playRoomEntrance(push: () => void): boolean {
 
   const root = createLayer('div', styles.entrance);
   root.dataset.roomEntrance = 'walking' satisfies Phase;
-  root.ariaHidden = 'true';
+  root.setAttribute('aria-hidden', 'true');
   const view = createLayer('div', styles.view);
   view.style.top = `${top}px`;
   view.style.width = `${width}px`;
+  view.style.height = `${height}px`;
   const room = createLayer('div', styles.room);
   const roomCanvas = createLayer('canvas', styles.canvas);
   const door = createLayer('canvas', styles.canvas);
   const navi = createLayer('canvas', styles.navi);
   room.append(roomCanvas);
-  view.append(room, door, navi);
-  root.append(view);
+  navi.style.top = `${top}px`;
+  view.append(room, door);
+  root.append(view, navi);
 
   const ctx = door.getContext('2d');
   if (!ctx) return false;
@@ -188,30 +197,42 @@ export function playRoomEntrance(push: () => void): boolean {
 
   const finish = () => {
     cancelAnimationFrame(raf);
-    root.removeEventListener('click', arrive);
+    root.remove();
+    mascot.style.visibility = '';
+    playing = false;
     window.removeEventListener('keydown', handleKeyDown, { capture: true });
     window.removeEventListener('popstate', finish);
     window.removeEventListener('resize', arrive);
     renderer.dispose();
-    root.remove();
-    mascot.style.visibility = '';
-    playing = false;
   };
 
-  /** 部屋の絵で画面を覆って、ページを移る。飛ばしたときも同じ */
+  /** 部屋の絵で画面を覆って、ページを移る。飛ばしたときも同じ。先にほかのページへ移っていたら、動きだけを終える */
   function arrive(): void {
     if (arrivedAt !== null) return;
+    if (window.location.pathname !== startPath) {
+      finish();
+      return;
+    }
     arrivedAt = performance.now();
-    frame = entranceFrame(ENTRANCE_MS);
-    draw(true);
-    setPhase('arrived');
-    push();
+    try {
+      frame = entranceFrame(ENTRANCE_MS);
+      draw(true);
+    } finally {
+      setPhase('arrived');
+      push();
+    }
   }
 
+  /** ダブルクリックの 2 回目では飛ばさない */
+  const handleClick = (event: MouseEvent) => {
+    if (event.detail <= 1) arrive();
+  };
+
   function handleKeyDown(event: KeyboardEvent): void {
+    // 重ね絵の下にもう部屋があると、矢印キーでナビが歩いてしまうため、ほかのキーも届けない
+    event.stopImmediatePropagation();
     if (!SKIP_KEYS.includes(event.key)) return;
     event.preventDefault();
-    event.stopImmediatePropagation();
     if (!event.repeat) arrive();
   }
 
@@ -262,14 +283,19 @@ export function playRoomEntrance(push: () => void): boolean {
     .finally(() => {
       roomLoaded = true;
     });
-  document.body.append(root);
-  mascot.style.visibility = 'hidden';
-  draw(false);
-  renderer.start();
-  root.addEventListener('click', arrive);
-  window.addEventListener('keydown', handleKeyDown, { capture: true });
-  window.addEventListener('popstate', finish);
-  window.addEventListener('resize', arrive);
-  raf = requestAnimationFrame(tick);
+  try {
+    document.body.append(root);
+    mascot.style.visibility = 'hidden';
+    root.addEventListener('click', handleClick);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    window.addEventListener('popstate', finish);
+    window.addEventListener('resize', arrive);
+    draw(false);
+    renderer.start();
+    raf = requestAnimationFrame(tick);
+  } catch (error) {
+    finish();
+    throw error;
+  }
   return true;
 }

@@ -11,12 +11,13 @@
     touch-action: none;
   }
 
-  /* 絵を出すのは、部屋と同じヘッダーの下だけ */
+  /* 絵を出すのは、部屋と同じ範囲（ヘッダーの下から 100svh まで）だけ。
+     スマホでアドレスバーが縮んでいるときに下に残る帯は、影で暗くする */
   .view {
     position: absolute;
     left: 0;
-    bottom: 0;
     overflow: hidden;
+    box-shadow: 0 100px 0 rgb(19 20 25 / 55%);
   }
 
   .room {

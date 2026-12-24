@@ -385,7 +385,7 @@ export class RoomController {
       case 'stepping':
         return { ...base, facing: this.dir === 1 ? 2 : -2, walking: true };
       case 'idle':
-        // ひとりで過ごすあいだは idle を通らないので、操作で立ち止まったときだけになる
+        // ひとりで過ごすあいだは idle を通らないので、操作で立ち止まったときと、ドアから入ったときだけになる
         return { ...base, near: furnitureAt(layout, x)?.id ?? null };
       case 'chatting':
         return { ...base, facing: 0 };
