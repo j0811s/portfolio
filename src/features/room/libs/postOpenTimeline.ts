@@ -21,9 +21,9 @@ export type SharpenFrame = {
 const DOTS = [7, 5, 3, 2] as const;
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
-const progress = (ms: number, from: number, to: number): number =>
+export const progress = (ms: number, from: number, to: number): number =>
   clamp01((ms - from) / (to - from));
-const easeInOut = (t: number): number => t * t * (3 - 2 * t);
+export const easeInOut = (t: number): number => t * t * (3 - 2 * t);
 
 export function zoomFrame(ms: number, view: Size, screen: Rect): ZoomFrame {
   const cover = Math.max(1, view.width / screen.width, view.height / screen.height) * 1.35;

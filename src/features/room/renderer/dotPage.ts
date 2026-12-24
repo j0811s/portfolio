@@ -10,6 +10,9 @@ type Shape =
   | { kind: 'text'; text: string; x: number; y: number; clip: Rect; font: string; color: Rgb };
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+export const ditherThreshold = (x: number, y: number): number =>
+  (BAYER[(y % 4) * 4 + (x % 4)] + 0.5) / 16;
+
 const TEXT_ALPHA = 90;
 const COARSE_TEXT_ALPHA = 50;
 
@@ -46,9 +49,8 @@ export function ditherImage(data: Uint8ClampedArray, width: number, { back, ink 
     }
     const x = (i / 4) % width;
     const y = Math.floor(i / 4 / width);
-    const threshold = (BAYER[(y % 4) * 4 + (x % 4)] + 0.5) / 16;
     const value = (luminance([data[i], data[i + 1], data[i + 2]]) - 0.1) * 1.2;
-    const color = value > threshold ? bright : dark;
+    const color = value > ditherThreshold(x, y) ? bright : dark;
     data[i] = color[0];
     data[i + 1] = color[1];
     data[i + 2] = color[2];

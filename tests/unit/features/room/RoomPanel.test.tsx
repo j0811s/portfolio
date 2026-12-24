@@ -58,13 +58,15 @@ describe('RoomPanel', () => {
     expect(link.getAttribute('href')).toMatch(/^\/blog\/a1\/?$/);
   });
 
-  it.each([
-    [true, '動きに任せて、リンクでは移らない'],
-    [false, 'リンクで移る'],
-  ])('パソコン: 投稿を選ぶと知らせる。%s が返れば、%s', (handled) => {
+  it.each<[RoomPanelKind, boolean, string]>([
+    ['pc', true, '動きに任せて、リンクでは移らない'],
+    ['pc', false, 'リンクで移る'],
+    ['dream', true, '動きに任せて、リンクでは移らない'],
+    ['dream', false, 'リンクで移る'],
+  ])('%s: 投稿を選ぶと知らせる。%s が返れば、%s', (kind, handled) => {
     const post = { id: 'a1', title: '最初の記事' };
     const takeOverPostNavigation = vi.fn(() => handled);
-    renderPanel('pc', { posts: [post], takeOverPostNavigation });
+    renderPanel(kind, { posts: [post], pastPosts: [post], takeOverPostNavigation });
     const go = vi.spyOn(navigation, 'go');
     fireEvent.click(screen.getByRole('link', { name: post.title }));
     expect(takeOverPostNavigation).toHaveBeenCalledExactlyOnceWith(post);
