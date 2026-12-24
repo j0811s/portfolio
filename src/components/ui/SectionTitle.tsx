@@ -32,11 +32,7 @@ export default function SectionTitle({
   if (variant === 'editorial') {
     return (
       <div className={clsx(styles.editorialWrapper, className)}>
-        {label && (
-          <span className={styles.editorialNumber} aria-hidden="true">
-            {label}
-          </span>
-        )}
+        {label && <span className={styles.editorialNumber} data-label={label} aria-hidden="true" />}
         <TitleTag id={id} className={styles.editorialTitle} ref={ref} tabIndex={tabIndex}>
           {children}
           <span>{title}</span>

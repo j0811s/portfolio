@@ -1,0 +1,56 @@
+import { render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import ArticleCardList from '@/src/features/blog/components/ArticleCardList';
+
+const posts: BlogPost[] = ['a', 'b', 'c'].map((id) => ({
+  id,
+  title: `記事 ${id}`,
+  content: '',
+  category: [],
+  tag: [],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  publishedAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  url: '',
+  eyecatch: {
+    url: `https://images.microcms-assets.io/assets/${id}.png`,
+    width: 1200,
+    height: 630,
+  },
+}));
+
+const imagesOf = (container: HTMLElement) =>
+  [...container.querySelectorAll('img')].map((img) => [
+    img.getAttribute('loading'),
+    img.getAttribute('fetchpriority'),
+  ]);
+
+describe('一覧の画像の読み込み方', () => {
+  it('ページの先頭の一覧では、最初に出る画像だけを優先して読み込む', () => {
+    const { container } = render(<ArticleCardList contents={posts} aboveTheFold />);
+
+    expect(imagesOf(container)).toEqual([
+      ['eager', 'high'],
+      ['lazy', null],
+      ['lazy', null],
+    ]);
+  });
+
+  it('最初の記事に画像が無ければ、次に画像のある記事を優先する', () => {
+    const [first, ...rest] = posts;
+    const { container } = render(
+      <ArticleCardList contents={[{ ...first, eyecatch: undefined }, ...rest]} aboveTheFold />
+    );
+
+    expect(imagesOf(container)).toEqual([
+      ['eager', 'high'],
+      ['lazy', null],
+    ]);
+  });
+
+  it('ページの途中の一覧では、すべて遅延読み込みにする', () => {
+    const { container } = render(<ArticleCardList contents={posts} />);
+
+    expect(imagesOf(container)).toEqual(posts.map(() => ['lazy', null]));
+  });
+});

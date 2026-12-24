@@ -6,6 +6,7 @@ import Eyecatch from '@/src/features/blog/components/Eyecatch';
 
 interface Props extends BlogPost {
   className?: string;
+  eagerEyecatch?: boolean;
 }
 
 export default function ArticleCard(props: Props) {
@@ -17,6 +18,7 @@ export default function ArticleCard(props: Props) {
           src={props.eyecatch?.url}
           width={props.eyecatch?.width}
           height={props.eyecatch?.height}
+          eager={props.eagerEyecatch}
         />
         <div className={styles.postInner}>
           <h3 className={clsx(styles.title, 'u-ellipsis')}>{props.title}</h3>

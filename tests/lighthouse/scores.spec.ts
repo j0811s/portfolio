@@ -30,26 +30,26 @@ const TARGETS: Target[] = [
     name: 'top',
     path: '/',
     loggedIn: true,
-    // color-contrast（見出しに添えた飾りの番号）と、image-aspect-ratio（スキルのアイコン）
-    passScores: { accessibility: 96, 'best-practices': 96 },
+    // image-aspect-ratio（スキルのアイコン）
+    passScores: { 'best-practices': 96 },
   },
   {
     name: 'blog',
     path: '/blog/',
     loggedIn: true,
-    // Performance は、最初のサムネイルの遅延読み込み（LCP）と、読み込み中の表示から一覧に替わるときのずれ（CLS）。
-    // リクエストのたびに microCMS の応答を待つため、ほかのページより揺れる（70〜75 点）。
-    // Accessibility は、color-contrast（パンくずリスト）と heading-order
-    passScores: { performance: 65, accessibility: 95 },
+    // Performance は LCP。リクエストのたびにサーバーで作るため先に loading.tsx が出て、React がそれを最低 300ms
+    // 見せてから一覧に替えるので、最初の画像が届いていても描かれるのが遅れる（82〜90 点）。
+    // Accessibility は heading-order
+    passScores: { performance: 75, accessibility: 98 },
   },
   {
     name: 'post',
     path: findFirstPostPath,
     loggedIn: true,
-    // 最新の記事が入れ替わっても落ちないよう、公開中の全記事を測った最低点（順に 79・92・61）から決める。
+    // 最新の記事が入れ替わっても落ちないよう、公開中の全記事を測った最低点（順に 79・96・61）から決める。
     // Performance は、アイキャッチのある記事だけ、その遅延読み込みが LCP になって下がる（揺れの分も下げておく）。
-    // Accessibility は color-contrast（パンくずリスト）と target-size（目次）、SEO は noindex と link-text（本文のリンク）
-    passScores: { performance: 75, accessibility: 92, seo: 61 },
+    // Accessibility は target-size（目次）、SEO は noindex と link-text（本文のリンク）
+    passScores: { performance: 75, accessibility: 96, seo: 61 },
   },
   // ここから下の SEO は、noindex（is-crawlable）の分だけ下がる
   { name: 'contact', path: '/contact/', loggedIn: true, passScores: { seo: 66 } },
