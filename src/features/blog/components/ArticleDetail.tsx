@@ -76,6 +76,7 @@ async function ArticleDetail({ post }: { post: Blog }) {
             src={eyecatchPath}
             width={post.eyecatch?.width}
             height={post.eyecatch?.height}
+            eager
           />
           <h1 className={styles.postTitle}>{post.title}</h1>
           <PublishDate

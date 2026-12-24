@@ -18,7 +18,7 @@ const MAX_POSTS = 100;
 
 export default async function RoomPage() {
   const [{ contents }, skills] = await Promise.all([
-    fetchBlogList('blog', { limit: MAX_POSTS, fields: 'id,title', orders: '-publishedAt' }),
+    fetchBlogList('blog', { limit: MAX_POSTS, fields: 'id,title' }),
     fetchSkillAll(),
   ]);
 
