@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import PublishDate from '@/src/features/blog/components/PublishDate';
 import Eyecatch from '@/src/features/blog/components/Eyecatch';
-import { OPEN_POST_TRANSITION, openPostTransition } from '@/src/libs/blog/openPostTransition';
+import { OPEN_ANY_POST, openPostOf } from '@/src/libs/blog/openPostTransition';
 
 interface Props extends BlogPost {
   className?: string;
@@ -18,7 +18,7 @@ export default function ArticleCard(props: Props) {
     <Link
       className={clsx(styles.link, props.className ?? '')}
       href={`/blog/${props.id}/`}
-      transitionTypes={[OPEN_POST_TRANSITION, openPostTransition(props.id)]}
+      transitionTypes={[OPEN_ANY_POST, openPostOf(props.id)]}
     >
       <article className={styles.post}>
         <Eyecatch

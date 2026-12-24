@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { useState, ViewTransition } from 'react';
 import { SkeletonImage } from '@/src/features/skeleton';
 import PlaceholderImage from '@/src/features/blog/components/PlaceholderImage';
-import { openPostTransition } from '@/src/libs/blog/openPostTransition';
+import { openPostOf } from '@/src/libs/blog/openPostTransition';
 
 interface Props {
   postId: string;
@@ -16,17 +16,13 @@ interface Props {
   eager?: boolean;
 }
 
-/**
- * 記事のアイキャッチ。カードを押して記事を開くと、カードの画像が記事の先頭の画像へつながって動く。
- * 移った先でも読み込み済みの画像をすぐ出せるよう、どこに置いても同じ URL の画像を使う
- */
 function Eyecatch({ postId, eyecatch, className, eager = false }: Props) {
   const [loaded, setLoaded] = useState(false);
 
   return (
     <ViewTransition
       name={`eyecatch-${postId}`}
-      share={{ [openPostTransition(postId)]: 'eyecatch', default: 'none' }}
+      share={{ [openPostOf(postId)]: 'eyecatch', default: 'none' }}
       default="none"
     >
       <figure className={clsx(styles.postListEyecatchContainer, className)}>

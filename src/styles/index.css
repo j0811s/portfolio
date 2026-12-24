@@ -304,7 +304,6 @@
   }
 }
 
-/* ページを移るときの動き（React の <ViewTransition>）。eyecatch は Eyecatch.tsx の share */
 @layer base {
   /* 動いている間も、新しいページを操作できるようにする */
   ::view-transition {
