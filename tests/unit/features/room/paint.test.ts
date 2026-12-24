@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { layoutRoom } from '@/src/features/room/libs/layout';
-import { applyLighting, lightingFor, lightSampler } from '@/src/features/room/renderer/lighting';
+import {
+  applyLighting,
+  gainMap,
+  lightingFor,
+  lightSampler,
+} from '@/src/features/room/renderer/lighting';
 import { animatedParts, paintStatic } from '@/src/features/room/renderer/paint';
 import { Raster } from '@/src/features/room/renderer/raster';
 
@@ -64,7 +69,7 @@ describe('applyLighting', () => {
   const box = { x: 0, y: 0, width: 640, height: 368 };
   const lit = (theme: 'light' | 'dark') => {
     const out = new Uint8ClampedArray(r.data.length);
-    applyLighting(r, out, box, lightingFor(theme, 'night'), lights);
+    applyLighting(r, out, box, gainMap(r.width, r.height, lightingFor(theme, 'night'), lights));
     return out;
   };
   const brightness = (data: Uint8ClampedArray, x: number, y: number) => {
@@ -74,7 +79,7 @@ describe('applyLighting', () => {
 
   it('ライトの昼は色を変えない', () => {
     const out = new Uint8ClampedArray(r.data.length);
-    applyLighting(r, out, box, lightingFor('light', 'day'), lights);
+    applyLighting(r, out, box, gainMap(r.width, r.height, lightingFor('light', 'day'), lights));
     expect(out).toEqual(r.data);
   });
 
@@ -103,7 +108,7 @@ describe('lightSampler', () => {
   it('部屋の絵（applyLighting）が各画素に掛けるのと同じ倍率を返す', () => {
     const lit = lightingFor('dark', 'night');
     const out = new Uint8ClampedArray(r.data.length);
-    applyLighting(r, out, box, lit, lights);
+    applyLighting(r, out, box, gainMap(r.width, r.height, lit, lights));
     const sample = lightSampler(lit, lights);
     let checked = 0;
     for (let y = 0; y < 368; y += 7) {

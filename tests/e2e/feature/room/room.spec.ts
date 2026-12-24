@@ -68,7 +68,26 @@ const advanceUntil = async (page: Page, done: () => Promise<boolean>, limitMs = 
   expect(await done()).toBe(true);
 };
 
+test.describe('JavaScript が無いとき', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('操作のボタンと案内の文を、サーバーで描いて出す', async ({ page }) => {
+    await page.goto('/room/');
+    await expect(room(page).getByRole('button', { name: 'パソコンをのぞく' })).toBeVisible();
+    await expect(room(page).getByText('上のボタンでも')).toBeVisible();
+  });
+});
+
 test.describe('ページ', () => {
+  test('サーバーの描画とブラウザの描画が食い違わない', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await openRoom(page);
+    await page.getByRole('button', { name: '本棚を眺める' }).click();
+    await expect(room(page)).not.toHaveAttribute('data-room-state', 'visiting');
+    expect(errors).toEqual([]);
+  });
+
   test('ヘッダーだけを出し、フッターと左下のマスコットは出さず、スクロールしない', async ({
     page,
   }) => {
@@ -179,7 +198,9 @@ test.describe('調べる', () => {
     await expect(dialog).toHaveCount(0);
   });
 
-  test('ベッド: 夢に過去の投稿が出て、閉じても眠ったまま。投稿を押すと記事へ移る', async ({ page }) => {
+  test('ベッド: 夢に過去の投稿が出て、閉じても眠ったまま。投稿を押すと記事へ移る', async ({
+    page,
+  }) => {
     const r = room(page);
     const button = page.getByRole('button', { name: 'ベッドで眠る' });
     // WebKit はクリックでボタンにフォーカスを移さないので、戻り先を確かめるためにキーボードで押す

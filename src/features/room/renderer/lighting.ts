@@ -109,48 +109,56 @@ export function lightSampler(
   };
 }
 
+/** 部屋の画素ごとの RGB の倍率（左上から、1 画素に 3 つ） */
+export type GainMap = Float64Array;
+
 /**
- * src の box の範囲に明かりを掛けて、out（キャンバスへ写す RGBA）に書く。光る画素はそのまま写す
+ * 部屋の全部の画素の倍率。明かりは動かないので、部屋・テーマ・時刻が変わったときだけ作って使い回す。
+ * 何も掛けない明るさ（ライトの昼）なら null
+ */
+export function gainMap(
+  width: number,
+  height: number,
+  lit: Lighting,
+  lights: readonly Light[]
+): GainMap | null {
+  if (isNeutral(lit)) return null;
+  const active = activeLights(lights, lit);
+  const gains = new Float64Array(width * height * 3);
+  const gain: [number, number, number] = [0, 0, 0];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      gainAt(lit.amb, active, x, y, gain);
+      gains.set(gain, (y * width + x) * 3);
+    }
+  }
+  return gains;
+}
+
+/**
+ * src の box の範囲に明かり（src と同じ大きさの gainMap）を掛けて、out（キャンバスへ写す RGBA）に書く。
+ * 光る画素はそのまま写す
  */
 export function applyLighting(
   src: Raster,
   out: Uint8ClampedArray,
   box: Box,
-  lit: Lighting,
-  lights: readonly Light[]
+  gains: GainMap | null
 ): void {
   const { width, data, emissive } = src;
   const x0 = Math.max(0, box.x);
   const y0 = Math.max(0, box.y);
   const x1 = Math.min(width, box.x + box.width);
   const y1 = Math.min(src.height, box.y + box.height);
-  if (isNeutral(lit)) {
-    for (let y = y0; y < y1; y++) {
-      out.set(data.subarray((y * width + x0) * 4, (y * width + x1) * 4), (y * width + x0) * 4);
-    }
-    return;
-  }
-  // 範囲に届く明かりだけを見る
-  const near = activeLights(lights, lit).filter(
-    (l) => l.x + l.r > x0 && l.x - l.r < x1 && l.y + l.r > y0 && l.y - l.r < y1
-  );
-  const gain: [number, number, number] = [0, 0, 0];
   for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      const p = y * width + x;
-      const i = p * 4;
-      if (emissive[p]) {
-        out[i] = data[i];
-        out[i + 1] = data[i + 1];
-        out[i + 2] = data[i + 2];
-        out[i + 3] = 255;
-        continue;
-      }
-      gainAt(lit.amb, near, x, y, gain);
-      out[i] = data[i] * gain[0];
-      out[i + 1] = data[i + 1] * gain[1];
-      out[i + 2] = data[i + 2] * gain[2];
-      out[i + 3] = 255;
+    const row = y * width;
+    out.set(data.subarray((row + x0) * 4, (row + x1) * 4), (row + x0) * 4);
+    if (!gains) continue;
+    for (let p = row + x0; p < row + x1; p++) {
+      if (emissive[p]) continue;
+      out[p * 4] = data[p * 4] * gains[p * 3];
+      out[p * 4 + 1] = data[p * 4 + 1] * gains[p * 3 + 1];
+      out[p * 4 + 2] = data[p * 4 + 2] * gains[p * 3 + 2];
     }
   }
 }
