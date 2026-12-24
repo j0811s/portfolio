@@ -1,5 +1,5 @@
 import type { Furniture, FurnitureId, RoomLayout } from '@/src/features/room/libs/layout';
-import { WINDOW_MARGIN, RECORD } from '@/src/features/room/libs/layout';
+import { DOOR_SIGN_HEIGHT, RECORD, WINDOW_MARGIN } from '@/src/features/room/libs/layout';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
 import type { Light } from './lighting';
 import { type Box, type Color, Raster, seeded } from './raster';
@@ -525,8 +525,8 @@ function drawDoor(r: Raster, door: Box, open: boolean): void {
         );
     });
   });
-  const top = y + 9;
-  const height = h - 9;
+  const top = y + DOOR_SIGN_HEIGHT;
+  const height = h - DOOR_SIGN_HEIGHT;
   r.rect(x, top, w, height, C.doorD);
   r.rect(x, top, w, 1, C.doorL);
   const inner = { x: x + 3, y: top + 3, width: w - 6, height: height - 3 };
