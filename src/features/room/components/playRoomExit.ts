@@ -1,6 +1,7 @@
 import type { NaviPose } from '@/src/features/mascot/libs/pose';
 import { warnOnce } from '@/src/features/mascot/libs/warnOnce';
 import { createDoorOverlay } from '@/src/features/room/components/doorOverlay';
+import { isPageShown } from '@/src/features/room/libs/pageShown';
 import {
   ENTRANCE_MS,
   type EntranceFrame,
@@ -8,7 +9,6 @@ import {
   HOLD_MS,
 } from '@/src/features/room/libs/entranceTimeline';
 
-const ROOM_PATH = '/room/';
 const TOP_PATH = '/';
 const FRAME_MS = 50;
 /** 入る動きを、この速さで逆に見せる */
@@ -45,12 +45,6 @@ const defaultMascotRect = () => {
   const width = window.matchMedia('(min-width: 768px)').matches ? 80 : 60;
   return { left: 20, top: window.innerHeight - 20 - width, width };
 };
-
-/** 移った先のページの中身が出ているか（部屋も、読み込み中の表示も残っていない） */
-const isPageShown = (): boolean =>
-  window.location.pathname !== ROOM_PATH &&
-  document.querySelector('[data-navi]') === null &&
-  document.querySelector('[data-loading-board]') === null;
 
 /**
  * 部屋を出る動き。部屋の絵で画面を覆って push でページを移り、入る動きを逆に見せる。

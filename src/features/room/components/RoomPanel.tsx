@@ -30,6 +30,8 @@ type RoomPanelProps = {
   skillGroups: readonly RoomSkillGroup[];
   /** 開いたときにフォーカスを移す先（ダイアログそのもの） */
   panelRef: RefObject<HTMLDialogElement | null>;
+  /** パソコンの投稿を選んだとき。動きを見せて移るなら true を返す（false ならふつうに移る） */
+  onOpenPost: (post: RoomPost) => boolean;
   onClose: () => void;
 };
 
@@ -67,6 +69,7 @@ export function RoomPanel({
   pastPosts,
   skillGroups,
   panelRef,
+  onOpenPost,
   onClose,
 }: RoomPanelProps) {
   const titleId = useId();
@@ -114,7 +117,13 @@ export function RoomPanel({
             <ul className={styles.posts}>
               {posts.map((post) => (
                 <li key={post.id}>
-                  <Link href={`/blog/${post.id}/`} className={styles.postLink}>
+                  <Link
+                    href={`/blog/${post.id}/`}
+                    className={styles.postLink}
+                    onNavigate={(event) => {
+                      if (onOpenPost(post)) event.preventDefault();
+                    }}
+                  >
                     {post.title}
                   </Link>
                 </li>

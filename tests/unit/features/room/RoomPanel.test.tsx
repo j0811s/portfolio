@@ -24,6 +24,7 @@ const renderPanel = (
       pastPosts={data.pastPosts ?? []}
       skillGroups={data.skillGroups ?? []}
       panelRef={createRef()}
+      onOpenPost={() => false}
       onClose={onClose}
     />
   );

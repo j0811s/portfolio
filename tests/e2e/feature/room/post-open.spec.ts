@@ -1,0 +1,130 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const room = (page: Page) => page.getByRole('region', { name: 'ナビの部屋' });
+const overlay = (page: Page) => page.locator('[data-post-open]');
+const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+
+/** 部屋のパソコンをのぞいて、一番上の投稿のリンクを返す */
+const lookAtComputer = async (page: Page) => {
+  await expect(room(page)).toHaveAttribute('data-navi', /^(ready|unsupported)$/);
+  await page.getByRole('button', { name: 'パソコンをのぞく' }).click();
+  const link = page.getByRole('dialog', { name: 'パソコン：最新の投稿' }).getByRole('link').first();
+  await expect(link).toBeVisible();
+  return {
+    link,
+    href: (await link.getAttribute('href')) ?? '',
+    title: (await link.textContent()) ?? '',
+  };
+};
+
+/** 重ね絵の段階の変わり目を記録し始める。読むときは返した関数を呼ぶ */
+const recordPhases = async (page: Page) => {
+  await page.evaluate(() => {
+    const phases: string[] = [];
+    Object.assign(window, { postOpenPhases: phases });
+    new MutationObserver(() => {
+      const el = document.querySelector<HTMLElement>('[data-post-open]');
+      const phase = el?.dataset.postOpen ?? 'none';
+      if (phase !== (phases.at(-1) ?? 'none')) phases.push(phase);
+    }).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['data-post-open'],
+    });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { postOpenPhases: string[] }).postOpenPhases);
+};
+
+const expectPost = async (page: Page, { href, title }: { href: string; title: string }) => {
+  await expect(page).toHaveURL(href, { timeout: 15_000 });
+  await expect(overlay(page)).toHaveCount(0, { timeout: 15_000 });
+  await expect(heading(page)).toHaveText(title);
+};
+
+/** 記事の取得を、返した関数を呼ぶまで止める（先読みも止まる） */
+const holdPosts = async (page: Page) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => /^\/blog\/[^/]+\/$/.test(url.pathname) && url.searchParams.has('_rsc'),
+    async (route) => {
+      await held;
+      await route.continue();
+    }
+  );
+  return () => release();
+};
+
+test.describe('パソコンから投稿を開く動き', () => {
+  test('画面に入り、名前を打ち込み、ドットの記事が本来の記事に変わる', async ({ page }) => {
+    await page.goto('/room/');
+    const post = await lookAtComputer(page);
+    const phases = await recordPhases(page);
+    await post.link.click();
+    await expectPost(page, post);
+    expect(await phases()).toEqual(['zooming', 'typing', 'waiting', 'sharpening', 'none']);
+  });
+
+  test('記事が届くまで覆ったまま待つ', async ({ page }) => {
+    const release = await holdPosts(page);
+    await page.goto('/room/');
+    const post = await lookAtComputer(page);
+    const phases = await recordPhases(page);
+    await post.link.click();
+    await expect(overlay(page)).toHaveAttribute('data-post-open', 'waiting');
+    release();
+    await expectPost(page, post);
+    expect(await phases()).toContain('sharpening');
+  });
+
+  test('クリックで飛ばすと、ドットを見せずに記事が出る', async ({ page }) => {
+    const release = await holdPosts(page);
+    await page.goto('/room/');
+    const post = await lookAtComputer(page);
+    const phases = await recordPhases(page);
+    await post.link.click();
+    await expect(overlay(page)).toHaveCount(1);
+    await page.mouse.click(200, 300);
+    release();
+    await expectPost(page, post);
+    expect(await phases()).not.toContain('sharpening');
+  });
+
+  test('画像を読み込めなくても、記事が出る', async ({ page }) => {
+    await page.route('**/_next/image/**', (route) => route.abort());
+    await page.goto('/room/');
+    const post = await lookAtComputer(page);
+    await post.link.click();
+    await expectPost(page, post);
+  });
+
+  test('「戻る」で部屋に戻り、もう一度開ける', async ({ page }) => {
+    await page.goto('/room/');
+    const post = await lookAtComputer(page);
+    await post.link.click();
+    await expectPost(page, post);
+
+    await page.goBack();
+    const again = await lookAtComputer(page);
+    const phases = await recordPhases(page);
+    await again.link.click();
+    await expectPost(page, again);
+    expect(await phases()).toContain('sharpening');
+  });
+
+  test.describe('動きを減らす設定', () => {
+    test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+    test('重ね絵を出さずに移る', async ({ page }) => {
+      await page.goto('/room/');
+      const post = await lookAtComputer(page);
+      const phases = await recordPhases(page);
+      await post.link.click();
+      await expectPost(page, post);
+      expect(await phases()).toEqual([]);
+    });
+  });
+});
