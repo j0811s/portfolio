@@ -32,6 +32,7 @@ export default function LoadingBoard({ fullscreen = true }: Props) {
       className={clsx(styles.container, !fullscreen && styles.inline)}
       role="status"
       aria-label="読み込み中"
+      data-loading-board
     >
       <div
         className={styles.board}

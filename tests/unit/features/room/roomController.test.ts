@@ -3,6 +3,7 @@ import { entranceX } from '@/src/features/room/libs/entrance';
 import { layoutRoom } from '@/src/features/room/libs/layout';
 import {
   furnitureAt,
+  LEAVE_MS,
   MAX_WALK_S,
   RoomController,
   type RoomEnv,
@@ -385,13 +386,14 @@ describe('RoomController（ひとりで動く）', () => {
     expect(pose.x).not.toBe(300);
   });
 
-  it('机 → 窓 → 本棚 → 植物 の順に、VISIT_MS ずつ見て回る', () => {
+  it('机 → 窓 → 水槽 → 本棚 → 植物 の順に、VISIT_MS ずつ見て回る', () => {
     const c = new RoomController(t0);
     const seen: number[] = [c.update(t0, instant).x];
-    for (let i = 1; i <= 4; i++) seen.push(c.update(t0 + i * VISIT_MS, instant).x);
+    for (let i = 1; i <= 5; i++) seen.push(c.update(t0 + i * VISIT_MS, instant).x);
     expect(seen).toEqual([
       layout.seat.x,
       spot('window'),
+      spot('tank'),
       spot('shelf'),
       spot('plant'),
       layout.seat.x,
@@ -507,5 +509,72 @@ describe('furnitureAt', () => {
 
   it('飾り（窓・植物）は返さない', () => {
     expect(furnitureAt(layout, spot('window'))).toBeNull();
+  });
+});
+
+describe('レコードと出口のドア', () => {
+  const layout = layoutRoom(421, 243);
+  const small = layoutRoom(130, 100);
+  const base = { layout, instant: false, night: false, hasDreams: false };
+  const advance = (c: RoomController, from: number, until: number, env = base) => {
+    let pose = c.update(from, env);
+    for (let now = from; now <= until; now += 50) pose = c.update(now, env);
+    return pose;
+  };
+
+  it('レコードの前まで歩いてから聴き、もう一度調べると止まる', () => {
+    const c = new RoomController(0);
+    c.update(0, base);
+    c.examine('record', 0);
+    expect(c.update(50, base)).toMatchObject({ state: 'walking', using: null });
+    expect(advance(c, 50, 3000)).toMatchObject({ state: 'using', using: 'record', panel: null });
+    c.examine('record', 3100);
+    expect(c.update(3150, base)).toMatchObject({ state: 'idle', using: null });
+  });
+
+  it('聴いているあいだは、ひとりで歩き出さない', () => {
+    const c = new RoomController(0);
+    c.update(0, base);
+    c.examine('record', 0);
+    expect(advance(c, 0, WANDER_AFTER_MS * 3).using).toBe('record');
+  });
+
+  it('レコードを置けない狭い部屋では、その場で聴く', () => {
+    expect(small.furniture.some((f) => f.id === 'record')).toBe(false);
+    const env = { ...base, layout: small };
+    const c = new RoomController(0);
+    const { x } = c.update(0, env);
+    expect(c.examine('record', 0)).toBe('music');
+    const pose = c.update(50, env);
+    expect(pose.using).toBe('record');
+    expect(Math.abs(pose.x - x)).toBeLessThanOrEqual(1);
+  });
+
+  it('動きを減らす設定では、体を揺らさない', () => {
+    const env = { ...base, instant: true };
+    const c = new RoomController(0);
+    c.update(0, env);
+    c.examine('record', 0);
+    const poses = [100, 800, 1500, 2200].map((now) => c.update(now, env));
+    expect(new Set(poses.map((p) => `${p.x}:${p.facing}`)).size).toBe(1);
+  });
+
+  it('ドアまで 1 秒ほどで歩き、中へ入ってからいなくなる', () => {
+    const c = new RoomController(0);
+    c.update(0, base);
+    c.examine('door', 0);
+    const entering = advance(c, 0, 1250);
+    expect(entering).toMatchObject({ state: 'leaving', facing: 'back', using: 'door' });
+    expect(entering.gone).toBe(false);
+    expect(advance(c, 1250, 1250 + LEAVE_MS)).toMatchObject({ gone: true });
+  });
+
+  it('ひとりで過ごすあいだは、レコードをかけず、部屋からも出ない', () => {
+    const c = new RoomController(0);
+    for (let now = 0; now < WANDER_AFTER_MS + VISIT_MS * 12; now += 100) {
+      const pose = c.update(now, base);
+      expect(pose.gone).toBe(false);
+      expect(pose.using).toBeNull();
+    }
   });
 });

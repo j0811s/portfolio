@@ -36,6 +36,7 @@ const TALK_GAP = 8;
 /** 頭の上の吹き出しのために空けておく高さ（CSS px。5 行の返事としっぽが入る） */
 const BUBBLE_ROOM = 150;
 const SLEEPING = 'ナビは眠っています。歩かせると起きます。';
+const LISTENING = 'レコードが流れています。もう一度押すと止まります。';
 
 /** ナビを描けるか（three の読み込み待ち・描ける・WebGL2 が使えない） */
 export type NaviState = 'loading' | 'ready' | 'unsupported';
@@ -74,6 +75,10 @@ export type RoomHooks = {
   setPanel: (panel: PanelState) => void;
   setNear: (near: NearFurniture) => void;
   setNavi: (navi: NaviState) => void;
+  /** レコードをかけた・止めた */
+  setPlaying: (playing: boolean) => void;
+  /** ナビがドアから出ていった */
+  leave: () => void;
   setRenderer: (renderer: RobotRenderer | null) => void;
 };
 
@@ -167,6 +172,8 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
   let naviCut = 0;
   let shownPanel: PanelState = null;
   let lastState = '';
+  let playing = false;
+  let gone = false;
   let shownNear: NearFurniture = null;
   /** 部屋の絵の上にあるマウスの位置（部屋のドット）。指すものは、ナビが動くので毎フレーム調べる */
   let mouseDot: { x: number; y: number } | null = null;
@@ -305,6 +312,23 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     return hit?.kind === 'examine' ? hit.id : null;
   };
 
+  /** レコードをかける・止める */
+  const syncMusic = (p: RoomPose) => {
+    const next = p.using === 'record';
+    if (next === playing) return;
+    playing = next;
+    hooks.setPlaying(next);
+    hooks.setStatus(next ? LISTENING : '');
+  };
+
+  /** ドアから出ていったら、ナビを隠してページを移る */
+  const syncGone = (p: RoomPose) => {
+    if (p.gone === gone) return;
+    gone = p.gone;
+    el.navi.style.visibility = gone ? 'hidden' : '';
+    if (gone) hooks.leave();
+  };
+
   const readClock = (epoch: number) => {
     clock = jstClockOf(epoch);
     time = timeOfDayAt(clock.hour);
@@ -328,11 +352,14 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     writeData(root, 'naviX', String(p.x));
     writeData(root, 'time', time);
     announce(p.state);
+    syncMusic(p);
     syncPanel(p, anchor);
     syncNear(p);
     const highlighted = highlightedFurniture(p, [syncPointer(p), hoveredButton, focusedButton]);
     writeData(root, 'roomHighlight', highlighted.join(' ') || 'none');
-    art.draw(layout, scale, { theme, time }, reduced ? null : now / 1000, clock, highlighted);
+    const live = { ...clock, playing, doorOpen: p.using === 'door' };
+    art.draw(layout, scale, { theme, time }, reduced ? null : now / 1000, live, highlighted);
+    syncGone(p);
   };
 
   let raf = 0;
@@ -354,10 +381,18 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     // 部屋（か、何もフォーカスしていないとき）と、部屋の中のボタン（操作のボタンと、チャットログをたたむボタン。
     // 押したあと・吹き出しを閉じたあとにフォーカスが残る）で受ける。
-    // ボタンの Enter・Space はボタンのまま。吹き出しの中のリンクや、チャットログの入力欄はそのまま
+    // ボタンとリンクの Enter・Space はそのまま。吹き出しの中のリンクや、チャットログの入力欄はそのまま
     const onRoom = event.target === root || event.target === document.body;
-    const onButton = event.target instanceof HTMLButtonElement && root.contains(event.target);
+    const onButton =
+      event.target instanceof Element &&
+      event.target.matches('button, [data-examine]') &&
+      root.contains(event.target);
     if (!onRoom && !onButton) return;
+    if (event.key === 'Escape' && playing) {
+      event.preventDefault();
+      controller.closePanel(now);
+      return;
+    }
     const dir = keyDir(event.key);
     if (dir) {
       event.preventDefault();

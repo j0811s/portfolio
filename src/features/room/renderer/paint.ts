@@ -48,6 +48,24 @@ const C = {
   screen: 0x1d2533,
   screenBlink: 0x3a4a66,
   bulb: 0xfff1c2,
+  doorWood: 0x8a5a3a,
+  doorD: 0x6b4229,
+  doorL: 0xa97850,
+  knob: 0xffc24b,
+  outside: 0xfff1c4,
+  outsideD: 0xffd87a,
+  exit: 0x2f8f63,
+  water: 0x4aa3cf,
+  waterL: 0x7cc6e6,
+  waterD: 0x2f7fae,
+  sand: 0xe3cf9f,
+  weed: 0x3f9a5f,
+  disc: 0x24262d,
+  discL: 0x4a4e59,
+  dog: 0xffffff,
+  dogD: 0xb9bdca,
+  dogEar: 0xc9a880,
+  tongue: 0xf0a0a0,
   bookShade: 0x000000,
 } as const;
 
@@ -82,11 +100,19 @@ const SKY: Record<TimeOfDay, { bands: readonly Color[]; hill: Color; hill2: Colo
 /** 日本時間の時刻（時計の針） */
 export type ClockTime = { hour: number; minute: number };
 
+/** 時計の針と、ナビの使い方で変わる家具の様子 */
+export type RoomLive = ClockTime & {
+  /** レコードがかかっている */
+  playing?: boolean;
+  /** 出口のドアが開いている */
+  doorOpen?: boolean;
+};
+
 /** 毎フレーム描き直す部分。box の外には描かない */
 export type AnimatedPart = {
   box: Box;
   /** t は秒。null なら止まった絵（動きを減らす設定） */
-  paint: (r: Raster, t: number | null, clock: ClockTime) => void;
+  paint: (r: Raster, t: number | null, live: RoomLive) => void;
 };
 
 const find = (layout: RoomLayout, id: Furniture['id']): Furniture | undefined =>
@@ -472,6 +498,188 @@ function drawChair(r: Raster, layout: RoomLayout): void {
   r.rect(cx - 1, back - 1, 2, 1, C.ink2);
 }
 
+/** 出口の看板の文字（3×5 ドット） */
+const EXIT_GLYPHS = ['111100111100111', '101101010101101', '111010010010111', '111010010010010'];
+
+/** 出口のドア。開いているときは、奥の外の光を見せる */
+function drawDoor(r: Raster, door: Box, open: boolean): void {
+  const { x, y, width: w, height: h } = door;
+  const cx = x + Math.floor(w / 2);
+  // 看板
+  r.rect(cx - 10, y, 20, 7, C.exit, true);
+  EXIT_GLYPHS.forEach((glyph, index) => {
+    [...glyph].forEach((dot, i) => {
+      if (dot === '1')
+        r.rect(
+          cx - 8 + index * 4 + (i % 3) + (index > 1 ? 1 : 0),
+          y + 1 + Math.floor(i / 3),
+          1,
+          1,
+          C.white,
+          true
+        );
+    });
+  });
+  const top = y + 9;
+  const height = h - 9;
+  r.rect(x, top, w, height, C.doorD);
+  r.rect(x, top, w, 1, C.doorL);
+  const inner = { x: x + 3, y: top + 3, width: w - 6, height: height - 3 };
+  if (open) {
+    r.rect(inner.x, inner.y, inner.width, inner.height, C.outside, true);
+    r.rect(inner.x, inner.y + inner.height - 8, inner.width, 8, C.outsideD, true);
+    r.rect(inner.x, inner.y, 3, inner.height, C.doorWood);
+    return;
+  }
+  r.rect(inner.x, inner.y, inner.width, inner.height, C.doorWood);
+  r.rect(inner.x, inner.y, inner.width, 1, C.doorL);
+  const pane = { x: inner.x + 4, y: inner.y + 4, width: inner.width - 8, height: 12 };
+  r.rect(pane.x - 1, pane.y - 1, pane.width + 2, pane.height + 2, C.doorD);
+  r.rect(pane.x, pane.y, pane.width, pane.height, C.outsideD, true);
+  r.rect(pane.x + 1, pane.y + 1, Math.floor(pane.width / 2) - 2, 4, C.outside, true);
+  r.rect(pane.x + Math.floor(pane.width / 2), pane.y, 1, pane.height, C.doorD);
+  r.rect(pane.x, pane.y + 6, pane.width, 1, C.doorD);
+  r.rect(inner.x + 4, inner.y + 21, inner.width - 8, inner.height - 26, C.doorD);
+  r.rect(inner.x + 4, inner.y + inner.height - 6, inner.width - 8, 1, C.doorL);
+  r.rect(inner.x + inner.width - 3, inner.y + Math.floor(inner.height / 2), 2, 3, C.knob);
+}
+
+/** 本棚の上のレコードプレーヤー。かけているあいだは、盤のつやが回り、針が盤に載る */
+function drawRecord(r: Raster, item: Box, t: number | null, playing: boolean): void {
+  const { x, y, width: w, height: h } = item;
+  const bottom = y + h;
+  r.rect(x, bottom - 5, w, 5, C.woodD);
+  r.rect(x, bottom - 5, w, 1, C.woodL);
+  r.rect(x + w - 4, bottom - 3, 2, 1, playing ? C.knob : C.woodDD, playing);
+  const cx = x + Math.floor(w * 0.42);
+  const rx = Math.min(8, Math.floor(w * 0.4));
+  const cy = bottom - 7;
+  r.ellipse(cx, cy, rx, 3, C.disc);
+  const spin = playing && t !== null ? Math.floor(t * 6) % 4 : 0;
+  const shine = [
+    [-rx + 2, 0],
+    [-1, -2],
+    [rx - 4, 0],
+    [-1, 1],
+  ][spin];
+  r.rect(cx + shine[0], cy + shine[1], 2, 1, C.discL);
+  r.rect(cx - 1, cy - 1, 3, 2, C.orange);
+  // アーム
+  const pivot = x + w - 3;
+  r.rect(pivot - 1, bottom - 8, 2, 3, C.metal);
+  if (playing) r.line(pivot, bottom - 9, cx + rx - 3, cy, C.metal);
+  else r.rect(pivot, y + 1, 1, h - 7, C.metal);
+}
+
+/** 水槽の台とふた（動かない部分） */
+function drawTankStand(r: Raster, tank: Box): Light {
+  const { x, y, width: w, height: h } = tank;
+  const bottom = y + h;
+  r.rect(x, bottom - 14, w, 14, C.wood);
+  r.rect(x, bottom - 14, w, 1, C.woodL);
+  r.rect(x + Math.floor(w / 2), bottom - 12, 1, 10, C.woodD);
+  r.rect(x + Math.floor(w / 2) - 4, bottom - 8, 2, 2, C.woodDD);
+  r.rect(x + Math.floor(w / 2) + 3, bottom - 8, 2, 2, C.woodDD);
+  r.rect(x, bottom - 1, w, 1, C.woodD);
+  r.rect(x + 1, y, w - 2, 3, C.ink2);
+  r.rect(x + 1, y + 3, w - 2, h - 17, C.metal);
+  return { kind: 'mon', x: x + w / 2, y: y + 14, r: 44 };
+}
+
+const tankWater = (tank: Box): Box => ({
+  x: tank.x + 2,
+  y: tank.y + 3,
+  width: tank.width - 4,
+  height: tank.height - 18,
+});
+
+const FISH = [
+  { color: C.orange, tail: C.orangeD, y: 0.25, speed: 5, phase: 0 },
+  { color: C.bulb, tail: C.knob, y: 0.45, speed: 3.5, phase: 17 },
+  { color: C.tongue, tail: C.curtainLine, y: 0.65, speed: 4.2, phase: 33 },
+] as const;
+
+/** 水槽の水・水草・泡・魚。魚は端で折り返して泳ぐ */
+function drawTankWater(r: Raster, tank: Box, t: number | null): void {
+  const { x, y, width: w, height: h } = tankWater(tank);
+  const time = t ?? 0;
+  r.rect(x, y, w, h, C.water, true);
+  r.rect(x, y, w, 1, C.waterL, true);
+  r.rect(x, y + Math.floor(h * 0.6), w, Math.ceil(h * 0.4), C.waterD, true);
+  r.rect(x, y + h - 3, w, 3, C.sand, true);
+  for (const [at, height] of [
+    [4, 10],
+    [7, 7],
+    [w - 7, 12],
+  ]) {
+    for (let i = 0; i < height; i++) {
+      const sway = t === null ? 0 : Math.round(Math.sin(t * 1.2 + i * 0.5 + at) * (i / height));
+      r.rect(x + at + sway, y + h - 4 - i, i % 3 ? 1 : 2, 1, C.weed, true);
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    const rise = (time * 4 + i * 6) % (h - 4);
+    r.rect(x + w - 12 + (i % 2), y + h - 4 - rise, 1, 1, C.white, true);
+  }
+  const span = w - 8;
+  for (const fish of FISH) {
+    const travel = (time * fish.speed + fish.phase) % (span * 2);
+    const right = travel < span;
+    const fx = x + 1 + (right ? travel : span * 2 - travel);
+    const fy = y + 1 + Math.round((h - 8) * fish.y);
+    r.rect(fx + (right ? 2 : 0), fy, 4, 3, fish.color, true);
+    r.rect(fx + (right ? 0 : 4), fy, 2, 1, fish.tail, true);
+    r.rect(fx + (right ? 0 : 4), fy + 2, 2, 1, fish.tail, true);
+    r.rect(fx + (right ? 1 : 4), fy + 1, 1, 1, fish.tail, true);
+    r.rect(fx + (right ? 5 : 0), fy + 1, 1, 1, C.ink, true);
+  }
+}
+
+const dogBox = ({ x, y }: { x: number; y: number }): Box => ({
+  x: x - 11,
+  y: y - 9,
+  width: 22,
+  height: 9,
+});
+
+/** 白い犬。昼は起きてしっぽを振り、ときどきまばたきする。夜は伏せて眠る */
+function drawDog(
+  r: Raster,
+  dog: { x: number; y: number },
+  t: number | null,
+  time: TimeOfDay
+): void {
+  const { x, y } = dog;
+  const asleep = time === 'night';
+  const breath = t !== null && Math.sin(t * (asleep ? 1.2 : 3)) > 0 ? 1 : 0;
+  // しっぽ
+  if (asleep) r.rect(x - 11, y - 2, 4, 2, C.dog);
+  else {
+    const wag = t !== null && Math.sin(t * 9) > 0 ? 1 : 0;
+    r.rect(x - 10, y - 5, 3, 3, C.dog);
+    r.rect(x - 11 + wag, y - 7, 2, 2, C.dog);
+    r.rect(x - 9, y - 3, 1, 1, C.dogD);
+  }
+  // 体と足
+  r.roundRect(x - 8, y - 5 - breath, 13, 5 + breath, C.dog, false, 2);
+  r.rect(x - 5, y - 3, 1, 2, C.dogD);
+  r.rect(x - 8, y - 1, 13, 1, C.dogD);
+  r.rect(x + 4, y - 2, 6, 2, C.dog);
+  r.rect(x + 4, y - 1, 6, 1, C.dogD);
+  // 頭・垂れ耳・鼻
+  const hy = asleep ? y - 7 : y - 9;
+  r.roundRect(x + 1, hy, 8, 6, C.dog);
+  r.rect(x + 8, hy + 3, 3, 3, C.dog);
+  r.rect(x + 8, hy + 5, 3, 1, C.dogD);
+  r.rect(x + 1, hy + 1, 2, 4, C.dogEar);
+  r.rect(x + 10, hy + 3, 1, 1, C.ink);
+  if (!asleep) r.rect(x + 1, hy + 6, 6, 1, C.orange);
+  if (!asleep && breath) r.rect(x + 9, hy + 6, 1, 1, C.tongue);
+  const blink = t !== null && (t + 1) % 4.5 < 0.2;
+  if (asleep || blink) r.rect(x + 5, hy + 3, 2, 1, C.dogEar);
+  else r.rect(x + 6, hy + 2, 1, 2, C.ink);
+}
+
 function drawBed(r: Raster, layout: RoomLayout, bed: Furniture): void {
   const back = layout.backY;
   const { x: bx, width: bw } = bed;
@@ -552,7 +760,7 @@ export function paintSection(r: Raster, originX: number, originY: number): void 
 
 /**
  * 時間で変わらない部分（壁・床・家具・明かりの器具）を描き、明かりの一覧を返す。
- * 動く部分（窓・画面・ガーランド・植物・時計）は animatedParts が毎フレーム重ねて描く
+ * 動く部分（窓・画面・ガーランド・植物・時計・ドア・レコード・水槽の水・犬）は animatedParts が毎フレーム重ねて描く
  */
 export function paintStatic(r: Raster, layout: RoomLayout, time: TimeOfDay): Light[] {
   const { width: W, height: H, wallTop: capT, wallLeft: capS, floorY, backY: back } = layout;
@@ -618,6 +826,8 @@ export function paintStatic(r: Raster, layout: RoomLayout, time: TimeOfDay): Lig
   drawChair(r, layout);
   const shelf = find(layout, 'shelf');
   if (shelf) drawBookcase(r, shelf, back);
+  const tank = find(layout, 'tank');
+  if (tank) lights.push(drawTankStand(r, tank));
   const bed = find(layout, 'bed');
   if (bed) drawBed(r, layout, bed);
   const lamp = layout.decor.floorLamp;
@@ -648,6 +858,8 @@ export function furnitureOutline(layout: RoomLayout, id: FurnitureId): { x: numb
     drawDesk(shape, layout, item);
     drawChair(shape, layout);
   } else if (id === 'shelf') drawBookcase(shape, item, layout.backY);
+  else if (id === 'record') drawRecord(shape, item, null, false);
+  else if (id === 'door') drawDoor(shape, item, false);
   else if (id === 'bed') drawBed(shape, layout, item);
   const painted = (x: number, y: number) =>
     x >= 0 && x < shape.width && y >= 0 && y < shape.height && shape.isPainted(x, y);
@@ -693,5 +905,18 @@ export function animatedParts(layout: RoomLayout, time: TimeOfDay): AnimatedPart
       paint: (r, _t, now) => drawClock(r, clock.x, clock.y, now),
     });
   }
+  const door = find(layout, 'door');
+  if (door)
+    parts.push({ box: door, paint: (r, _t, live) => drawDoor(r, door, live.doorOpen ?? false) });
+  const record = find(layout, 'record');
+  if (record)
+    parts.push({
+      box: record,
+      paint: (r, t, live) => drawRecord(r, record, t, live.playing ?? false),
+    });
+  const tank = find(layout, 'tank');
+  if (tank) parts.push({ box: tankWater(tank), paint: (r, t) => drawTankWater(r, tank, t) });
+  const { dog } = layout.decor;
+  parts.push({ box: dogBox(dog), paint: (r, t) => drawDog(r, dog, t, time) });
   return parts;
 }

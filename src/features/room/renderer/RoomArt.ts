@@ -6,10 +6,10 @@ import { applyLighting, type GainMap, gainMap, lightingFor, lightSampler } from 
 import {
   type AnimatedPart,
   animatedParts,
-  type ClockTime,
   furnitureOutline,
   paintSection,
   paintStatic,
+  type RoomLive,
 } from './paint';
 import { Raster } from './raster';
 
@@ -24,6 +24,10 @@ export type RoomFrame = {
   originY: number;
 };
 
+/** 止まった絵（動きを減らす設定）を描き直すきっかけ */
+const stillKeyOf = ({ hour, minute, playing, doorOpen }: RoomLive): string =>
+  [hour, minute, playing ? 'playing' : '', doorOpen ? 'open' : ''].join(':');
+
 /** 家具の縁取りの色。壁と床のどちらでも見えるよう、暗い部屋では明るく、明るい部屋では濃くする */
 export const OUTLINE_COLOR: Record<Theme, string> = { light: '#b84600', dark: '#ffd9a0' };
 
@@ -32,7 +36,7 @@ export const OUTLINE_COLOR: Record<Theme, string> = { light: '#b84600', dark: '#
  * キャンバスは描く範囲全体（frame）を覆い、部屋は frame の origin に置いて、まわりを断面の斜線で埋める。
  *
  * 時間で変わらない部分は、部屋の大きさ・テーマ・時刻が変わったときだけ描き、明かりを掛けて覚えておく。
- * 毎フレームは、動く部分（窓・画面・ガーランド・植物・時計）の範囲だけを、下地に戻してから描き直して写す
+ * 毎フレームは、動く部分（animatedParts）の範囲だけを、下地に戻してから描き直して写す
  */
 export class RoomArt {
   private readonly ctx: CanvasRenderingContext2D | null;
@@ -47,7 +51,7 @@ export class RoomArt {
   private sampler: ((x: number, y: number) => Gain) | null = null;
   private parts: AnimatedPart[] = [];
   private frame: RoomFrame | null = null;
-  /** 動きを減らす設定で、最後に描いた時計の分（同じなら描き直さない） */
+  /** 動きを減らす設定で、最後に描いた時計の分と家具の様子（同じなら描き直さない） */
   private stillKey = '';
   /** 今縁取っている家具 */
   private outlineKey = '';
@@ -62,14 +66,14 @@ export class RoomArt {
 
   /**
    * 描く。t は秒で、null なら止まった絵（動きを減らす設定）。highlighted の家具は、明かりを掛けた絵の上に縁取りを重ねる。
-   * 止まった絵は、部屋・テーマ・時刻・時計の分・縁取る家具が変わったときだけ描き直す
+   * 止まった絵は、部屋・テーマ・時刻・時計の分・家具の様子（live）・縁取る家具が変わったときだけ描き直す
    */
   draw(
     layout: RoomLayout,
     frame: RoomFrame,
     scene: RoomScene,
     t: number | null,
-    clock: ClockTime,
+    live: RoomLive,
     highlighted: readonly FurnitureId[]
   ): void {
     const ctx = this.ctx;
@@ -89,14 +93,14 @@ export class RoomArt {
     ].join(':');
     if (key !== this.key || !this.base || !this.work || !this.lit) {
       this.frame = frame;
-      this.rebuild(ctx, layout, scene, key, t, clock);
+      this.rebuild(ctx, layout, scene, key, t, live);
       this.strokeOutlines(ctx, layout, frame, scene.theme, highlighted);
       return;
     }
-    const still = `${clock.hour}:${clock.minute}`;
+    const still = stillKeyOf(live);
     if (t === null && still === this.stillKey && !outlineChanged) return;
     this.stillKey = t === null ? still : '';
-    for (const part of this.parts) this.paintPart(part, t, clock);
+    for (const part of this.parts) this.paintPart(part, t, live);
     if (outlineChanged) {
       // 前の縁取りを消す
       ctx.putImageData(this.lit, frame.originX, frame.originY);
@@ -139,7 +143,7 @@ export class RoomArt {
     scene: RoomScene,
     key: string,
     t: number | null,
-    clock: ClockTime
+    live: RoomLive
   ): void {
     const { width, height } = layout;
     const frame = this.frame ?? { fullWidth: width, fullHeight: height, originX: 0, originY: 0 };
@@ -182,20 +186,20 @@ export class RoomArt {
     this.lit = new ImageData(width, height);
     for (const part of this.parts) {
       this.work.setClip(part.box);
-      part.paint(this.work, t, clock);
+      part.paint(this.work, t, live);
     }
     this.work.setClip(null);
     applyLighting(this.work, this.lit.data, { x: 0, y: 0, width, height }, this.gains);
-    this.stillKey = t === null ? `${clock.hour}:${clock.minute}` : '';
+    this.stillKey = t === null ? stillKeyOf(live) : '';
     ctx.putImageData(this.lit, frame.originX, frame.originY);
   }
 
-  private paintPart(part: AnimatedPart, t: number | null, clock: ClockTime): void {
+  private paintPart(part: AnimatedPart, t: number | null, live: RoomLive): void {
     const { base, work, lit } = this;
     if (!base || !work || !lit) return;
     work.copyFrom(base, part.box);
     work.setClip(part.box);
-    part.paint(work, t, clock);
+    part.paint(work, t, live);
     work.setClip(null);
     applyLighting(work, lit.data, part.box, this.gains);
   }

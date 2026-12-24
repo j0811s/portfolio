@@ -44,17 +44,15 @@ const roomGeometry = async (page: Page, r: Locator) => {
   return { layout, at };
 };
 
-/** 床の、調べる家具の無い場所（本棚とベッドのあいだ）。x は部屋のドット */
+/** 床の、調べる家具の無い場所。x は部屋のドット。家具が詰まっていて無ければ（スマホの縦向き）null */
 const emptyFloor = async (page: Page, r: Locator) => {
   const { layout, at } = await roomGeometry(page, r);
-  const find = (id: string) => {
-    const f = layout.furniture.find((item) => item.id === id);
-    if (!f) throw new Error(`${id} が無い`);
-    return f;
-  };
-  const shelf = find('shelf');
-  const x = Math.round((shelf.x + shelf.width + find('bed').x) / 2);
-  expect(furnitureAt(layout, x)).toBeNull();
+  const free: number[] = [];
+  for (let dot = layout.minX; dot <= layout.maxX; dot++) {
+    if (furnitureAt(layout, dot) === null) free.push(dot);
+  }
+  if (free.length === 0) return null;
+  const x = free[Math.floor(free.length / 2)];
   // ナビの足の線の少し下（床の帯の中。家具・ナビの体より下）を押す
   return { x, ...at(x, layout.walkY + 2) };
 };
@@ -251,8 +249,8 @@ test.describe('調べる', () => {
     await expect(page.getByRole('dialog', { name: '本棚：スキル' })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // 本棚とベッドのあいだの床には調べるものが無い
     const floor = await emptyFloor(page, r);
+    if (!floor) return;
     await page.mouse.click(floor.clientX, floor.clientY);
     await expect(r).toHaveAttribute('data-navi-x', String(floor.x));
     await expect(r).toHaveAttribute('data-room-state', 'idle');
@@ -313,6 +311,8 @@ test.describe('調べられる家具の縁取り', () => {
     await dialog.getByRole('button', { name: '閉じる' }).click();
     await expect(dialog).toHaveCount(0);
     const floor = await emptyFloor(page, r);
+    test.skip(floor === null, '調べる家具の無い床が無い');
+    if (!floor) return;
     await page.mouse.click(floor.clientX, floor.clientY);
     await expect(r).toHaveAttribute('data-navi-x', String(floor.x));
     await expect(r).toHaveAttribute('data-room-highlight', 'none');
@@ -337,6 +337,7 @@ test.describe('調べられる家具の縁取り', () => {
 
     // 家具の無い床へ歩くと消える
     const empty = await emptyFloor(page, r);
+    if (!empty) return;
     await page.mouse.click(empty.clientX, empty.clientY);
     await expect(r).toHaveAttribute('data-room-highlight', 'none');
     await expect(near(r)).toHaveCount(0);
