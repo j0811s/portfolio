@@ -109,7 +109,9 @@ describe('Room', () => {
     );
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // 出る動きの先読みが、次のテストのモックに当たらないようにする
+    await vi.dynamicImportSettled();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
