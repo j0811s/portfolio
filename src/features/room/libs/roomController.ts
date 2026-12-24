@@ -1,11 +1,11 @@
 import type { MarkName, NaviPose } from '@/src/features/mascot';
+import type { RoomPanelKind } from '@/src/features/room/types';
 import type { Furniture, FurnitureAction, FurnitureId, RoomLayout } from './layout';
 
 /** 歩いて着いたときにすること */
 export type Arrival =
   /** その場に立つ（床のクリック・矢印キー） */
   | { kind: 'stand' }
-  /** 家具を調べる（パソコン・本棚は吹き出しを出し、ベッドは眠る） */
   | { kind: 'use'; id: FurnitureId }
   /** ひとりで見に行く（しばらく眺めてから次へ） */
   | { kind: 'visit'; id: FurnitureId }
@@ -27,8 +27,7 @@ export type RoomState =
   | { kind: 'using'; id: UsingId }
   /** ひとりで家具を見ている。until を過ぎたら次の家具へ */
   | { kind: 'visiting'; id: FurnitureId; until: number }
-  /** ベッドで寝転んで眠る。動かすと起きる */
-  | { kind: 'sleeping' }
+  | { kind: 'sleeping'; dreaming: boolean }
   /** チャットで話している。その場で止まる（歩かせる・調べると終わる） */
   | { kind: 'chatting' };
 
@@ -41,6 +40,7 @@ export type RoomEnv = {
   instant: boolean;
   /** 日本時間の夜。ひとりで動き出すときは、ベッドへ行って眠る */
   night: boolean;
+  hasDreams: boolean;
 };
 
 /** 部屋のナビの姿。位置は部屋のドット（x は体の中心、footY は足の下端の行） */
@@ -55,8 +55,7 @@ export type RoomPose = {
   lookAround: boolean;
   face: NaviPose['face'];
   mark: MarkName | null;
-  /** 出している吹き出し（パソコン: 最新の投稿、本棚: スキル） */
-  panel: FurnitureAction | null;
+  panel: RoomPanelKind | null;
   /** この行（部屋のドット）より下の体は、手前の椅子の背もたれに隠れる。null なら隠れない */
   coverY: number | null;
   /** 立ち止まっているとき、↑ で調べられる家具（examine(null) の対象）。歩いている・家具を使っている・話しているときは null */
@@ -170,7 +169,6 @@ export class RoomController {
 
   /**
    * 家具を調べる。id が無ければ、立っている位置の家具（furnitureAt）。
-   * 家具まで歩いてから、パソコン・本棚は吹き出しを出し、ベッドは眠る。
    * 調べられる家具が無ければ何もせず null を返す
    */
   examine(id: FurnitureId | null, now: number): FurnitureAction | null {
@@ -178,9 +176,9 @@ export class RoomController {
     if (!env || this.x === null) return null;
     const target = id ? findFurniture(env.layout, id) : furnitureAt(env.layout, this.x);
     if (!target || target.action === null) return null;
-    // 調べている・眠っているところで同じ家具をもう一度調べても、そのまま
     if (this.isAt(target.id)) {
       this.lastInput = now;
+      if (this.state.kind === 'sleeping') this.sleepAndDream(env.hasDreams);
       return target.action;
     }
     this.command(now);
@@ -208,10 +206,10 @@ export class RoomController {
     if (talking) this.state = { kind: 'idle' };
   }
 
-  /** 吹き出し（パソコン・本棚）を閉じた。椅子・本棚の前に立つ */
   closePanel(now: number): void {
     this.lastInput = now;
     if (this.state.kind === 'using') this.state = { kind: 'idle' };
+    else if (this.state.kind === 'sleeping') this.state = { kind: 'sleeping', dreaming: false };
   }
 
   /** 時刻を進めて、今の姿を返す */
@@ -225,7 +223,7 @@ export class RoomController {
       // 昼は机で座って、夜はベッドで眠って待っている
       if (env.night) {
         this.x = findFurniture(layout, 'bed')?.spotX ?? layout.minX;
-        this.state = { kind: 'sleeping' };
+        this.state = { kind: 'sleeping', dreaming: false };
       } else {
         this.x = findFurniture(layout, 'desk')?.spotX ?? layout.minX;
         this.state = { kind: 'visiting', id: 'desk', until: now + VISIT_MS };
@@ -280,6 +278,10 @@ export class RoomController {
     this.state = { kind: 'idle' };
   }
 
+  private sleepAndDream(hasDreams: boolean): void {
+    this.state = { kind: 'sleeping', dreaming: hasDreams };
+  }
+
   private isAt(id: FurnitureId): boolean {
     const s = this.state;
     if (s.kind === 'using') return s.id === id;
@@ -319,13 +321,13 @@ export class RoomController {
         this.state = { kind: 'idle' };
         return;
       case 'use':
-        if (arrival.id === 'bed') this.state = { kind: 'sleeping' };
+        if (arrival.id === 'bed') this.sleepAndDream(this.env?.hasDreams ?? false);
         else if (arrival.id === 'desk' || arrival.id === 'shelf')
           this.state = { kind: 'using', id: arrival.id };
         else this.state = { kind: 'idle' };
         return;
       case 'visit':
-        if (arrival.id === 'bed') this.state = { kind: 'sleeping' };
+        if (arrival.id === 'bed') this.state = { kind: 'sleeping', dreaming: false };
         else this.state = { kind: 'visiting', id: arrival.id, until: now + VISIT_MS };
         return;
       case 'talk':
@@ -392,10 +394,11 @@ export class RoomController {
           asleep: true,
           face: null,
           mark: null,
+          panel: s.dreaming ? 'dream' : null,
         };
       case 'using':
       case 'visiting': {
-        const panel: FurnitureAction | null =
+        const panel: RoomPanelKind | null =
           s.kind === 'using' ? (s.id === 'desk' ? 'pc' : 'skills') : null;
         if (s.id === 'desk') {
           // 机の真ん中の椅子に座ってパソコンの方を向き、背中を見せる（背もたれより下の体は隠れる）

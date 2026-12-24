@@ -1,7 +1,6 @@
 /** 部屋の家具の名前 */
 export type FurnitureId = 'desk' | 'shelf' | 'window' | 'plant' | 'bed';
 
-/** 家具を調べたときにすること（パソコン・本棚は吹き出し、ベッドは眠る） */
 export type FurnitureAction = 'pc' | 'skills' | 'sleep';
 
 /** ドットの長方形（左上と大きさ。y は下が正） */

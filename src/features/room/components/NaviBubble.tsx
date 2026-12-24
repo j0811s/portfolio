@@ -45,7 +45,6 @@ type NaviBubbleProps = {
   /** ナビの最新の言葉（返事・失敗の案内）。key が変わるたびに出し直す */
   speech: NaviSpeech | null;
   anchors: NaviAnchorStore;
-  /** 頭の上に別の吹き出し（パソコン・本棚）が出ているあいだは出さない */
   covered: boolean;
 };
 

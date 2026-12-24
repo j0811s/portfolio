@@ -15,9 +15,10 @@ const RoomDynamic = dynamic(() => import('./Room').then((m) => ({ default: m.Roo
 
 type RoomClientProps = {
   posts: readonly RoomPost[];
+  pastPosts: readonly RoomPost[];
   skillGroups: readonly RoomSkillGroup[];
 };
 
-export function RoomClient({ posts, skillGroups }: RoomClientProps) {
-  return <RoomDynamic posts={posts} skillGroups={skillGroups} />;
+export function RoomClient({ posts, pastPosts, skillGroups }: RoomClientProps) {
+  return <RoomDynamic posts={posts} pastPosts={pastPosts} skillGroups={skillGroups} />;
 }

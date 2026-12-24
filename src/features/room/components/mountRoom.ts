@@ -19,6 +19,7 @@ import { type TimeOfDay, timeOfDayAt } from '@/src/features/room/libs/timeOfDay'
 import type { ClockTime } from '@/src/features/room/renderer/paint';
 import { RoomArt } from '@/src/features/room/renderer/RoomArt';
 import type { Theme } from '@/src/features/theme';
+import type { RoomPanelKind } from '@/src/features/room/types';
 import { jstClockOf } from '@/src/libs/date/formatJstDate';
 
 /** ナビの絵の大きさ（CSS px の名目。部屋では画面の幅によらず 40 ドットで、1 ドットは部屋と同じ大きさ） */
@@ -37,8 +38,7 @@ const SLEEPING = 'ナビは眠っています。歩かせると起きます。';
 
 /** ナビを描けるか（three の読み込み待ち・描ける・WebGL2 が使えない） */
 export type NaviState = 'loading' | 'ready' | 'unsupported';
-/** 開いている吹き出し（パソコン・本棚）と、置く元になるナビの位置 */
-export type PanelState = { kind: 'pc' | 'skills'; anchor: ChatAnchor } | null;
+export type PanelState = { kind: RoomPanelKind; anchor: ChatAnchor } | null;
 
 /** ナビが前に立っている家具と、案内（「↑ のぞく」など）を出す位置（家具の上の真ん中。stage の左上からの CSS px） */
 export type NearFurniture = { id: FurnitureId; x: number; y: number } | null;
@@ -55,6 +55,7 @@ export type RoomElements = {
 
 export type RoomHooks = {
   controller: RoomController;
+  hasDreams: boolean;
   /** ナビの今の位置（頭の上の吹き出しが読む） */
   anchors: NaviAnchorStore;
   faces: FaceController;
@@ -266,8 +267,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
 
   /** 吹き出しを開く・閉じる・ナビに付いて動かす */
   const syncPanel = (p: RoomPose, anchor: ChatAnchor) => {
-    const next: PanelState =
-      p.panel === 'pc' || p.panel === 'skills' ? { kind: p.panel, anchor } : null;
+    const next: PanelState = p.panel ? { kind: p.panel, anchor } : null;
     const changed =
       next?.kind !== shownPanel?.kind ||
       // 閉じるボタン・Escape は Room が先に閉じるので、次のフレームまでに調べ直すと shownPanel と実際がずれる
@@ -317,6 +317,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
       layout,
       instant: reduced || naviState !== 'ready',
       night: time === 'night',
+      hasDreams: hooks.hasDreams,
     });
     pose = p;
     placeNavi(p);

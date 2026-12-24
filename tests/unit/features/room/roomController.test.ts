@@ -14,7 +14,7 @@ import {
 } from '@/src/features/room/libs/roomController';
 
 const layout = layoutRoom(640, 368);
-const day: RoomEnv = { layout, instant: false, night: false };
+const day: RoomEnv = { layout, instant: false, night: false, hasDreams: true };
 const night: RoomEnv = { ...day, night: true };
 const instant: RoomEnv = { ...day, instant: true };
 const FRAME = 1000 / 15;
@@ -305,6 +305,31 @@ describe('RoomController（眠る・起きる）', () => {
     expect(c.update(t0 + 1100, day).state).toBe('sleeping');
   });
 
+  it('眠らせると夢を見て、閉じると夢を見ずに眠り続け、もう一度眠らせるとまた夢を見る', () => {
+    const c = sleeping();
+    expect(c.update(t0 + 1000, day)).toMatchObject({ state: 'sleeping', panel: 'dream' });
+    c.closePanel(t0 + 1100);
+    expect(c.update(t0 + 1200, day)).toMatchObject({ state: 'sleeping', panel: null });
+    c.examine('bed', t0 + 1300);
+    expect(c.update(t0 + 1400, day)).toMatchObject({ state: 'sleeping', panel: 'dream' });
+    c.press(-1, t0 + 1500);
+    expect(c.update(t0 + 1600, day).panel).toBeNull();
+  });
+
+  it('夢に出す投稿が無ければ、眠らせても夢を見ない', () => {
+    const env: RoomEnv = { ...instant, hasDreams: false };
+    const c = started(env);
+    c.examine('bed', t0);
+    expect(c.update(t0 + FRAME, env)).toMatchObject({ state: 'sleeping', panel: null });
+  });
+
+  it('夜にひとりで眠ったときは夢を見ず、ベッドで眠らせると見る', () => {
+    const c = started(night);
+    expect(c.update(t0 + FRAME, night)).toMatchObject({ state: 'sleeping', panel: null });
+    c.examine('bed', t0 + 100);
+    expect(c.update(t0 + 200, night)).toMatchObject({ state: 'sleeping', panel: 'dream' });
+  });
+
   it('話しかけると起きて、話しているあいだは止まる', () => {
     const c = sleeping();
     c.talk(t0 + 1000, null);
@@ -392,7 +417,7 @@ describe('RoomController（画面の大きさが変わる）', () => {
     c.walkTo(layout.maxX, t0);
     c.update(t0 + FRAME, instant);
     const small = layoutRoom(195, 390);
-    const env: RoomEnv = { layout: small, instant: true, night: false };
+    const env: RoomEnv = { layout: small, instant: true, night: false, hasDreams: true };
     expect(c.update(t0 + 2 * FRAME, env).x).toBe(small.maxX);
     c.examine('bed', t0 + 2 * FRAME);
     c.update(t0 + 3 * FRAME, env);

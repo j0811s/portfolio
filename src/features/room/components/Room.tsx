@@ -31,6 +31,7 @@ const NOTHING_HERE = 'ここには調べるものがありません。家具の�
 
 type RoomProps = {
   posts: readonly RoomPost[];
+  pastPosts: readonly RoomPost[];
   skillGroups: readonly RoomSkillGroup[];
 };
 
@@ -100,9 +101,8 @@ function NearLabel({ near }: { near: NonNullable<NearFurniture> }) {
  *
  * - 部屋の絵（RoomArt）と状態機械（RoomController）は、mountRoom の 15fps のループで進める
  * - ナビは RobotRenderer（マスコットと同じ）で描き、three はブラウザが空いてから読み込む。WebGL2 が使えなければナビを隠す
- * - 吹き出し（パソコン・本棚）は、ナビの頭の上に置く。チャットログ（RoomChatLog）は部屋の右下に置き、部屋の操作と同時に使える
  */
-export function Room({ posts, skillGroups }: RoomProps) {
+export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
   const rootRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const artRef = useRef<HTMLCanvasElement>(null);
@@ -126,6 +126,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
   const [status, setStatus] = useState('');
   const hintId = useId();
   const panelKind = panel?.kind ?? null;
+  const hasDreams = pastPosts.length > 0;
 
   // 吹き出しが開いたら、ダイアログへフォーカスを移す（見出しが読まれ、Tab でリンクへ進める）
   useEffect(() => {
@@ -144,6 +145,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
       { root, stage, art, navi, naviCanvas },
       {
         controller,
+        hasDreams,
         anchors,
         faces,
         syncedTheme: () => syncedThemeRef.current,
@@ -162,7 +164,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
     );
     talkRef.current = mounted.talk;
     return mounted.dispose;
-  }, [controller, anchors, faces, syncedThemeRef]);
+  }, [controller, hasDreams, anchors, faces, syncedThemeRef]);
 
   const deps: ExamineDeps = { controller, openerRef, rootRef, setStatus };
   const handleClosePanel = () => {
@@ -284,6 +286,7 @@ export function Room({ posts, skillGroups }: RoomProps) {
           kind={panel.kind}
           anchor={panel.anchor}
           posts={posts}
+          pastPosts={pastPosts}
           skillGroups={skillGroups}
           panelRef={panelRef}
           onClose={handleClosePanel}

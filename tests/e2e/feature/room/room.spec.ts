@@ -179,6 +179,33 @@ test.describe('調べる', () => {
     await expect(dialog).toHaveCount(0);
   });
 
+  test('ベッド: 夢に過去の投稿が出て、閉じても眠ったまま。投稿を押すと記事へ移る', async ({ page }) => {
+    const r = room(page);
+    const button = page.getByRole('button', { name: 'ベッドで眠る' });
+    // WebKit はクリックでボタンにフォーカスを移さないので、戻り先を確かめるためにキーボードで押す
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: '夢：過去の投稿' });
+    await expect(dialog).toBeFocused();
+    await expect(r).toHaveAttribute('data-room-panel', 'dream');
+
+    const link = dialog.getByRole('link');
+    const first = await link.getAttribute('href');
+    await dialog.getByRole('button', { name: '別の夢を見る' }).click();
+    await expect(link).not.toHaveAttribute('href', first ?? '');
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await expect(r).toHaveAttribute('data-room-state', 'sleeping');
+
+    await button.click();
+    const href = (await link.getAttribute('href')) ?? '';
+    expect(href).toMatch(/^\/blog\/[^/]+\/$/);
+    await link.click();
+    await page.waitForURL(`**${href}`);
+  });
+
   test('ベッド: 眠り、矢印キーで歩かせると起きる', async ({ page }) => {
     const r = room(page);
     const button = page.getByRole('button', { name: 'ベッドで眠る' });
@@ -187,6 +214,7 @@ test.describe('調べる', () => {
     await expect(r).toHaveAttribute('data-room-state', 'sleeping');
     await expect(r.getByRole('status')).toHaveText(/眠っています/);
 
+    await expect(page.getByRole('dialog', { name: '夢：過去の投稿' })).toBeFocused();
     await r.focus();
     await page.keyboard.press('ArrowLeft');
     await expect(r).not.toHaveAttribute('data-room-state', 'sleeping');

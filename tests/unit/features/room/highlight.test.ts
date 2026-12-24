@@ -10,7 +10,7 @@ import {
 import { furnitureOutline } from '@/src/features/room/renderer/paint';
 
 const layout = layoutRoom(640, 368);
-const env = { layout, instant: false, night: false };
+const env = { layout, instant: false, night: false, hasDreams: false };
 const instant = { ...env, instant: true };
 const spot = (id: string) => layout.furniture.find((f) => f.id === id)?.spotX ?? 0;
 
