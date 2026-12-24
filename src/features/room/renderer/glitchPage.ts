@@ -9,7 +9,7 @@ type Band = { y: number; height: number; shift: number };
 
 const CHANNELS = ['#f00', '#0f0', '#00f'];
 const STREAKS = ['#18b8c9', '#e0457b'];
-const MAX_SHIFT = 0.11;
+export const MAX_SHIFT = 0.11;
 const MAX_SPLIT = 0.012;
 const STRIPS = 14;
 
@@ -75,6 +75,8 @@ export class GlitchPage {
       layer.fillRect(0, 0, layer.canvas.width, height);
       return layer.canvas;
     });
+    // 大きなキャンバスのメモリを、GC を待たずに手放す
+    source.canvas.width = 0;
   }
 
   draw({ shown, power }: GlitchFrame, seed: number): void {

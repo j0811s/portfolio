@@ -7,7 +7,7 @@ import {
   zoomFrame,
 } from '@/src/features/room/libs/postOpenTimeline';
 import { roomScale } from '@/src/features/room/libs/roomScale';
-import { glitchBands, hiddenStrips } from '@/src/features/room/renderer/glitchPage';
+import { glitchBands, hiddenStrips, MAX_SHIFT } from '@/src/features/room/renderer/glitchPage';
 import { collectShapes, parseRgb } from '@/src/features/room/renderer/pageShapes';
 import { monitorScreenOf } from '@/src/features/room/renderer/paint';
 
@@ -67,17 +67,21 @@ describe('グリッチ', () => {
       if (i > 0) expect(hidden[i - 1]).toEqual(expect.arrayContaining(strips));
   });
 
-  it.each([1, 0.3, 0])('帯は、すき間も重なりも無く画面の高さを埋める（強さ %s）', (power) => {
-    for (let seed = 0; seed < 50; seed++) {
-      let bottom = 0;
-      for (const band of glitchBands(power, 728, seed)) {
-        expect(band.y).toBe(bottom);
-        expect(band.height).toBeGreaterThan(0);
-        bottom += band.height;
+  it.each([1, 0.3, 0])(
+    '帯は、すき間も重なりも無く画面の高さを埋め、余白を超えてずれない（強さ %s）',
+    (power) => {
+      for (let seed = 0; seed < 50; seed++) {
+        let bottom = 0;
+        for (const band of glitchBands(power, 728, seed)) {
+          expect(band.y).toBe(bottom);
+          expect(band.height).toBeGreaterThan(0);
+          expect(Math.abs(band.shift)).toBeLessThanOrEqual(MAX_SHIFT * power);
+          bottom += band.height;
+        }
+        expect(bottom).toBe(728);
       }
-      expect(bottom).toBe(728);
     }
-  });
+  );
 
   it('乱れが無ければ、帯は横にずれない', () => {
     expect(glitchBands(0, 728, 1).every(({ shift }) => shift === 0)).toBe(true);
