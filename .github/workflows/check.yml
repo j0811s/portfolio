@@ -12,6 +12,7 @@ on:
       - 'tsconfig.json'
       - 'next.config.js'
       - 'vitest.config.mts'
+      - 'knip.ts'
       - '.nvmrc'
       - '.github/workflows/check.yml'
   pull_request:
@@ -30,5 +31,7 @@ jobs:
       - run: npm ci
 
       - run: npm run check
+
+      - run: npm run knip
 
       - run: npm run test

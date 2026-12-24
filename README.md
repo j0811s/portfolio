@@ -92,7 +92,7 @@ npm run lighthouse   # 主なページの Lighthouse スコアを表で出す (�
 
 ## CI
 
-`.github/workflows/check.yml` が PR と `main` への push（`src/`・`tests/`・依存や設定ファイルの変更時のみ）で `npm run check`（Biome lint + format）と `npm run test`（Vitest）を実行します。カバレッジは CI では測らず、手元の `npm run coverage` の値を参考にします（目安を下回ってもマージは止まりません）。
+`.github/workflows/check.yml` が PR と `main` への push（`src/`・`tests/`・依存や設定ファイルの変更時のみ）で `npm run check`（Biome lint + format）・`npm run knip`（使っていないコードの検査）・`npm run test`（Vitest）を実行します。カバレッジは CI では測らず、手元の `npm run coverage` の値を参考にします（目安を下回ってもマージは止まりません）。
 
 `main` はリポジトリルールセットで保護されており、変更は PR 経由のみで、Check が通過していない PR はマージできません。
 
