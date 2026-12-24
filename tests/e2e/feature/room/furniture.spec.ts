@@ -53,6 +53,17 @@ test.describe('出口のドア', () => {
     await expect(mascot(page)).toHaveAttribute('data-state', 'ready');
   });
 
+  test('ドアから出ていく途中で部屋を押しても、取り消されずに出る', async ({
+    page,
+    browserName,
+  }) => {
+    await openRoom(page, browserName);
+    await exitLink(page).click();
+    await expect(room(page)).toHaveAttribute('data-room-state', 'leaving');
+    await page.mouse.click(200, 300);
+    await expectOutside(page);
+  });
+
   test('クリックで飛ばせて、そのあとトップページを操作できる', async ({ page, browserName }) => {
     await openRoom(page, browserName);
     await exitLink(page).click();
@@ -63,6 +74,32 @@ test.describe('出口のドア', () => {
     await expect(mascot(page)).toBeVisible();
     await page.getByRole('contentinfo').getByRole('link', { name: '投稿', exact: true }).click();
     await expect(page).toHaveURL('/blog/');
+  });
+
+  test('トップページの応答が遅いあいだに飛ばしても、ナビのいない部屋を見せずに移る', async ({
+    page,
+    browserName,
+  }) => {
+    // 遅らせるのは移るときの取得だけ（先読みは止めて、押してから取りに行かせる）
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === '/' && url.searchParams.has('_rsc'),
+      async (route) => {
+        await held;
+        await route.continue();
+      }
+    );
+    await openRoom(page, browserName);
+    await exitLink(page).click();
+    await expect(overlay(page)).toHaveAttribute('data-room-exit', 'leaving');
+    await page.mouse.click(200, 300);
+    await expect(overlay(page)).toHaveCount(1);
+    release();
+    await expectOutside(page);
+    await expect(mascot(page)).toBeVisible();
   });
 
   test('出たあとの「戻る」で部屋に戻り、もう一度出られる', async ({ page, browserName }) => {
@@ -97,6 +134,19 @@ test.describe('出口のドア', () => {
       await expect(page).toHaveURL('/');
     });
   });
+});
+
+test('レコードの前に立って ↑ を押すとかかり、もう一度押すと止まる', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'スマホの縦向きでは、レコードが本棚の上に載る');
+  await page.goto('/room/');
+  await page.getByRole('button', { name: 'レコードをかける' }).click();
+  await page.getByRole('button', { name: 'レコードを止める' }).click();
+  await room(page).focus();
+  await expect(room(page)).toHaveAttribute('data-room-highlight', 'record');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: 'レコードを止める' })).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: 'レコードをかける' })).toBeVisible();
 });
 
 test('レコードをかけると鳴り続け、Escape で止まる', async ({ page, browserName }) => {

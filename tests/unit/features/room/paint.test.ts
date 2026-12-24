@@ -51,10 +51,10 @@ describe('paintStatic・animatedParts', () => {
     }
   });
 
-  it('ドア・レコード・水槽・犬の動く部分は、どの大きさでもほかの動く部分に重ならない', () => {
+  it('ドア・レコード・水槽・犬の動く部分は、高さ 120 ドット以上の部屋ならほかの動く部分に重ならない', () => {
     const overlapped: string[] = [];
     for (let w = 130; w <= 480; w += 5) {
-      for (let h = 165; h <= 270; h += 7) {
+      for (let h = 120; h <= 270; h += 5) {
         const layout = layoutRoom(w, h);
         const boxes = animatedParts(layout, 'day').map((part) => part.box);
         const added = boxes.slice(boxes.length - 1 - ADDED.filter((id) => has(layout, id)).length);

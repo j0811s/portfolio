@@ -23,9 +23,12 @@ const standAt = (id: string) => {
 };
 
 describe('pose.near（ナビが前に立っている、調べられる家具）', () => {
-  it.each(['desk', 'shelf', 'door', 'bed'] as const)('%s の前で立ち止まると、その家具', (id) => {
-    expect(standAt(id).update(1, instant).near).toBe(id);
-  });
+  it.each(['desk', 'shelf', 'record', 'door', 'bed'] as const)(
+    '%s の前で立ち止まると、その家具',
+    (id) => {
+      expect(standAt(id).update(1, instant).near).toBe(id);
+    }
+  );
 
   it('立ち止まったどの場所でも、↑ で調べる家具（examine(null)）と一致する', () => {
     for (let x = layout.minX; x <= layout.maxX; x += 1) {

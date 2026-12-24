@@ -1,5 +1,5 @@
 import type { Furniture, FurnitureId, RoomLayout } from '@/src/features/room/libs/layout';
-import { WINDOW_MARGIN } from '@/src/features/room/libs/layout';
+import { WINDOW_MARGIN, RECORD } from '@/src/features/room/libs/layout';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
 import type { Light } from './lighting';
 import { type Box, type Color, Raster, seeded } from './raster';
@@ -544,10 +544,29 @@ function drawDoor(r: Raster, door: Box, open: boolean): void {
   r.rect(inner.x + inner.width - 3, inner.y + Math.floor(inner.height / 2), 2, 3, C.knob);
 }
 
-/** 本棚の上のレコードプレーヤー。かけているあいだは、盤のつやが回り、針が盤に載る */
+/** レコードプレーヤー（床に置くときは台つき）。かけているあいだは、盤のつやが回り、針が盤に載る */
 function drawRecord(r: Raster, item: Box, t: number | null, playing: boolean): void {
-  const { x, y, width: w, height: h } = item;
+  const { x, y, width: w } = item;
+  const h = RECORD.height;
   const bottom = y + h;
+  const standHeight = item.height - h;
+  if (standHeight > 0) {
+    // 立てて並べたレコードの見える台
+    r.rect(x, bottom, w, standHeight, C.wood);
+    r.rect(x + 2, bottom + 2, w - 4, standHeight - 5, C.woodDD);
+    const sleeves = [C.orange, C.waterD, C.bulb, C.exit, C.tongue, C.waterL];
+    for (let i = 0; i * 2 < w - 7; i++) {
+      const color = sleeves[(i * 5 + (i >> 1)) % sleeves.length];
+      r.rect(
+        x + 3 + i * 2,
+        bottom + 4 + (i % 3 === 1 ? 1 : 0),
+        1,
+        standHeight - 7 - (i % 3 === 1 ? 1 : 0),
+        color
+      );
+    }
+    r.rect(x, bottom + standHeight - 1, w, 1, C.woodD);
+  }
   r.rect(x, bottom - 5, w, 5, C.woodD);
   r.rect(x, bottom - 5, w, 1, C.woodL);
   r.rect(x + w - 4, bottom - 3, 2, 1, playing ? C.knob : C.woodDD, playing);

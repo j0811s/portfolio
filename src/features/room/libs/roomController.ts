@@ -195,18 +195,24 @@ export class RoomController {
     const env = this.env;
     if (!env || this.x === null) return null;
     const target = id ? findFurniture(env.layout, id) : furnitureAt(env.layout, this.x);
-    if (id === 'record') {
-      if (this.isAt(id)) {
-        this.closePanel(now);
-        return 'music';
-      }
-      if (!target) {
+    if (target?.id === 'record' && this.isAt('record')) {
+      this.closePanel(now);
+      return 'music';
+    }
+    if (id === 'record' && !target) {
+      if (this.isAt(id)) this.closePanel(now);
+      else {
         this.command(now);
         this.state = { kind: 'using', id };
-        return 'music';
       }
+      return 'music';
     }
     if (!target || target.action === null) return null;
+    // 出ていったあともページが移っていなければ、もう一度出ていき直す（移る処理をもう一度呼ぶため）
+    if (this.state.kind === 'leaving' && target.id === 'door') {
+      if (now - this.state.since >= LEAVE_MS) this.state = { kind: 'leaving', since: now };
+      return target.action;
+    }
     if (this.isAt(target.id)) {
       this.lastInput = now;
       if (this.state.kind === 'sleeping') this.sleepAndDream(env.hasDreams);

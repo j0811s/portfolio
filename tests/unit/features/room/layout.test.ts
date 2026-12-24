@@ -49,7 +49,7 @@ for (let w = MIN_ROOM.width; w <= 700; w += 3) {
 }
 
 /** 床が空いているときだけ置く家具 */
-const OPTIONAL: readonly string[] = ['door', 'tank', 'plant'];
+const OPTIONAL: readonly string[] = ['door', 'record', 'tank', 'plant'];
 
 /** 窓とその周り（カーテン・窓台） */
 const windowArea = (win: { x: number; y: number; width: number; height: number }) => ({
@@ -100,7 +100,7 @@ const issuesOf = (layout: RoomLayout): string[] => {
   // 載せた物は本棚の天板の上に収まり、窓に重ならない
   const record = layout.furniture.find((f) => f.id === 'record');
   const shelf = floor.find((f) => f.id === 'shelf');
-  if (record && shelf) {
+  if (record?.mount === 'top' && shelf) {
     if (record.y + record.height !== shelf.y) issues.push('レコードが本棚の上に載っていない');
     if (record.x < shelf.x || record.x + record.width > shelf.x + shelf.width)
       issues.push('レコードが本棚からはみ出す');
@@ -217,6 +217,16 @@ describe('layoutRoom', () => {
       expect(byId(layout, 'record').action).toBe('music');
     }
     expect(byId(room(1280, 800), 'tank').action).toBeNull();
+    // パソコンの画面では、レコードの前に立って ↑ でかけられる
+    for (const [w, h] of [
+      [1280, 720],
+      [1280, 800],
+      [1440, 900],
+      [1536, 864],
+      [1920, 1080],
+      [2560, 1440],
+    ])
+      expect(byId(room(w, h), 'record').mount, `${w}×${h}`).toBe('floor');
     expect(room(390, 844).furniture.some((f) => f.id === 'tank')).toBe(false);
   });
 

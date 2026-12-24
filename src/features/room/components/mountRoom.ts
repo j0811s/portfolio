@@ -269,7 +269,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
   const announce = (state: RoomPose['state']) => {
     if (state === lastState) return;
     if (state === 'sleeping') hooks.setStatus(SLEEPING);
-    else if (lastState === 'sleeping') hooks.setStatus('');
+    else if (lastState === 'sleeping' && !playing) hooks.setStatus('');
     lastState = state;
   };
 
@@ -305,9 +305,11 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     hooks.setNear(next);
   };
 
+  const isNaviVisible = (p: RoomPose): boolean => naviState === 'ready' && !p.gone;
+
   /** マウスが指している家具。押せるもの（家具・ナビ）の上だけ、カーソルを指の形にする */
   const syncPointer = (p: RoomPose): FurnitureId | null => {
-    const hit = mouseDot && hitTest(layout, p, mouseDot.x, mouseDot.y, naviState === 'ready');
+    const hit = mouseDot && hitTest(layout, p, mouseDot.x, mouseDot.y, isNaviVisible(p));
     writeData(stage, 'pointing', hit && hit.kind !== 'walk' ? 'true' : 'false');
     return hit?.kind === 'examine' ? hit.id : null;
   };
@@ -351,15 +353,15 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     writeData(root, 'roomState', p.state);
     writeData(root, 'naviX', String(p.x));
     writeData(root, 'time', time);
-    announce(p.state);
     syncMusic(p);
+    announce(p.state);
     syncPanel(p, anchor);
     syncNear(p);
     const highlighted = highlightedFurniture(p, [syncPointer(p), hoveredButton, focusedButton]);
     writeData(root, 'roomHighlight', highlighted.join(' ') || 'none');
+    syncGone(p);
     const live = { ...clock, playing, doorOpen: p.using === 'door' };
     art.draw(layout, scale, { theme, time }, reduced ? null : now / 1000, live, highlighted);
-    syncGone(p);
   };
 
   let raf = 0;
@@ -447,14 +449,15 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     focusedButton = null;
   };
   const handleClick = (event: MouseEvent) => {
-    if (!pose) return;
+    // ドアから出ていく途中は受けない（素早い 2 回押しの 2 回目で、出るのを取り消さないように）
+    if (!pose || (pose.state === 'leaving' && !pose.gone)) return;
     // 案内（「タップでのぞく」など）の文字は家具の外側（上）にあるので、当たり判定より先に見る
     if (shownNear && event.target instanceof Element && event.target.closest('[data-near]')) {
       hooks.examine(shownNear.id);
       return;
     }
     const dot = toDot(event, stage.getBoundingClientRect());
-    const hit = hitTest(layout, pose, dot.x, dot.y, naviState === 'ready');
+    const hit = hitTest(layout, pose, dot.x, dot.y, isNaviVisible(pose));
     hooks.setStatus('');
     if (hit.kind === 'navi') {
       hooks.openChat();

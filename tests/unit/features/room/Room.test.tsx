@@ -116,11 +116,15 @@ describe('Room', () => {
 
   describe('レコード', () => {
     const resume = vi.fn(() => Promise.resolve());
+    const suspend = vi.fn(() => Promise.resolve());
+    const startNote = vi.fn();
     const contexts: unknown[] = [];
 
     beforeEach(() => {
       contexts.length = 0;
       resume.mockClear();
+      suspend.mockClear();
+      startNote.mockClear();
       const param = () => ({
         value: 0,
         setValueAtTime: vi.fn(),
@@ -134,7 +138,7 @@ describe('Room', () => {
           type: '',
           connect: (to: unknown) => to,
           disconnect: vi.fn(),
-          start: vi.fn(),
+          start: startNote,
           stop: vi.fn(),
         };
         return self;
@@ -143,12 +147,13 @@ describe('Room', () => {
         'AudioContext',
         class {
           currentTime = 0;
+          state = 'running';
           destination = node();
           constructor() {
             contexts.push(this);
           }
           resume = resume;
-          suspend = () => Promise.resolve();
+          suspend = suspend;
           close = () => Promise.resolve();
           createGain = node;
           createOscillator = node;
@@ -177,6 +182,45 @@ describe('Room', () => {
       fireEvent.keyDown(room(), { key: 'Escape' });
       act(frame);
       expect(screen.getByRole('button', { name: 'レコードをかける' })).toBeTruthy();
+    });
+
+    it('かけているあいだだけ音を鳴らし、止めると AudioContext も休ませる', async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'レコードをかける' }));
+      expect(startNote).not.toHaveBeenCalled();
+      act(frame);
+      expect(startNote).toHaveBeenCalled();
+      expect(suspend).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'レコードを止める' }));
+      act(frame);
+      await vi.waitFor(() => expect(suspend).toHaveBeenCalled());
+    });
+
+    it('音を鳴らせないブラウザでは、そのことを知らせる', () => {
+      vi.stubGlobal(
+        'AudioContext',
+        class {
+          constructor() {
+            throw new Error('unsupported');
+          }
+        }
+      );
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      fireEvent.click(screen.getByRole('button', { name: 'レコードをかける' }));
+      act(frame);
+      expect(screen.getByText(/音を鳴らせませんでした/)).toBeTruthy();
+      warn.mockRestore();
+    });
+
+    it('レコードのあとにベッドで眠ると、眠りの案内が出る', () => {
+      fireEvent.click(screen.getByRole('button', { name: 'レコードをかける' }));
+      act(frame);
+      fireEvent.click(screen.getByRole('button', { name: 'ベッドで眠る' }));
+      act(frame);
+      expect(screen.getByText(/ナビは眠っています/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'レコードをかける' }));
+      act(frame);
+      expect(screen.getByText(/レコードが流れています/)).toBeTruthy();
     });
 
     it('別の家具を調べると止まる', () => {

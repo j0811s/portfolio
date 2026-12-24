@@ -1,4 +1,5 @@
 import type { NaviPose } from '@/src/features/mascot/libs/pose';
+import { warnOnce } from '@/src/features/mascot/libs/warnOnce';
 import { createDoorOverlay } from '@/src/features/room/components/doorOverlay';
 import {
   ENTRANCE_MS,
@@ -8,6 +9,7 @@ import {
 } from '@/src/features/room/libs/entranceTimeline';
 
 const ROOM_PATH = '/room/';
+const TOP_PATH = '/';
 const FRAME_MS = 50;
 /** 入る動きを、この速さで逆に見せる */
 const SPEED = 1.25;
@@ -68,6 +70,7 @@ export function playRoomExit(push: () => void): boolean {
   let mascot: HTMLElement | null = null;
   let lastStep = -1;
   let raf = 0;
+  let skipped = false;
 
   const setPhase = (next: Phase, now: number) => {
     phase = next;
@@ -85,16 +88,22 @@ export function playRoomExit(push: () => void): boolean {
     overlay.dispose();
   };
 
+  /** ページがまだ移っていなければ、移るまで部屋の絵で覆ったままにする（ナビのいない部屋を見せない） */
+  const skip = () => {
+    if (phase === 'leaving') skipped = true;
+    else finish();
+  };
+
   /** ダブルクリックの 2 回目では飛ばさない */
   const handleClick = (event: MouseEvent) => {
-    if (event.detail <= 1) finish();
+    if (event.detail <= 1) skip();
   };
 
   function handleKeyDown(event: KeyboardEvent): void {
     event.stopImmediatePropagation();
     if (!SKIP_KEYS.includes(event.key)) return;
     event.preventDefault();
-    if (!event.repeat) finish();
+    if (!event.repeat) skip();
   }
 
   /** 入る動きの ms の時点の絵を描く */
@@ -111,8 +120,17 @@ export function playRoomExit(push: () => void): boolean {
     const elapsed = now - phaseAt;
     switch (phase) {
       case 'leaving':
-        if (isPageShown()) setPhase('opening', now);
-        else if (elapsed >= MAX_WAIT_MS) finish();
+        if (isPageShown()) {
+          // ログインの期限が切れていてログイン画面に移った、など
+          if (skipped || window.location.pathname !== TOP_PATH) finish();
+          else setPhase('opening', now);
+        } else if (elapsed >= MAX_WAIT_MS) {
+          warnOnce(
+            'room-exit-timeout',
+            'トップページが出るのを待ちきれず、部屋を出る動きを終えます'
+          );
+          finish();
+        }
         return;
       case 'opening': {
         const ms = Math.max(HOLD_MS, ENTRANCE_MS - elapsed * SPEED);

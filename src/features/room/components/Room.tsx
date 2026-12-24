@@ -32,6 +32,7 @@ import styles from '@/src/features/room/styles/Room.module.css';
 import type { RoomPost, RoomSkillGroup } from '@/src/features/room/types';
 
 const NOTHING_HERE = 'ここには調べるものがありません。家具の前で調べてください。';
+const NO_SOUND = 'このブラウザでは音を鳴らせませんでした。';
 const TOP_PATH = '/';
 /** これより長くかかるなら、出ていく動きを見せずに移る */
 const MAX_PREPARE_MS = 1000;
@@ -54,13 +55,15 @@ async function leaveRoom(root: HTMLElement | null, push: () => void): Promise<vo
     try {
       const timeout = new Promise<null>((resolve) => setTimeout(resolve, MAX_PREPARE_MS, null));
       const exit = await Promise.race([loadExit(), timeout]);
+      if (!exit) warnOnce('room-exit-slow', '部屋を出る動きが間に合わないので、見せずに移ります');
       // 読み込みを待つあいだに、ほかのページへ移っていたら何もしない
-      played = root.isConnected ? (exit?.playRoomExit(push) ?? false) : true;
+      if (!root.isConnected) return;
+      played = exit?.playRoomExit(push) ?? false;
     } catch (error) {
       warnExit(error);
     }
   }
-  if (!played) push();
+  if (!played && root?.isConnected) push();
 }
 
 type RoomProps = {
@@ -85,9 +88,9 @@ function runExamine(deps: ExamineDeps, id: FurnitureId | null): void {
   const active = document.activeElement;
   deps.openerRef.current =
     active instanceof HTMLElement && active !== document.body ? active : deps.rootRef.current;
-  if (id === 'record') deps.music.unlock();
-  if (id === 'door') preloadExit();
   const action = deps.controller.examine(id, performance.now());
+  if (action === 'music') deps.music.unlock();
+  if (action === 'leave') preloadExit();
   deps.setStatus(action === null ? NOTHING_HERE : '');
 }
 
@@ -119,6 +122,7 @@ function runOpenChat(deps: OpenChatDeps): void {
 const NEAR_VERBS: Partial<Record<FurnitureId, string>> = {
   desk: 'のぞく',
   shelf: '眺める',
+  record: '聴く',
   door: '出る',
   bed: '眠る',
 };
@@ -212,7 +216,7 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
 
   useEffect(() => {
     if (!playing) return;
-    music.start();
+    music.start(() => setStatus(NO_SOUND));
     const handleVisibility = () => music.setHidden(document.visibilityState === 'hidden');
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {

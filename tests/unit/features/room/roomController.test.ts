@@ -516,6 +516,11 @@ describe('レコードと出口のドア', () => {
   const layout = layoutRoom(421, 243);
   const small = layoutRoom(130, 100);
   const base = { layout, instant: false, night: false, hasDreams: false };
+  const byId = (id: string) => {
+    const found = layout.furniture.find((f) => f.id === id);
+    if (!found) throw new Error(`${id} が無い`);
+    return found;
+  };
   const advance = (c: RoomController, from: number, until: number, env = base) => {
     let pose = c.update(from, env);
     for (let now = from; now <= until; now += 50) pose = c.update(now, env);
@@ -530,6 +535,17 @@ describe('レコードと出口のドア', () => {
     expect(advance(c, 50, 3000)).toMatchObject({ state: 'using', using: 'record', panel: null });
     c.examine('record', 3100);
     expect(c.update(3150, base)).toMatchObject({ state: 'idle', using: null });
+  });
+
+  it('レコードの前で ↑ を押すとかかり、もう一度押すと止まる', () => {
+    const c = new RoomController(0);
+    c.update(0, base);
+    c.walkTo(byId('record').spotX, 0);
+    expect(advance(c, 0, 3000)).toMatchObject({ state: 'idle', near: 'record' });
+    expect(c.examine(null, 3050)).toBe('music');
+    expect(advance(c, 3100, 3200).using).toBe('record');
+    expect(c.examine(null, 3250)).toBe('music');
+    expect(c.update(3300, base)).toMatchObject({ state: 'idle', using: null });
   });
 
   it('聴いているあいだは、ひとりで歩き出さない', () => {
@@ -567,6 +583,16 @@ describe('レコードと出口のドア', () => {
     expect(entering).toMatchObject({ state: 'leaving', facing: 'back', using: 'door' });
     expect(entering.gone).toBe(false);
     expect(advance(c, 1250, 1250 + LEAVE_MS)).toMatchObject({ gone: true });
+  });
+
+  it('出ていったあともう一度ドアを調べると、出ていき直す', () => {
+    const c = new RoomController(0);
+    c.update(0, base);
+    c.examine('door', 0);
+    expect(advance(c, 0, 3000).gone).toBe(true);
+    expect(c.examine('door', 3050)).toBe('leave');
+    expect(c.update(3100, base).gone).toBe(false);
+    expect(advance(c, 3100, 3100 + LEAVE_MS).gone).toBe(true);
   });
 
   it('ひとりで過ごすあいだは、レコードをかけず、部屋からも出ない', () => {

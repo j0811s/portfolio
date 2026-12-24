@@ -7,6 +7,10 @@ const SCHEDULE_MS = 200;
 const LOOKAHEAD_S = 0.6;
 const VOLUME = 0.5;
 const FADE_S = 0.25;
+/** 鳴らし始めてから、本当に鳴っているかを確かめるまでの時間 */
+const CHECK_MS = 1000;
+
+const warnMusic = (error: unknown) => warnOnce('room-music', `音を鳴らせません: ${String(error)}`);
 
 const VOICES: Record<Note['part'], { type: OscillatorType; gain: number }> = {
   bass: { type: 'triangle', gain: 0.16 },
@@ -22,6 +26,7 @@ export class RoomMusic {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private timer: number | null = null;
+  private check: number | undefined;
   /** 次に予約する音と、曲の頭の時刻（AudioContext の秒） */
   private next = 0;
   private origin = 0;
@@ -32,13 +37,33 @@ export class RoomMusic {
       this.ctx ??= new AudioContext();
       this.resume();
     } catch (error) {
-      warnOnce('room-music', `音を鳴らせません: ${String(error)}`);
+      warnMusic(error);
     }
   }
 
-  start(): void {
+  /** 鳴らし始める。鳴らせなければ onFail を呼ぶ */
+  start(onFail: () => void): void {
     const { ctx } = this;
-    if (!ctx || this.timer !== null) return;
+    if (!ctx) {
+      onFail();
+      return;
+    }
+    if (this.timer !== null) return;
+    try {
+      this.connect(ctx, onFail);
+    } catch (error) {
+      warnMusic(error);
+      this.stop();
+      onFail();
+      return;
+    }
+    // 自動再生の制限では、resume が失敗せずに待ったままになることがある
+    this.check = window.setTimeout(() => {
+      if (ctx.state !== 'running' && document.visibilityState === 'visible') onFail();
+    }, CHECK_MS);
+  }
+
+  private connect(ctx: AudioContext, onFail: () => void): void {
     const master = ctx.createGain();
     master.gain.value = VOLUME;
     const soft = ctx.createBiquadFilter();
@@ -49,35 +74,45 @@ export class RoomMusic {
     this.next = 0;
     this.origin = ctx.currentTime + 0.1;
     this.schedule();
-    this.timer = window.setInterval(() => this.schedule(), SCHEDULE_MS);
+    this.timer = window.setInterval(() => {
+      try {
+        this.schedule();
+      } catch (error) {
+        warnMusic(error);
+        this.stop();
+        onFail();
+      }
+    }, SCHEDULE_MS);
   }
 
   stop(): void {
+    window.clearTimeout(this.check);
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
     const { ctx, master } = this;
     this.master = null;
     if (!ctx || !master) return;
     master.gain.setTargetAtTime(0, ctx.currentTime, FADE_S / 4);
-    window.setTimeout(() => master.disconnect(), FADE_S * 1000);
+    window.setTimeout(() => {
+      master.disconnect();
+      if (this.timer === null) this.ctx?.suspend().catch(warnMusic);
+    }, FADE_S * 1000);
   }
 
   /** タブが隠れているあいだは止めておく */
   setHidden(hidden: boolean): void {
-    if (hidden) this.ctx?.suspend().catch(() => {});
+    if (hidden) this.ctx?.suspend().catch(warnMusic);
     else this.resume();
   }
 
   dispose(): void {
     this.stop();
-    this.ctx?.close().catch(() => {});
+    this.ctx?.close().catch(warnMusic);
     this.ctx = null;
   }
 
   private resume(): void {
-    this.ctx?.resume().catch((error: unknown) => {
-      warnOnce('room-music', `音を鳴らせません: ${String(error)}`);
-    });
+    this.ctx?.resume().catch(warnMusic);
   }
 
   private schedule(): void {
