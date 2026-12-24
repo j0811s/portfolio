@@ -34,16 +34,39 @@ type RoomPanelProps = {
   onClose: () => void;
 };
 
-function Dream({ posts }: { posts: readonly RoomPost[] }) {
+type PostLinkProps = Pick<RoomPanelProps, 'takeOverPostNavigation'> & {
+  post: RoomPost;
+  className: string;
+};
+
+function PostLink({ post, className, takeOverPostNavigation }: PostLinkProps) {
+  return (
+    <Link
+      href={`/blog/${post.id}/`}
+      className={className}
+      onNavigate={(event) => {
+        if (takeOverPostNavigation(post)) event.preventDefault();
+      }}
+    >
+      {post.title}
+    </Link>
+  );
+}
+
+type DreamProps = Pick<RoomPanelProps, 'takeOverPostNavigation'> & { posts: readonly RoomPost[] };
+
+function Dream({ posts, takeOverPostNavigation }: DreamProps) {
   const [post, setPost] = useState(() => pickDream(posts, null, Math.random));
   if (!post) return null;
   return (
     <div className={styles.dreamBody}>
       <p>こんな夢を見た…</p>
       <p aria-live="polite">
-        <Link href={`/blog/${post.id}/`} className={styles.dreamLink}>
-          {post.title}
-        </Link>
+        <PostLink
+          post={post}
+          className={styles.dreamLink}
+          takeOverPostNavigation={takeOverPostNavigation}
+        />
       </p>
       {posts.length > 1 && (
         <button
@@ -108,7 +131,7 @@ export function RoomPanel({
       </div>
       <div className={styles.body}>
         {kind === 'dream' ? (
-          <Dream posts={pastPosts} />
+          <Dream posts={pastPosts} takeOverPostNavigation={takeOverPostNavigation} />
         ) : kind === 'pc' ? (
           posts.length === 0 ? (
             <p className={styles.empty}>まだ投稿がありません。</p>
@@ -116,15 +139,11 @@ export function RoomPanel({
             <ul className={styles.posts}>
               {posts.map((post) => (
                 <li key={post.id}>
-                  <Link
-                    href={`/blog/${post.id}/`}
+                  <PostLink
+                    post={post}
                     className={styles.postLink}
-                    onNavigate={(event) => {
-                      if (takeOverPostNavigation(post)) event.preventDefault();
-                    }}
-                  >
-                    {post.title}
-                  </Link>
+                    takeOverPostNavigation={takeOverPostNavigation}
+                  />
                 </li>
               ))}
             </ul>

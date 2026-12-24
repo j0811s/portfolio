@@ -22,6 +22,7 @@ import {
   type PanelState,
 } from '@/src/features/room/components/mountRoom';
 import { NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
+import { playDreamOpen } from '@/src/features/room/components/playDreamOpen';
 import { playPostOpen } from '@/src/features/room/components/playPostOpen';
 import { RoomChatLog } from '@/src/features/room/components/RoomChatLog';
 import { RoomPanel } from '@/src/features/room/components/RoomPanel';
@@ -242,7 +243,11 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
     if (!stage || !panel || isReducedMotion()) return false;
     try {
       const push = () => router.push(`/blog/${post.id}/`);
-      return playPostOpen({ stage, panel, title: post.title, push }) !== 'unsupported';
+      const result =
+        panelKind === 'dream'
+          ? playDreamOpen({ stage, panel, push })
+          : playPostOpen({ stage, panel, title: post.title, push });
+      return result !== 'unsupported';
     } catch (error) {
       warnOnce('post-open-start', `投稿を開く動きを見せずに移ります: ${String(error)}`);
       return false;
