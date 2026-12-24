@@ -244,7 +244,7 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
       const push = () => router.push(`/blog/${post.id}/`);
       return playPostOpen({ stage, panel, title: post.title, push });
     } catch (error) {
-      warnOnce('post-open', `投稿を開く動きを見せずに移ります: ${String(error)}`);
+      warnOnce('post-open-start', `投稿を開く動きを見せずに移ります: ${String(error)}`);
       return false;
     }
   };

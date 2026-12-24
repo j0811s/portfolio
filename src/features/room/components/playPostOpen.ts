@@ -114,11 +114,12 @@ export function playPostOpen({ stage, panel, title, push }: PostOpenTarget): boo
   const page = createCanvas(view.width, view.height, styles.canvas);
   const veilCtx = veil.getContext('2d');
   const pageCtx = page.getContext('2d');
-  if (!veilCtx || !pageCtx) return false;
+  const layerCtx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!veilCtx || !pageCtx || !layerCtx) return false;
   page.hidden = true;
 
   const paper = readPaper();
-  const dots = new DotPage(pageCtx, paper);
+  const dots = new DotPage(pageCtx, layerCtx, paper);
   const size = Math.min(36, Math.max(28, 24.7 + document.documentElement.clientWidth * 0.00884));
   const font = `700 ${size}px ${getComputedStyle(document.body).fontFamily}`;
   const column = Math.min(COLUMN.width, view.width - COLUMN.margin * 2);

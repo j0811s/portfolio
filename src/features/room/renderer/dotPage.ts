@@ -6,7 +6,7 @@ export type Rgb = readonly [number, number, number];
 export type Paper = { back: Rgb; ink: Rgb };
 
 type Shape =
-  | { kind: 'box'; rect: Rect; clip: Rect; color: Rgb }
+  | { kind: 'box'; rect: Rect; color: Rgb }
   | { kind: 'image'; rect: Rect; clip: Rect; image: HTMLImageElement }
   | { kind: 'text'; text: string; x: number; y: number; clip: Rect; font: string; color: Rgb };
 
@@ -118,20 +118,27 @@ export function collectShapes(root: Element, view: Rect): Shape[] {
     const style = getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || el instanceof SVGElement)
       return;
-    const box = el.getBoundingClientRect();
-    const rect = {
-      x: box.left - view.x,
-      y: box.top - view.y,
-      width: box.width,
-      height: box.height,
-    };
+    const toView = ({ left, top, width, height }: DOMRect): Rect => ({
+      x: left - view.x,
+      y: top - view.y,
+      width,
+      height,
+    });
+    const rect = toView(el.getBoundingClientRect());
     const contents = style.display === 'contents';
     if (!contents && isEmpty(intersect(rect, visible))) return;
     const clip = !contents && style.overflowX !== 'visible' ? intersect(outer, rect) : outer;
     if (isEmpty(clip)) return;
 
     const back = parseRgb(style.backgroundColor);
-    if (back) shapes.push({ kind: 'box', rect, clip, color: back });
+    if (back) {
+      // 折り返したインラインの要素は、行ごとに塗る
+      const parts = style.display === 'inline' ? [...el.getClientRects()].map(toView) : [rect];
+      for (const part of parts) {
+        const shown = intersect(part, clip);
+        if (!isEmpty(shown)) shapes.push({ kind: 'box', rect: shown, color: back });
+      }
+    }
     if (el instanceof HTMLImageElement) {
       if (el.complete && el.naturalWidth > 0 && isSameOrigin(el.currentSrc))
         shapes.push({ kind: 'image', rect, clip, image: el });
@@ -160,11 +167,10 @@ function drawCover(ctx: CanvasRenderingContext2D, image: HTMLImageElement, rect:
 
 /** ページの見た目を、粗いドットでキャンバスに描く（キャンバスは 1 画素 = 1 CSS px） */
 export class DotPage {
-  private readonly layer = document.createElement('canvas');
-  private readonly layerCtx = this.layer.getContext('2d', { willReadFrequently: true });
-
+  /** layerCtx は、縮めて描くための作業用のキャンバス（画面には出さない） */
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
+    private readonly layerCtx: CanvasRenderingContext2D,
     private readonly paper: Paper
   ) {}
 
@@ -224,9 +230,9 @@ export class DotPage {
     this.drawLayer(dot, null, (layer) => {
       for (const shape of shapes) {
         if (shape.kind !== 'box') continue;
-        const rect = intersect(shape.rect, shape.clip);
+        const { x, y, width: w, height: h } = shape.rect;
         layer.fillStyle = css(shape.color);
-        layer.fillRect(rect.x, rect.y, rect.width, rect.height);
+        layer.fillRect(x, y, w, h);
       }
     });
     for (const shape of shapes) {
@@ -264,8 +270,8 @@ export class DotPage {
     sharpen: number | 'dither' | null,
     draw: (layer: CanvasRenderingContext2D) => void
   ): void {
-    const { ctx, layer, layerCtx, paper } = this;
-    if (!layerCtx) return;
+    const { ctx, layerCtx, paper } = this;
+    const layer = layerCtx.canvas;
     const size: Size = {
       width: Math.ceil(ctx.canvas.width / dot),
       height: Math.ceil(ctx.canvas.height / dot),

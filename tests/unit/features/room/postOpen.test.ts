@@ -7,7 +7,12 @@ import {
   zoomFrame,
 } from '@/src/features/room/libs/postOpenTimeline';
 import { roomScale } from '@/src/features/room/libs/roomScale';
-import { ditherImage, nearerOf, parseRgb } from '@/src/features/room/renderer/dotPage';
+import {
+  collectShapes,
+  ditherImage,
+  nearerOf,
+  parseRgb,
+} from '@/src/features/room/renderer/dotPage';
 import { monitorScreenOf } from '@/src/features/room/renderer/paint';
 
 const VIEWS = {
@@ -59,6 +64,53 @@ describe('sharpenFrame', () => {
       last = next;
     }
     expect(last).toEqual({ dot: 2, colored: 1 });
+  });
+});
+
+describe('collectShapes', () => {
+  const view = { x: 0, y: 72, width: 400, height: 300 };
+  const place = (el: Element, left: number, top: number, width: number, height: number) => {
+    el.getBoundingClientRect = () => new DOMRect(left, top, width, height);
+  };
+  const setup = (html: string) => {
+    document.body.innerHTML = `<main>${html}</main>`;
+    const main = document.querySelector('main') as HTMLElement;
+    place(main, 0, 72, 400, 2000);
+    return { main, find: (selector: string) => main.querySelector(selector) as HTMLElement };
+  };
+  const red = 'background-color: rgb(255, 0, 0)';
+
+  it('はみ出した分を切り抜く要素の中では、見えている所だけを塗る', () => {
+    const { main, find } = setup(
+      `<div style="overflow: hidden"><b style="display: block; ${red}"></b><i style="display: block; ${red}"></i></div>`
+    );
+    place(find('div'), 20, 100, 200, 50);
+    place(find('b'), 120, 100, 150, 50);
+    place(find('i'), 270, 100, 100, 50);
+    expect(collectShapes(main, view)).toEqual([
+      { kind: 'box', rect: { x: 120, y: 28, width: 100, height: 50 }, color: [255, 0, 0] },
+    ]);
+  });
+
+  it('画面の外・隠した要素・読み込めていない画像は集めない', () => {
+    const { main, find } = setup(
+      `<div style="${red}"></div><p style="display: none; ${red}"></p><img alt="">`
+    );
+    place(find('div'), 0, 900, 100, 100);
+    place(find('p'), 0, 100, 100, 100);
+    place(find('img'), 0, 100, 100, 100);
+    expect(collectShapes(main, view)).toEqual([]);
+  });
+
+  it('折り返したインラインの要素は、行ごとに塗る', () => {
+    const { main, find } = setup(`<code style="display: inline; ${red}"></code>`);
+    place(find('code'), 0, 100, 400, 40);
+    find('code').getClientRects = () =>
+      [new DOMRect(300, 100, 100, 20), new DOMRect(0, 120, 50, 20)] as unknown as DOMRectList;
+    expect(collectShapes(main, view)).toMatchObject([
+      { rect: { x: 300, y: 28, width: 100, height: 20 } },
+      { rect: { x: 0, y: 48, width: 50, height: 20 } },
+    ]);
   });
 });
 

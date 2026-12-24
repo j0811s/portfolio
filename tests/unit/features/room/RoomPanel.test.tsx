@@ -1,9 +1,26 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { createRef } from 'react';
+import { type ComponentProps, createElement, createRef, type MouseEvent } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatAnchor } from '@/src/features/mascot';
 import { RoomPanel } from '@/src/features/room/components/RoomPanel';
 import type { RoomPanelKind, RoomPost, RoomSkillGroup } from '@/src/features/room/types';
+
+const navigation = vi.hoisted(() => ({ go: () => {} }));
+vi.mock('next/link', () => ({
+  default: ({
+    onNavigate,
+    ...props
+  }: ComponentProps<'a'> & { onNavigate?: (event: { preventDefault: () => void }) => void }) =>
+    createElement('a', {
+      ...props,
+      onClick: (event: MouseEvent) => {
+        event.preventDefault();
+        const preventDefault = vi.fn();
+        onNavigate?.({ preventDefault });
+        if (preventDefault.mock.calls.length === 0) navigation.go();
+      },
+    }),
+}));
 
 const anchor: ChatAnchor = { x: 200, y: 100, size: 80, viewport: { w: 1280, h: 736 } };
 
@@ -13,6 +30,7 @@ const renderPanel = (
     posts?: readonly RoomPost[];
     pastPosts?: readonly RoomPost[];
     skillGroups?: readonly RoomSkillGroup[];
+    onOpenPost?: (post: RoomPost) => boolean;
   } = {}
 ) => {
   const onClose = vi.fn();
@@ -24,7 +42,7 @@ const renderPanel = (
       pastPosts={data.pastPosts ?? []}
       skillGroups={data.skillGroups ?? []}
       panelRef={createRef()}
-      onOpenPost={() => false}
+      onOpenPost={data.onOpenPost ?? (() => false)}
       onClose={onClose}
     />
   );
@@ -38,6 +56,19 @@ describe('RoomPanel', () => {
     const link = within(dialog).getByRole('link', { name: '最初の記事' });
     // テストでは next.config.js の trailingSlash が効かず、末尾の / を落とした href になる
     expect(link.getAttribute('href')).toMatch(/^\/blog\/a1\/?$/);
+  });
+
+  it.each([
+    [true, '動きに任せて、リンクでは移らない'],
+    [false, 'リンクで移る'],
+  ])('パソコン: 投稿を選ぶと知らせる。%s が返れば、%s', (handled) => {
+    const post = { id: 'a1', title: '最初の記事' };
+    const onOpenPost = vi.fn(() => handled);
+    renderPanel('pc', { posts: [post], onOpenPost });
+    const go = vi.spyOn(navigation, 'go');
+    fireEvent.click(screen.getByRole('link', { name: post.title }));
+    expect(onOpenPost).toHaveBeenCalledExactlyOnceWith(post);
+    expect(go).toHaveBeenCalledTimes(handled ? 0 : 1);
   });
 
   it('パソコン: 投稿が無ければ、無いと知らせる（空のリストを出さない）', () => {
