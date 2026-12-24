@@ -9,6 +9,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { usePathname } from 'next/navigation';
 import { drawerOpenedAtAtom } from '@/src/features/header/stores/atoms';
 import { faHouse, faPenToSquare, faRobot } from '@fortawesome/free-solid-svg-icons';
+import { RoomEntranceLink } from '@/src/features/room/components/RoomEntranceLink';
 import { GithubLink } from '@/src/features/header/components/GithubLink';
 
 const waitModalAnimation = (
@@ -45,10 +46,10 @@ const MenuList = ({
             </Link>
           </li>
           <li>
-            <Link href={`/room/`}>
+            <RoomEntranceLink>
               <FontAwesomeIcon icon={faRobot} />
               <span>ナビの部屋</span>
-            </Link>
+            </RoomEntranceLink>
           </li>
           <li>
             <GithubLink />

@@ -10,6 +10,7 @@ import {
 } from '@/src/features/mascot';
 import { BUBBLE_MAX_WIDTH, type NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
 import { talkSpot } from '@/src/features/room/libs/chatLogPlacement';
+import { isEntering } from '@/src/features/room/libs/entrance';
 import { highlightedFurniture } from '@/src/features/room/libs/highlight';
 import { hitTest } from '@/src/features/room/libs/hitTest';
 import { type FurnitureId, layoutRoom, type RoomLayout } from '@/src/features/room/libs/layout';
@@ -480,8 +481,7 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
     hooks.setNavi(next);
   };
   root.dataset.navi = 'loading';
-  // three は大きいので、ブラウザが空いてから読み込む（部屋の絵とボタンは先に使える）
-  const cancelIdle = whenIdle(() => {
+  const loadNavi = () => {
     // バレル（@/src/features/mascot）は型だけを出す。値を経由すると three が部屋のチャンクに入り、先に読み込まれるため、モジュールを直接 import() する
     import('@/src/features/mascot/renderer/RobotRenderer')
       .then(({ RobotRenderer }) => {
@@ -524,7 +524,12 @@ export function mountRoom(el: RoomElements, hooks: RoomHooks): MountedRoom {
         warnOnce('room-renderer', `ナビを読み込めなかったため表示しません: ${String(error)}`);
         if (!disposed) setNaviState('unsupported');
       });
-  });
+  };
+  // three は大きいので、ブラウザが空いてから読み込む（部屋の絵とボタンは先に使える）。
+  // ドアから入ったときは three を読み込み済みで、重ね絵がナビを待っているので、すぐに作る
+  let cancelIdle = () => {};
+  if (isEntering()) loadNavi();
+  else cancelIdle = whenIdle(loadNavi);
 
   return {
     talk: () => controller.talk(performance.now(), clearOfChatLog()),
