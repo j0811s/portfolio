@@ -1,18 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { layoutRoom } from '@/src/features/room/libs/layout';
 import {
-  SHARPEN_MS,
-  sharpenFrame,
+  GLITCH_MS,
+  glitchFrame,
   ZOOM_MS,
   zoomFrame,
 } from '@/src/features/room/libs/postOpenTimeline';
 import { roomScale } from '@/src/features/room/libs/roomScale';
-import {
-  collectShapes,
-  ditherImage,
-  nearerOf,
-  parseRgb,
-} from '@/src/features/room/renderer/dotPage';
+import { glitchBands, hiddenStrips, MAX_SHIFT } from '@/src/features/room/renderer/glitchPage';
+import { collectShapes, parseRgb } from '@/src/features/room/renderer/pageShapes';
 import { monitorScreenOf } from '@/src/features/room/renderer/paint';
 
 const VIEWS = {
@@ -53,17 +49,43 @@ describe.each(Object.entries(VIEWS))('zoomFrame（%s）', (_, [width, height, dp
   });
 });
 
-describe('sharpenFrame', () => {
-  it('白黒の粗いドットから、だんだん細かく、上から順に色が付いていく', () => {
-    expect(sharpenFrame(0)).toEqual({ dot: 7, colored: 0 });
-    let last = sharpenFrame(0);
-    for (let ms = 10; ms <= SHARPEN_MS; ms += 10) {
-      const next = sharpenFrame(ms);
-      expect(next.dot).toBeLessThanOrEqual(last.dot);
-      expect(next.colored).toBeGreaterThanOrEqual(last.colored);
-      last = next;
+describe('グリッチ', () => {
+  const steps = Array.from({ length: GLITCH_MS / 50 + 1 }, (_, i) => glitchFrame(i * 50));
+
+  it('一部だけ映った強い乱れから始まり、全部映って、乱れがほぼ収まって終わる', () => {
+    expect(steps[0].shownRatio).toBeLessThan(0.5);
+    expect(steps[0].power).toBe(1);
+    expect(steps.at(-1)?.shownRatio).toBe(1);
+    expect(steps.at(-1)?.power).toBeLessThan(0.1);
+  });
+
+  it('一度映った区画は、また隠れない', () => {
+    const hidden = steps.map(({ shownRatio }) => hiddenStrips(shownRatio));
+    expect(hidden[0].length).toBeGreaterThan(0);
+    expect(hidden.at(-1)).toEqual([]);
+    for (const [i, strips] of hidden.entries())
+      if (i > 0) expect(hidden[i - 1]).toEqual(expect.arrayContaining(strips));
+  });
+
+  it.each([1, 0.3, 0])(
+    '帯は、すき間も重なりも無く画面の高さを埋め、余白を超えてずれない（強さ %s）',
+    (power) => {
+      for (let seed = 0; seed < 50; seed++) {
+        let bottom = 0;
+        for (const band of glitchBands(power, 728, seed)) {
+          expect(band.y).toBe(bottom);
+          expect(band.height).toBeGreaterThan(0);
+          expect(Math.abs(band.shiftRatio)).toBeLessThanOrEqual(MAX_SHIFT * power);
+          bottom += band.height;
+        }
+        expect(bottom).toBe(728);
+      }
     }
-    expect(last).toEqual({ dot: 2, colored: 1 });
+  );
+
+  it('乱れが無ければ、帯は横にずれない', () => {
+    expect(glitchBands(0, 728, 1).every(({ shiftRatio }) => shiftRatio === 0)).toBe(true);
+    expect(glitchBands(1, 728, 1).some(({ shiftRatio }) => shiftRatio !== 0)).toBe(true);
   });
 });
 
@@ -114,37 +136,7 @@ describe('collectShapes', () => {
   });
 });
 
-describe('白黒のドット', () => {
-  const light = { back: [232, 234, 240], ink: [61, 63, 71] } as const;
-
-  it('色は、地の色と文字の色のうち明るさの近いほうになる', () => {
-    expect(nearerOf([255, 255, 255], light)).toBe(light.back);
-    expect(nearerOf([29, 31, 33], light)).toBe(light.ink);
-  });
-
-  it.each([
-    ['明るいテーマ', light],
-    ['暗いテーマ', { back: [26, 28, 30], ink: [230, 230, 230] } as const],
-  ])('画像は 2 色だけの点描になり、明るい所ほど明るい色が多い（%s）', (_, paper) => {
-    const count = (value: number) => {
-      const data = new Uint8ClampedArray(8 * 8 * 4);
-      for (let i = 0; i < data.length; i += 4) data.set([value, value, value, 255], i);
-      ditherImage(data, 8, paper);
-      const bright = Math.max(paper.back[0], paper.ink[0]);
-      const dark = Math.min(paper.back[0], paper.ink[0]);
-      let n = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        expect([bright, dark]).toContain(data[i]);
-        if (data[i] === bright) n++;
-      }
-      return n;
-    };
-    expect(count(0)).toBe(0);
-    expect(count(255)).toBe(64);
-    expect(count(100)).toBeGreaterThan(0);
-    expect(count(180)).toBeGreaterThan(count(100));
-  });
-
+describe('parseRgb', () => {
   it('透明な色と、rgb() 以外の書き方は読まない', () => {
     expect(parseRgb('rgb(1, 2, 3)')).toEqual([1, 2, 3]);
     expect(parseRgb('rgba(1, 2, 3, 0.8)')).toEqual([1, 2, 3]);

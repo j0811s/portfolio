@@ -76,14 +76,14 @@ const collectWarnings = (page: Page) => {
 };
 
 test.describe('パソコンから投稿を開く動き', () => {
-  test('画面に入り、名前を打ち込み、ドットの記事が本来の記事に変わる', async ({ page }) => {
+  test('画面に入り、映像が乱れながら記事が映る', async ({ page }) => {
     const warnings = collectWarnings(page);
     await page.goto('/room/');
     const post = await lookAtComputer(page);
     const phases = await recordPhases(page);
     await post.link.click();
     await expectPost(page, post);
-    expect(await phases()).toEqual(['zooming', 'typing', 'waiting', 'sharpening', 'none']);
+    expect(await phases()).toEqual(['zooming', 'waiting', 'glitching', 'none']);
     expect(warnings).toEqual([]);
   });
 
@@ -96,10 +96,10 @@ test.describe('パソコンから投稿を開く動き', () => {
     await expect(overlay(page)).toHaveAttribute('data-post-open', 'waiting');
     release();
     await expectPost(page, post);
-    expect(await phases()).toContain('sharpening');
+    expect(await phases()).toContain('glitching');
   });
 
-  test('クリックで飛ばすと、ドットを見せずに記事が出る', async ({ page }) => {
+  test('クリックで飛ばすと、映像の乱れを見せずに記事が出る', async ({ page }) => {
     const release = await holdPosts(page);
     await page.goto('/room/');
     const post = await lookAtComputer(page);
@@ -109,7 +109,7 @@ test.describe('パソコンから投稿を開く動き', () => {
     await page.mouse.click(200, 300);
     release();
     await expectPost(page, post);
-    expect(await phases()).not.toContain('sharpening');
+    expect(await phases()).not.toContain('glitching');
   });
 
   for (const key of ['Escape', 'Enter', 'Space']) {
@@ -123,11 +123,11 @@ test.describe('パソコンから投稿を開く動き', () => {
       await page.keyboard.press(key);
       release();
       await expectPost(page, post);
-      expect(await phases()).not.toContain('sharpening');
+      expect(await phases()).not.toContain('glitching');
     });
   }
 
-  test('画像を読み込めなくても、ドットの記事を見せて記事が出る', async ({ page }) => {
+  test('画像を読み込めなくても、映像が乱れながら記事が映る', async ({ page }) => {
     const warnings = collectWarnings(page);
     await page.route('**/_next/image/**', (route) => route.abort());
     await page.goto('/room/');
@@ -135,7 +135,7 @@ test.describe('パソコンから投稿を開く動き', () => {
     const phases = await recordPhases(page);
     await post.link.click();
     await expectPost(page, post);
-    expect(await phases()).toContain('sharpening');
+    expect(await phases()).toContain('glitching');
     expect(warnings).toEqual([]);
   });
 
@@ -165,7 +165,7 @@ test.describe('パソコンから投稿を開く動き', () => {
     await expect(overlay(page)).toHaveCount(0);
     release();
     await expectPost(page, post);
-    expect(await phases()).not.toContain('sharpening');
+    expect(await phases()).not.toContain('glitching');
   });
 
   test('動きの途中で「戻る」と、すぐに部屋を操作できる', async ({ page }) => {
@@ -173,7 +173,7 @@ test.describe('パソコンから投稿を開く動き', () => {
     const post = await lookAtComputer(page);
     await page.evaluate(() => {
       const observer = new MutationObserver(() => {
-        if (!document.querySelector('[data-post-open="sharpening"]')) return;
+        if (!document.querySelector('[data-post-open="glitching"]')) return;
         observer.disconnect();
         window.history.back();
       });
@@ -206,7 +206,7 @@ test.describe('パソコンから投稿を開く動き', () => {
     const phases = await recordPhases(page);
     await again.link.click();
     await expectPost(page, again);
-    expect(await phases()).toContain('sharpening');
+    expect(await phases()).toContain('glitching');
   });
 
   test.describe('動きを減らす設定', () => {

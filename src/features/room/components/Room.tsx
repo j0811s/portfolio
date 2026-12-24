@@ -243,11 +243,8 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
     if (!stage || !panel || isReducedMotion()) return false;
     try {
       const push = () => router.push(`/blog/${post.id}/`);
-      const result =
-        panelKind === 'dream'
-          ? playDreamOpen({ stage, panel, push })
-          : playPostOpen({ stage, panel, title: post.title, push });
-      return result !== 'unsupported';
+      const play = panelKind === 'dream' ? playDreamOpen : playPostOpen;
+      return play({ stage, panel, push }) !== 'unsupported';
     } catch (error) {
       warnOnce('post-open-start', `投稿を開く動きを見せずに移ります: ${String(error)}`);
       return false;
