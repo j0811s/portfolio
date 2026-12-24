@@ -59,6 +59,18 @@ describe('一覧の画像の読み込み方', () => {
 });
 
 describe('記事ページの画像の読み込み方', () => {
+  it('カードと同じ URL の画像を使う（カードから広がる途中で読み込み直さない）', async () => {
+    const [post] = posts;
+    const card = render(<ArticleCardList contents={[post]} />);
+    const detail = render(await ArticleDetail({ post: post as Blog }));
+
+    const sourceOf = ({ container }: { container: HTMLElement }) => {
+      const img = container.querySelector('img');
+      return [img?.src, img?.srcset];
+    };
+    expect(sourceOf(detail)).toEqual(sourceOf(card));
+  });
+
   it('一番上のアイキャッチを優先し、下の関連記事の画像は遅延読み込みにする', async () => {
     const [post, ...related] = posts;
     const { container } = render(await ArticleDetail({ post: { ...post, related } as Blog }));
