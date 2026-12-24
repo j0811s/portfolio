@@ -22,6 +22,7 @@ import {
   type PanelState,
 } from '@/src/features/room/components/mountRoom';
 import { NaviAnchorStore } from '@/src/features/room/components/naviAnchor';
+import { playPostOpen } from '@/src/features/room/components/playPostOpen';
 import { RoomChatLog } from '@/src/features/room/components/RoomChatLog';
 import { RoomPanel } from '@/src/features/room/components/RoomPanel';
 import { RoomMusic } from '@/src/features/room/components/roomMusic';
@@ -235,6 +236,19 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
     (opener?.isConnected ? opener : rootRef.current)?.focus();
   };
 
+  const takeOverPostNavigation = (post: RoomPost): boolean => {
+    const stage = stageRef.current;
+    const panel = panelRef.current;
+    if (!stage || !panel || isReducedMotion()) return false;
+    try {
+      const push = () => router.push(`/blog/${post.id}/`);
+      return playPostOpen({ stage, panel, title: post.title, push }) !== 'unsupported';
+    } catch (error) {
+      warnOnce('post-open-start', `投稿を開く動きを見せずに移ります: ${String(error)}`);
+      return false;
+    }
+  };
+
   const chatDeps: OpenChatDeps = { talkRef, chatInputRef, setChatExpanded };
   const handleChatExpandedChange = (expanded: boolean) => {
     if (expanded) {
@@ -373,6 +387,7 @@ export function Room({ posts, pastPosts, skillGroups }: RoomProps) {
           pastPosts={pastPosts}
           skillGroups={skillGroups}
           panelRef={panelRef}
+          takeOverPostNavigation={takeOverPostNavigation}
           onClose={handleClosePanel}
         />
       )}

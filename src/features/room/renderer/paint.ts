@@ -128,6 +128,11 @@ const monitorOf = (layout: RoomLayout) => {
   return { x: dx + (layout.narrow ? 14 : 16), y: top - (sh + 9), sw, sh };
 };
 
+export const monitorScreenOf = (layout: RoomLayout): Box => {
+  const m = monitorOf(layout);
+  return { x: Math.round(m.x + 2), y: Math.round(m.y + 2), width: m.sw, height: m.sh };
+};
+
 /** 植物の大きさと、描き直す範囲 */
 const plantBox = (cx: number, by: number, big: number): Box => {
   const half = Math.ceil(13 * big) + 3;
@@ -899,9 +904,8 @@ export function animatedParts(layout: RoomLayout, time: TimeOfDay): AnimatedPart
   const win = find(layout, 'window');
   if (win) parts.push({ box: windowArea(win), paint: (r, t) => drawWindow(r, win, t, time) });
   if (find(layout, 'desk')) {
-    const m = monitorOf(layout);
     parts.push({
-      box: { x: Math.round(m.x + 2), y: Math.round(m.y + 2), width: m.sw, height: m.sh },
+      box: monitorScreenOf(layout),
       paint: (r, t) => drawMonitorScreen(r, layout, t),
     });
   }

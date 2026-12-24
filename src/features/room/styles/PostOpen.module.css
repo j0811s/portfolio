@@ -1,0 +1,34 @@
+/* レイヤーの順番。本番ビルドで CSS がまとめられ、このファイルが index.css より先に読み込まれても順番を保つため（index.css と同じ並び） */
+@layer reset, variables, base, components, feature, page, utilities, overwrite;
+
+@layer feature {
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10001;
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  .view {
+    position: absolute;
+    overflow: hidden;
+    background-color: var(--bg-primary);
+  }
+
+  .room {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+
+  .canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    image-rendering: pixelated;
+  }
+
+  .canvas[hidden] {
+    display: none;
+  }
+}
