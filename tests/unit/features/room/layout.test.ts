@@ -4,6 +4,7 @@ import {
   CAP_BOTTOM,
   CAP_SIDE,
   CAP_TOP,
+  DOOR_BODY_OFFSET,
   layoutRoom,
   MIN_ROOM,
   NAVI_HALF_WIDTH,
@@ -106,6 +107,9 @@ const issuesOf = (layout: RoomLayout): string[] => {
       issues.push('レコードが本棚からはみ出す');
     if (win && overlaps(record, windowArea(win))) issues.push('レコードが窓に重なる');
   }
+  const door = floor.find((f) => f.id === 'door');
+  if (door && shelf && shelf.y <= door.y + DOOR_BODY_OFFSET)
+    issues.push('本棚がドア本体より低くない');
   // 床の家具の前に立って ↑ を押すと、その家具を調べる
   for (const f of floor) {
     if (f.action !== null && furnitureAt(layout, f.spotX)?.id !== f.id)
