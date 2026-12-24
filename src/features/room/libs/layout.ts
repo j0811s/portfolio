@@ -97,7 +97,7 @@ const SIZES = {
     gap: 8,
     desk: 68,
     shelf: 36,
-    shelfHeight: 62,
+    shelfHeight: 56,
     door: 34,
     doorHeight: 71,
     doorGap: 5,
@@ -156,6 +156,8 @@ export const RECORD = { width: 24, height: 12 } as const;
 const RECORD_STAND_HEIGHT = 20;
 /** ドアの高さ（上の看板を含む）の下限 */
 const MIN_DOOR_HEIGHT = 50;
+export const DOOR_BODY_OFFSET = 9;
+const SHELF_BELOW_DOOR = 3;
 /** 水槽（台を含む）の大きさ */
 const TANK = { width: 38, height: 40 } as const;
 /** ガーランドの高さ（天井の下からのずれ）と、窓・飾りを置ける上端（ガーランドの下） */
@@ -255,25 +257,24 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     action: 'pc',
     mount: 'floor',
   };
+  const doorHeight = Math.max(MIN_DOOR_HEIGHT, Math.min(s.doorHeight, backY - wallTop - DECOR_TOP));
+  const shelfHeight = hasDoor
+    ? Math.min(s.shelfHeight, doorHeight - DOOR_BODY_OFFSET - SHELF_BELOW_DOOR)
+    : s.shelfHeight;
   const furniture: Furniture[] = [
     desk,
     {
       id: 'shelf',
       x: shelfX,
-      y: backY - s.shelfHeight,
+      y: backY - shelfHeight,
       width: shelfWidth,
-      height: s.shelfHeight,
+      height: shelfHeight,
       spotX: shelfX + Math.round(shelfWidth / 2),
       action: 'skills',
       mount: 'floor',
     },
   ];
   if (hasDoor) {
-    // 天井の低い部屋では、ガーランドに掛からない高さまで縮める
-    const doorHeight = Math.max(
-      MIN_DOOR_HEIGHT,
-      Math.min(s.doorHeight, backY - wallTop - DECOR_TOP)
-    );
     furniture.push({
       id: 'door',
       x: doorX,
@@ -288,7 +289,7 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
   // レコードは、床が空いていればドアの右の台に載せる（前に立って ↑ で調べられるように）。空いていなければ本棚の上
   const standX = freeLeft + s.doorGap;
   const hasStand = hasDoor && standX + RECORD.width + s.gap <= freeRight;
-  const recordY = backY - s.shelfHeight - RECORD.height;
+  const recordY = backY - shelfHeight - RECORD.height;
   if (hasStand) {
     furniture.push({
       id: 'record',
@@ -389,7 +390,7 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     deskWidth,
     shelfX,
     shelfWidth,
-    shelfHeight: s.shelfHeight,
+    shelfHeight,
     win,
     freeCenter,
     bedX,
