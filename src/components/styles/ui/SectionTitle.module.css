@@ -48,6 +48,11 @@
     align-items: flex-end;
   }
 
+  /* 飾りの番号。読む文字ではないので、文字のコントラストの対象にならないよう疑似要素で描く */
+  .editorialNumber::before {
+    content: attr(data-label);
+  }
+
   .editorialTitle {
     position: relative;
     font-size: var(--font-size-2xl);

@@ -195,6 +195,15 @@
     color: #8b929a;
   }
 
+  /* hybrid の赤 #cc6666 は 4.46:1 で AA にわずかに届かないため、4.76:1 の色にする */
+  .postContent .codeBlock_code :global(.hljs-number),
+  .postContent .codeBlock_code :global(.hljs-symbol),
+  .postContent .codeBlock_code :global(.hljs-literal),
+  .postContent .codeBlock_code :global(.hljs-deletion),
+  .postContent .codeBlock_code :global(.hljs-link) {
+    color: #d06c6c;
+  }
+
   .postContent .fileName + .codeBlock_pre {
     border-top: none;
     border-radius: 0 0 8px 8px;

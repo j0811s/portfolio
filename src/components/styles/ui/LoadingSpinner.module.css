@@ -15,7 +15,8 @@
     position: static;
     inset: auto;
     z-index: auto;
-    min-height: 200px;
+    /* 読み込みのあいだフッターを画面の外に置き、中身に替わったときに押し下げられて見えないようにする */
+    min-height: 100svh;
     padding: 2.5rem 1rem;
   }
 

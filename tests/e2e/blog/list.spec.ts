@@ -11,6 +11,36 @@ test('パンくずリストは トップページ > 投稿 の順に並び、投
   await expect(page).toHaveURL('/');
 });
 
+test('読み込み表示から一覧に替わるとき、フッターが動いて見えない', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', '表示のずれ（layout-shift）を記録できるのは Chromium だけ');
+  await page.addInitScript(() => {
+    const moved: string[] = [];
+    Object.assign(window, { movedElements: moved });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as (PerformanceEntry & {
+        sources: { node: Node | null }[];
+      })[]) {
+        for (const { node } of entry.sources) {
+          const element = node instanceof Element ? node : node?.parentElement;
+          if (element?.closest('[data-global-footer]')) moved.push(element.outerHTML.slice(0, 80));
+        }
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+
+  await page.goto('/blog/');
+  await expect(page.locator('a:has(article)').first()).toBeVisible();
+  // ずれは次の描画のあとに記録される
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 100)))
+  );
+
+  expect(await page.evaluate(() => Reflect.get(window, 'movedElements'))).toEqual([]);
+});
+
 test('サイドバーのカテゴリー一覧が表示される', async ({ page }) => {
   await page.goto('/blog/');
 

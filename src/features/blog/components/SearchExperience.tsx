@@ -241,6 +241,7 @@ export default function SearchExperience({
       </div>
       <ArticleCardList
         contents={contents}
+        aboveTheFold
         emptyMessage={
           contents.length < 1
             ? trimmedKeyword
