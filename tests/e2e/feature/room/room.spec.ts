@@ -214,7 +214,6 @@ test.describe('調べる', () => {
     await expect(r).toHaveAttribute('data-room-state', 'sleeping');
     await expect(r.getByRole('status')).toHaveText(/眠っています/);
 
-    // 夢の吹き出しへフォーカスが移ってから、部屋へ戻す
     await expect(page.getByRole('dialog', { name: '夢：過去の投稿' })).toBeFocused();
     await r.focus();
     await page.keyboard.press('ArrowLeft');

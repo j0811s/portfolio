@@ -26,7 +26,6 @@ type RoomPanelProps = {
   /** 吹き出しを置く元になる、ナビの位置と画面の大きさ（チャット欄と同じ） */
   anchor: ChatAnchor;
   posts: readonly RoomPost[];
-  /** 夢に出す、過去の投稿 */
   pastPosts: readonly RoomPost[];
   skillGroups: readonly RoomSkillGroup[];
   /** 開いたときにフォーカスを移す先（ダイアログそのもの） */
@@ -34,14 +33,12 @@ type RoomPanelProps = {
   onClose: () => void;
 };
 
-/** 夢に出てくる過去の投稿。開くたびに 1 件を選び、ボタンで別の投稿に替える */
 function Dream({ posts }: { posts: readonly RoomPost[] }) {
   const [post, setPost] = useState(() => pickDream(posts, null, Math.random));
   if (!post) return null;
   return (
     <div className={styles.dreamBody}>
       <p>こんな夢を見た…</p>
-      {/* 別の夢に替えたとき、フォーカスはボタンに残るので、新しい投稿名を読み上げる */}
       <p aria-live="polite">
         <Link href={`/blog/${post.id}/`} className={styles.dreamLink}>
           {post.title}
@@ -61,8 +58,6 @@ function Dream({ posts }: { posts: readonly RoomPost[] }) {
 }
 
 /**
- * パソコン・本棚を調べたとき・ベッドで眠らせたときに、ナビの頭の上に出す吹き出し（モーダルでないダイアログ）。
- * 置き方はチャット欄（MascotChat）と同じ。見た目は部屋の絵に合わせ、パソコンはモニター、本棚は本の並ぶ棚、夢は雲にする。
  * Escape と閉じるボタンで閉じる（フォーカスを戻すのは Room）
  */
 export function RoomPanel({

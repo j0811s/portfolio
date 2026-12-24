@@ -80,7 +80,6 @@ type RoomChatLogProps = {
   onTalk: () => void;
   onFace: (event: ChatFaceEvent) => void;
   anchors: NaviAnchorStore;
-  /** パソコン・本棚・夢の吹き出しが、ナビの頭の上に出ている */
   panelOpen: boolean;
   logRef: RefObject<HTMLElement | null>;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -161,7 +160,6 @@ export function RoomChatLog({
     handleSend();
   };
 
-  // フォーカスだけでは話しかけたことにしない。Tab で通るだけで、パソコン・本棚・夢の吹き出しが閉じたり、眠っているナビが起きたりするため
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     if (input === '') onTalk();
     setInput(event.target.value);

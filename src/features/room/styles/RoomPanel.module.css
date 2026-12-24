@@ -2,9 +2,7 @@
 @layer reset, variables, base, components, feature, page, utilities, overwrite;
 
 @layer feature {
-  /* パソコン・本棚・夢の吹き出し（モーダルでない dialog）。位置・幅・高さの上限（placeChatPanel）と、部屋の絵の 1 ドットの大きさ --dot は
-     RoomPanel が style に書く。色は .monitor・.bookcase（部屋の絵（renderer/paint.ts）から取る）と .dream が決める。
-     base 層の dialog と UA の dialog の位置・枠を打ち消す。ナビの部屋の上、ヘッダー（10000）より下。
+  /* base 層の dialog と UA の dialog の位置・枠を打ち消す。ナビの部屋の上、ヘッダー（10000）より下。
      枠は 2 ドットで、内側の 1 ドットを border、外側の 1 ドットを上下左右にずらした影で描く（角が 1 ドット欠ける。絵のモニターと同じ形）。
      影の消える強制カラーモードでも border は残る。欄そのものは overflow を変えない（変えると、しっぽが切れる） */
   .panel {
@@ -82,8 +80,6 @@
     --book-blue: #40596f;
   }
 
-  /* 夢の雲。暗い部屋でも明るい部屋でも浮かんで見えるよう、テーマによらず同じ薄紫にする。
-     4 辺から 1 ドットずつ狭くなる段を 2 つ重ねて角を丸く見せ、上下に .dream::before のこぶを付ける */
   .dream {
     --focus-ring: #1f1b3d;
     --panel-text: #1f1b3d;
@@ -105,7 +101,6 @@
       calc(4 * var(--dot)) 0 0 calc(-2 * var(--dot)) var(--panel-back);
   }
 
-  /* 雲のこぶ。上は 2 段、下は 1 段。端で切れないよう、幅に合わせて並べる数を丸める（round） */
   .dream::before {
     --puff: linear-gradient(90deg, transparent 7%, var(--panel-back) 0 93%, transparent 0);
     --puff-top: linear-gradient(90deg, transparent 20%, var(--panel-back) 0 80%, transparent 0);
@@ -140,7 +135,6 @@
     transform: translateX(-50%);
   }
 
-  /* 夢のしっぽは、雲から離れて浮かぶ 2 つの小さな雲 */
   .dream.withTail::after {
     top: calc(100% + 5 * var(--dot));
     left: calc(var(--tail-x) - 8 * var(--dot));
@@ -391,7 +385,6 @@
       background-color: CanvasText;
     }
 
-    /* 雲の飾りは消し、dialog の枠だけにする */
     .dream::before,
     .dream.withTail::after {
       display: none;

@@ -6,7 +6,6 @@ import type { Furniture, FurnitureAction, FurnitureId, RoomLayout } from './layo
 export type Arrival =
   /** その場に立つ（床のクリック・矢印キー） */
   | { kind: 'stand' }
-  /** 家具を調べる（パソコン・本棚は吹き出しを出し、ベッドは眠って夢を見る） */
   | { kind: 'use'; id: FurnitureId }
   /** ひとりで見に行く（しばらく眺めてから次へ） */
   | { kind: 'visit'; id: FurnitureId }
@@ -28,7 +27,6 @@ export type RoomState =
   | { kind: 'using'; id: UsingId }
   /** ひとりで家具を見ている。until を過ぎたら次の家具へ */
   | { kind: 'visiting'; id: FurnitureId; until: number }
-  /** ベッドで寝転んで眠る。動かすと起きる。操作で眠らせたときは夢を見て、吹き出しを出す（ひとりで眠ったときは見ない） */
   | { kind: 'sleeping'; dreaming: boolean }
   /** チャットで話している。その場で止まる（歩かせる・調べると終わる） */
   | { kind: 'chatting' };
@@ -42,7 +40,6 @@ export type RoomEnv = {
   instant: boolean;
   /** 日本時間の夜。ひとりで動き出すときは、ベッドへ行って眠る */
   night: boolean;
-  /** 夢に出す投稿がある。無ければ、眠らせても夢を見ない */
   hasDreams: boolean;
 };
 
@@ -58,7 +55,6 @@ export type RoomPose = {
   lookAround: boolean;
   face: NaviPose['face'];
   mark: MarkName | null;
-  /** 出している吹き出し */
   panel: RoomPanelKind | null;
   /** この行（部屋のドット）より下の体は、手前の椅子の背もたれに隠れる。null なら隠れない */
   coverY: number | null;
@@ -173,7 +169,6 @@ export class RoomController {
 
   /**
    * 家具を調べる。id が無ければ、立っている位置の家具（furnitureAt）。
-   * 家具まで歩いてから、パソコン・本棚は吹き出しを出し、ベッドは眠って夢を見る。
    * 調べられる家具が無ければ何もせず null を返す
    */
   examine(id: FurnitureId | null, now: number): FurnitureAction | null {
@@ -181,11 +176,9 @@ export class RoomController {
     if (!env || this.x === null) return null;
     const target = id ? findFurniture(env.layout, id) : furnitureAt(env.layout, this.x);
     if (!target || target.action === null) return null;
-    // 調べている・眠っているところで同じ家具をもう一度調べても、そのまま
     if (this.isAt(target.id)) {
       this.lastInput = now;
-      // ひとりで眠っていた・夢を閉じたあとなら、夢を見せる
-      if (this.state.kind === 'sleeping') this.state = this.dream(env);
+      if (this.state.kind === 'sleeping') this.sleepAndDream(env.hasDreams);
       return target.action;
     }
     this.command(now);
@@ -213,7 +206,6 @@ export class RoomController {
     if (talking) this.state = { kind: 'idle' };
   }
 
-  /** 吹き出しを閉じた。パソコン・本棚なら前に立ち、夢なら夢を見ずに眠り続ける */
   closePanel(now: number): void {
     this.lastInput = now;
     if (this.state.kind === 'using') this.state = { kind: 'idle' };
@@ -286,9 +278,8 @@ export class RoomController {
     this.state = { kind: 'idle' };
   }
 
-  /** 操作で眠らせた状態。夢に出す投稿があれば夢を見る */
-  private dream(env: RoomEnv | null): RoomState {
-    return { kind: 'sleeping', dreaming: env?.hasDreams ?? false };
+  private sleepAndDream(hasDreams: boolean): void {
+    this.state = { kind: 'sleeping', dreaming: hasDreams };
   }
 
   private isAt(id: FurnitureId): boolean {
@@ -330,7 +321,7 @@ export class RoomController {
         this.state = { kind: 'idle' };
         return;
       case 'use':
-        if (arrival.id === 'bed') this.state = this.dream(this.env);
+        if (arrival.id === 'bed') this.sleepAndDream(this.env?.hasDreams ?? false);
         else if (arrival.id === 'desk' || arrival.id === 'shelf')
           this.state = { kind: 'using', id: arrival.id };
         else this.state = { kind: 'idle' };

@@ -13,13 +13,12 @@ export const metadata: Metadata = {
   description: 'ナビが住んでいる部屋です。歩かせたり、家具を調べたり、話しかけたりできます。',
 };
 
-/** 1 回で取得する投稿の数（microCMS の limit の上限）。最新の投稿より前のものは、ベッドで見る夢に出す */
+/** 1 回で取得する投稿の数（microCMS の limit の上限） */
 const MAX_POSTS = 100;
 
 export default async function RoomPage() {
-  // 一覧（/blog/）と同じく、並び順は microCMS の既定（公開日の新しい順）
   const [{ contents }, skills] = await Promise.all([
-    fetchBlogList('blog', { limit: MAX_POSTS, fields: 'id,title' }),
+    fetchBlogList('blog', { limit: MAX_POSTS, fields: 'id,title', orders: '-publishedAt' }),
     fetchSkillAll(),
   ]);
 
