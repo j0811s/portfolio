@@ -1,7 +1,3 @@
-// クライアントの部品（ナビの部屋）から読み込むバレル。フック（useMascotFaces）などブラウザでしか使えないものを出すため、
-// Server Component（レイアウト・404）が使う MascotClient はここから出さず、components/MascotClient を直接読み込む。
-// このバレルを 'use client' にするとサーバーからは読めるが、下の部品がすべてログイン後のページの最初の JavaScript に入る
-
 // ナビの部屋（src/features/room）と共有する部品。部屋は左下のマスコットと同じレンダラー・表情・会話の流れでナビを出す
 export { ChatErrorMessage } from './components/ChatErrorMessage';
 export { whenIdle } from './components/whenIdle';

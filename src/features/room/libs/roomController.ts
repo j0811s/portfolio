@@ -12,7 +12,6 @@ export type Arrival =
   /** チャットログに隠れない場所まで出てきて話す */
   | { kind: 'talk' };
 
-/** 吹き出しを出して調べている家具 */
 type UsingId = 'desk' | 'shelf';
 
 /** 部屋のナビの状態 */
@@ -72,7 +71,6 @@ export const WAKE_MS = 700;
 export const WALK_SPEED = 48;
 /** 操作で歩くとき、遠くてもこの時間で着くよう速める（秒） */
 export const MAX_WALK_S = 2.5;
-/** ひとりで歩く速さ（ドット／秒） */
 const WANDER_SPEED = 24;
 /** 瞬間移動のとき、矢印キー 1 回で動く量（ドット） */
 export const STEP_DOTS = 16;

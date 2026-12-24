@@ -90,7 +90,6 @@ const gainAt = (
   out[2] = Math.min(lb, MAX_GAIN);
 };
 
-/** 何も変えない明るさ（ライトの昼）か */
 const isNeutral = (lit: Lighting): boolean =>
   lit.amb[0] === 1 && lit.amb[1] === 1 && lit.amb[2] === 1 && !lit.win && !lit.lamp && !lit.mon;
 

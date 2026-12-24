@@ -3,11 +3,8 @@ import type { Point } from '@/src/features/mascot/libs/placement';
 /** この距離（CSS px）以上ポインターが動いたら、タップではなくドラッグとみなす */
 export const DRAG_START_PX = 4;
 
-/** この速さ（CSS px/秒）以上で離すと、置かずに投げる */
-const THROW_MIN_SPEED = 300;
-/** 投げの速さの上限（CSS px/秒）。これより速く払っても、この速さで滑る */
-const THROW_MAX_SPEED = 3000;
-/** 離す直前のこの時間（ms）の位置の記録から速さを求める */
+const THROW_MIN_SPEED_PX_PER_S = 300;
+const THROW_MAX_SPEED_PX_PER_S = 3000;
 const THROW_WINDOW_MS = 100;
 /** 速さを求めるときの時間の下限（ms）。離す直前のごく短い動きから巨大な速さが出るのを防ぐ */
 const THROW_MIN_DT_MS = 16;
@@ -16,13 +13,9 @@ const THROW_MIN_DT_MS = 16;
  * k = 3 なら 3000px/秒で投げて約 1000px 滑る
  */
 export const THROW_FRICTION = 3;
-/** 端で跳ね返ったあとに残る速さの割合 */
 const BOUNCE_RESTITUTION = 0.6;
-/** 端にぶつかったときの速さがこれ（CSS px/秒）以上なら強いぶつかり（hitHard） */
-const HARD_HIT_SPEED = 600;
-/** 滑りが終わる速さ（CSS px/秒）。これ未満で done */
-const THROW_STOP_SPEED = 20;
-/** 1 回の `step` で進める時間の上限（ms）。タブが止まっていたあとの飛びすぎを防ぐ */
+const HARD_HIT_SPEED_PX_PER_S = 600;
+const THROW_STOP_SPEED_PX_PER_S = 20;
 const STEP_MAX_DT_MS = 250;
 
 export type DragResult =
@@ -144,8 +137,8 @@ export class DragController {
       const at = this.position();
       const velocity = this.releaseVelocity(now, at);
       const speed = Math.hypot(velocity.x, velocity.y);
-      if (!options.reduced && speed >= THROW_MIN_SPEED) {
-        const scale = speed > THROW_MAX_SPEED ? THROW_MAX_SPEED / speed : 1;
+      if (!options.reduced && speed >= THROW_MIN_SPEED_PX_PER_S) {
+        const scale = speed > THROW_MAX_SPEED_PX_PER_S ? THROW_MAX_SPEED_PX_PER_S / speed : 1;
         this.glide = {
           at,
           vx: velocity.x * scale,
@@ -205,12 +198,12 @@ export class DragController {
     if (y.bounces % 2 === 1) glide.vy = -glide.vy;
     const bounces = x.bounces + y.bounces;
     if (bounces > 0) {
-      if (Math.hypot(glide.vx, glide.vy) >= HARD_HIT_SPEED) glide.hitHard = true;
+      if (Math.hypot(glide.vx, glide.vy) >= HARD_HIT_SPEED_PX_PER_S) glide.hitHard = true;
       const factor = BOUNCE_RESTITUTION ** bounces;
       glide.vx *= factor;
       glide.vy *= factor;
     }
-    const done = Math.hypot(glide.vx, glide.vy) < THROW_STOP_SPEED;
+    const done = Math.hypot(glide.vx, glide.vy) < THROW_STOP_SPEED_PX_PER_S;
     const result = { at: glide.at, done, hitHard: glide.hitHard };
     if (done) this.glide = null;
     return result;

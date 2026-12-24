@@ -1,5 +1,3 @@
-// バレル（@/src/features/mascot）ではなく純粋な計算のモジュールから直接読み込む。バレルはブラウザ用の部品も読み込むため、
-// この計算を Node で使う e2e（Playwright）に持ち込まない
 import { devicePxPerDot } from '@/src/features/mascot/libs/grid';
 import { MIN_ROOM, NARROW_BELOW } from './layout';
 
