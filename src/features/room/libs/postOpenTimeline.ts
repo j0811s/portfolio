@@ -13,9 +13,7 @@ export type ZoomFrame = {
 };
 
 export type GlitchFrame = {
-  /** 記事が映った割合 */
-  shown: number;
-  /** 乱れの強さ */
+  shownRatio: number;
   power: number;
 };
 
@@ -42,7 +40,7 @@ export function zoomFrame(ms: number, view: Size, screen: Rect): ZoomFrame {
 export function glitchFrame(ms: number): GlitchFrame {
   const passed = progress(ms, 0, GLITCH_MS);
   return {
-    shown: clamp01(0.3 + passed * 1.3),
+    shownRatio: clamp01(0.3 + passed * 1.3),
     power: POWERS[Math.min(POWERS.length - 1, Math.floor(passed * POWERS.length))],
   };
 }

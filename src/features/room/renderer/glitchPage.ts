@@ -5,7 +5,7 @@ import { seeded } from '@/src/features/room/renderer/raster';
 
 export type Paper = { back: Rgb; ink: Rgb };
 
-type Band = { y: number; height: number; shift: number };
+type Band = { y: number; height: number; shiftRatio: number };
 
 const CHANNELS = ['#f00', '#0f0', '#00f'];
 const STREAKS = ['#18b8c9', '#e0457b'];
@@ -13,7 +13,6 @@ export const MAX_SHIFT = 0.11;
 const MAX_SPLIT = 0.012;
 const STRIPS = 14;
 
-/** 映像を上から帯に分け、いくつかを横へずらす。shift は幅に対する割合 */
 export function glitchBands(power: number, height: number, seed: number): Band[] {
   const random = seeded(seed);
   const bands: Band[] = [];
@@ -21,21 +20,28 @@ export function glitchBands(power: number, height: number, seed: number): Band[]
     const wanted = Math.round(height * (0.01 + random() * random() * 0.16));
     const bandHeight = Math.min(height - y, Math.max(1, wanted));
     const moved = random() < power * 0.75;
-    const shift = (random() * 2 - 1) * MAX_SHIFT * power;
-    bands.push({ y, height: bandHeight, shift: moved ? shift : 0 });
+    const shiftRatio = (random() * 2 - 1) * MAX_SHIFT * power;
+    bands.push({ y, height: bandHeight, shiftRatio: moved ? shiftRatio : 0 });
     y += bandHeight;
   }
   return bands;
 }
 
-/** まだ映っていない横長の区画。一度映った区画は、ちらつかないよう映したままにする */
-export function hiddenStrips(shown: number): number[] {
+const createRevealOrder = (count: number): number[] => {
   const random = seeded(41);
-  return Array.from({ length: STRIPS }, (_, index) => ({ index, order: random() }))
+  return Array.from({ length: count }, (_, index) => ({ index, order: random() }))
     .sort((a, b) => a.order - b.order)
-    .slice(Math.ceil(STRIPS * shown))
     .map(({ index }) => index);
-}
+};
+
+const STRIP_REVEAL_ORDER = createRevealOrder(STRIPS);
+
+export const hiddenStrips = (shownRatio: number): number[] =>
+  STRIP_REVEAL_ORDER.slice(Math.ceil(STRIPS * shownRatio));
+
+const releaseMemory = (canvas: HTMLCanvasElement): void => {
+  canvas.width = 0;
+};
 
 const createLayer = (width: number, height: number): CanvasRenderingContext2D => {
   const canvas = document.createElement('canvas');
@@ -48,7 +54,6 @@ const createLayer = (width: number, height: number): CanvasRenderingContext2D =>
 
 export class GlitchPage {
   private channels: HTMLCanvasElement[] = [];
-  /** 横へずらしたときに端が欠けないよう、左右に足す地の色の幅 */
   private readonly margin: number;
 
   constructor(
@@ -75,11 +80,10 @@ export class GlitchPage {
       layer.fillRect(0, 0, layer.canvas.width, height);
       return layer.canvas;
     });
-    // 大きなキャンバスのメモリを、GC を待たずに手放す
-    source.canvas.width = 0;
+    releaseMemory(source.canvas);
   }
 
-  draw({ shown, power }: GlitchFrame, seed: number): void {
+  draw({ shownRatio, power }: GlitchFrame, seed: number): void {
     const { ctx, margin } = this;
     const { width, height } = ctx.canvas;
     const bands = glitchBands(power, height, seed);
@@ -89,13 +93,13 @@ export class GlitchPage {
     ctx.globalCompositeOperation = 'lighter';
     for (const [i, channel] of this.channels.entries()) {
       for (const band of bands) {
-        const x = margin - Math.round(band.shift * width) - split * (1 - i);
+        const x = margin - Math.round(band.shiftRatio * width) - split * (1 - i);
         ctx.drawImage(channel, x, band.y, width, band.height, 0, band.y, width, band.height);
       }
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = `rgb(${this.paper.back})`;
-    for (const index of hiddenStrips(shown)) {
+    for (const index of hiddenStrips(shownRatio)) {
       const top = Math.floor((height * index) / STRIPS);
       ctx.fillRect(0, top, width, Math.floor((height * (index + 1)) / STRIPS) - top);
     }

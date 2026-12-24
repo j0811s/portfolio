@@ -53,14 +53,14 @@ describe('グリッチ', () => {
   const steps = Array.from({ length: GLITCH_MS / 50 + 1 }, (_, i) => glitchFrame(i * 50));
 
   it('一部だけ映った強い乱れから始まり、全部映って、乱れがほぼ収まって終わる', () => {
-    expect(steps[0].shown).toBeLessThan(0.5);
+    expect(steps[0].shownRatio).toBeLessThan(0.5);
     expect(steps[0].power).toBe(1);
-    expect(steps.at(-1)?.shown).toBe(1);
+    expect(steps.at(-1)?.shownRatio).toBe(1);
     expect(steps.at(-1)?.power).toBeLessThan(0.1);
   });
 
   it('一度映った区画は、また隠れない', () => {
-    const hidden = steps.map(({ shown }) => hiddenStrips(shown));
+    const hidden = steps.map(({ shownRatio }) => hiddenStrips(shownRatio));
     expect(hidden[0].length).toBeGreaterThan(0);
     expect(hidden.at(-1)).toEqual([]);
     for (const [i, strips] of hidden.entries())
@@ -75,7 +75,7 @@ describe('グリッチ', () => {
         for (const band of glitchBands(power, 728, seed)) {
           expect(band.y).toBe(bottom);
           expect(band.height).toBeGreaterThan(0);
-          expect(Math.abs(band.shift)).toBeLessThanOrEqual(MAX_SHIFT * power);
+          expect(Math.abs(band.shiftRatio)).toBeLessThanOrEqual(MAX_SHIFT * power);
           bottom += band.height;
         }
         expect(bottom).toBe(728);
@@ -84,8 +84,8 @@ describe('グリッチ', () => {
   );
 
   it('乱れが無ければ、帯は横にずれない', () => {
-    expect(glitchBands(0, 728, 1).every(({ shift }) => shift === 0)).toBe(true);
-    expect(glitchBands(1, 728, 1).some(({ shift }) => shift !== 0)).toBe(true);
+    expect(glitchBands(0, 728, 1).every(({ shiftRatio }) => shiftRatio === 0)).toBe(true);
+    expect(glitchBands(1, 728, 1).some(({ shiftRatio }) => shiftRatio !== 0)).toBe(true);
   });
 });
 
