@@ -1,0 +1,45 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const board = (page: Page) => page.locator('canvas[data-hero-board]');
+
+async function openTop(page: Page) {
+  await page.goto('/');
+  await expect(board(page)).toBeAttached();
+  const state = await board(page).getAttribute('data-hero-board');
+  test.skip(state === 'unsupported', 'WebGL2 が使えないブラウザ');
+}
+
+test('ヒーローの盤面は画面の幅いっぱいに広がり、横スクロールを出さない', async ({ page }) => {
+  await openTop(page);
+
+  const { left, width, pageWidth, scrolledX } = await board(page).evaluate((canvas) => {
+    const rect = canvas.getBoundingClientRect();
+    window.scrollTo(100, 0);
+    return {
+      left: rect.left,
+      width: rect.width,
+      pageWidth: document.body.getBoundingClientRect().width,
+      scrolledX: window.scrollX,
+    };
+  });
+  expect(left).toBe(0);
+  expect(width).toBeCloseTo(pageWidth, 0);
+  expect(scrolledX).toBe(0);
+});
+
+test('ヒーローの盤面は、画面の外に出ると止まり、戻ると動く', async ({ page }) => {
+  await openTop(page);
+  await expect(board(page)).toHaveAttribute('data-hero-board', 'running');
+
+  await page.locator('footer').scrollIntoViewIfNeeded();
+  await expect(board(page)).toHaveAttribute('data-hero-board', 'paused');
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(board(page)).toHaveAttribute('data-hero-board', 'running');
+});
+
+test('動きを減らす設定では、ヒーローの盤面は静止する', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openTop(page);
+  await expect(board(page)).toHaveAttribute('data-hero-board', 'still');
+});

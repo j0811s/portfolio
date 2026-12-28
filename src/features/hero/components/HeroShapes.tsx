@@ -11,7 +11,7 @@ import {
   useTransform,
 } from 'motion/react';
 import Image from 'next/image';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import styles from '@/src/features/hero/styles/Hero.module.css';
 
 const SWAP_INTERVAL = 6000;
@@ -64,11 +64,59 @@ type ShapeProps = {
   delay: number;
   springX: SpringValue;
   springY: SpringValue;
+  onAppear: (logo: Element) => void;
 };
 
-function HeroShape({ skill, index, delay, springX, springY }: ShapeProps) {
+function HeroLogo({ skill, index, delay, onAppear }: Omit<ShapeProps, 'springX' | 'springY'>) {
   const shouldReduceMotion = useReducedMotion();
-  const { wrapper, shadow, depth, floatY, floatDuration, floatDelay } = SHAPES[index];
+  const ref = useRef<HTMLSpanElement>(null);
+  const { shadow, floatY, floatDuration, floatDelay } = SHAPES[index];
+
+  const notifyAppear = useEffectEvent(() => {
+    if (ref.current) onAppear(ref.current);
+  });
+  useEffect(() => {
+    const id = setTimeout(() => notifyAppear(), delay * 1000);
+    return () => clearTimeout(id);
+  }, [delay]);
+
+  return (
+    <m.span
+      ref={ref}
+      className={`${styles.shapeInner} ${shadow}`}
+      initial={shouldReduceMotion ? { opacity: 0 } : { scale: 0, opacity: 0 }}
+      animate={shouldReduceMotion ? { scale: 1, opacity: 1 } : { scale: 1, opacity: 1, y: floatY }}
+      exit={
+        shouldReduceMotion
+          ? { opacity: 0, transition: { duration: 0.15, delay } }
+          : { scale: 0, opacity: 0, transition: { duration: 0.2, delay } }
+      }
+      transition={{
+        scale: { type: 'spring', stiffness: 260, damping: 20, delay },
+        opacity: { duration: 0.4, delay },
+        y: {
+          duration: floatDuration,
+          repeat: Infinity,
+          ease: 'easeInOut',
+          delay: floatDelay,
+        },
+      }}
+      whileHover={shouldReduceMotion ? undefined : { scale: 1.12 }}
+    >
+      <Image
+        className={styles.shapeIcon}
+        src={skill.logo.url}
+        alt=""
+        width={skill.logo.width}
+        height={skill.logo.height}
+      />
+    </m.span>
+  );
+}
+
+function HeroShape({ skill, index, delay, springX, springY, onAppear }: ShapeProps) {
+  const shouldReduceMotion = useReducedMotion();
+  const { wrapper, depth } = SHAPES[index];
 
   const x = useTransform(springX, (v) => v * depth);
   const y = useTransform(springY, (v) => v * depth);
@@ -79,38 +127,7 @@ function HeroShape({ skill, index, delay, springX, springY }: ShapeProps) {
       style={{ x: shouldReduceMotion ? undefined : x, y: shouldReduceMotion ? undefined : y }}
     >
       <AnimatePresence mode="wait">
-        <m.span
-          key={skill.name}
-          className={`${styles.shapeInner} ${shadow}`}
-          initial={shouldReduceMotion ? { opacity: 0 } : { scale: 0, opacity: 0 }}
-          animate={
-            shouldReduceMotion ? { scale: 1, opacity: 1 } : { scale: 1, opacity: 1, y: floatY }
-          }
-          exit={
-            shouldReduceMotion
-              ? { opacity: 0, transition: { duration: 0.15, delay } }
-              : { scale: 0, opacity: 0, transition: { duration: 0.2, delay } }
-          }
-          transition={{
-            scale: { type: 'spring', stiffness: 260, damping: 20, delay },
-            opacity: { duration: 0.4, delay },
-            y: {
-              duration: floatDuration,
-              repeat: Infinity,
-              ease: 'easeInOut',
-              delay: floatDelay,
-            },
-          }}
-          whileHover={shouldReduceMotion ? undefined : { scale: 1.12 }}
-        >
-          <Image
-            className={styles.shapeIcon}
-            src={skill.logo.url}
-            alt=""
-            width={skill.logo.width}
-            height={skill.logo.height}
-          />
-        </m.span>
+        <HeroLogo key={skill.name} skill={skill} index={index} delay={delay} onAppear={onAppear} />
       </AnimatePresence>
     </m.div>
   );
@@ -118,9 +135,10 @@ function HeroShape({ skill, index, delay, springX, springY }: ShapeProps) {
 
 interface Props {
   skills: SkillInfo;
+  onLogoAppear: (logo: Element) => void;
 }
 
-export default function HeroShapes({ skills }: Props) {
+export default function HeroShapes({ skills, onLogoAppear }: Props) {
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
   const springX = useSpring(mouseX, { stiffness: 60, damping: 25 });
@@ -168,6 +186,7 @@ export default function HeroShapes({ skills }: Props) {
           delay={swap.delays[i]}
           springX={springX}
           springY={springY}
+          onAppear={onLogoAppear}
         />
       ))}
     </LazyMotion>
