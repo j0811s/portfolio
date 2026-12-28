@@ -6,8 +6,9 @@ import {
   lightingFor,
   lightSampler,
 } from '@/src/features/room/renderer/lighting';
+import { dogBox, drawDog } from '@/src/features/room/renderer/dog';
 import { animatedParts, paintStatic } from '@/src/features/room/renderer/paint';
-import { Raster } from '@/src/features/room/renderer/raster';
+import { Raster, SURFACE } from '@/src/features/room/renderer/raster';
 
 const SIZES = [
   [195, 390],
@@ -145,8 +146,46 @@ describe('applyLighting', () => {
     if (!win) throw new Error('窓が無い');
     const wx = win.x + Math.floor(win.width / 4);
     const wy = win.y + Math.floor(win.height / 4);
-    expect(r.emissive[wy * 640 + wx]).toBe(1);
+    expect(r.surfaceAt(wx, wy)).toBe(SURFACE.emissive);
     expect(brightness(dark, wx, wy)).toBe(brightness(r.data, wx, wy));
+  });
+
+  describe.each([
+    { place: '明かりの遠く', w: 640, h: 368, time: 'night', ratio: 2 },
+    { place: 'スタンドの近く', w: 450, h: 192, time: 'day', ratio: 1.2 },
+  ] as const)('暗い部屋の犬（$place）', ({ w, h, time, ratio }) => {
+    const layout = layoutRoom(w, h);
+    const r = new Raster(w, h);
+    const lights = paintStatic(r, layout, time);
+    drawDog(r, layout.decor.dog, null, time);
+    const area = dogBox(layout.decor.dog);
+    const dark = new Uint8ClampedArray(r.data.length);
+    applyLighting(r, dark, area, gainMap(w, h, lightingFor('dark', time), lights));
+    const brightnessAt = (x: number, y: number) => {
+      const i = (y * w + x) * 4;
+      return dark[i] + dark[i + 1] + dark[i + 2];
+    };
+    const isWhiteCoat = (x: number, y: number) =>
+      r.surfaceAt(x, y) === SURFACE.creature && r.colorAt(x, y) === 0xffffff;
+    const dots = Array.from({ length: area.width * area.height }, (_, i) => ({
+      x: area.x + (i % area.width),
+      y: area.y + Math.floor(i / area.width),
+    }));
+    const coat = dots.filter(({ x, y }) => isWhiteCoat(x, y));
+
+    it(`白い体は、まわりの床の ${ratio} 倍より明るい`, () => {
+      const floor = dots.filter(({ x, y }) => r.surfaceAt(x, y) === SURFACE.plain);
+      const average = floor.reduce((sum, { x, y }) => sum + brightnessAt(x, y), 0) / floor.length;
+      expect(coat.length).toBeGreaterThan(50);
+      for (const { x, y } of coat) expect(brightnessAt(x, y)).toBeGreaterThan(average * ratio);
+    });
+
+    it('白い体は網点にならず、隣のドットとほとんど同じ明るさになる', () => {
+      for (const { x, y } of coat.filter((dot) => isWhiteCoat(dot.x + 1, dot.y))) {
+        const step = Math.abs(brightnessAt(x + 1, y) - brightnessAt(x, y));
+        expect(step).toBeLessThan(brightnessAt(x, y) * 0.1);
+      }
+    });
   });
 });
 
@@ -165,7 +204,7 @@ describe('lightSampler', () => {
     for (let y = 0; y < 368; y += 7) {
       for (let x = 0; x < 640; x += 5) {
         const p = y * 640 + x;
-        if (r.emissive[p]) continue;
+        if (r.surfaceAt(x, y) !== SURFACE.plain) continue;
         const gain = sample(x, y);
         for (let c = 0; c < 3; c++) {
           const expected = Math.min(255, r.data[p * 4 + c] * gain[c]);

@@ -118,6 +118,7 @@ export function playRoomEntrance(push: () => void): boolean {
   const tick = (now: number) => {
     raf = requestAnimationFrame(tick);
     if (arrivedAt !== null) {
+      overlay.drawRoom();
       handOver(now, arrivedAt);
       return;
     }
