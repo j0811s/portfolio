@@ -14,6 +14,8 @@ import {
   WINDOW_MARGIN,
 } from '@/src/features/room/libs/layout';
 import { furnitureAt } from '@/src/features/room/libs/roomController';
+import { dogBox } from '@/src/features/room/renderer/dog';
+import { animatedParts } from '@/src/features/room/renderer/paint';
 
 /**
  * 画面の幅・高さ（CSS px）を、mountRoom と同じく 1 ドット = devicePxPerDot(dpr) デバイスピクセルの部屋の大きさにする
@@ -120,6 +122,9 @@ const issuesOf = (layout: RoomLayout): string[] => {
   if (dog.minX - DOG.width / 2 < layout.wallLeft || dog.maxX + DOG.width / 2 > layout.wallRight)
     issues.push('犬が壁の外を歩く');
   if (dog.minX >= dog.maxX) issues.push('犬の歩く幅が無い');
+  const dogArea = dogBox(dog);
+  const sharing = animatedParts(layout, 'day').filter(({ box }) => overlaps(box, dogArea));
+  if (sharing.length > 1) issues.push('犬の範囲が、ほかの動く部分に重なる');
   const bed = floor.find((f) => f.id === 'bed');
   if (bed && (layout.pillow.x <= bed.x || layout.pillow.x >= bed.x + bed.width)) {
     issues.push('枕がベッドの外');

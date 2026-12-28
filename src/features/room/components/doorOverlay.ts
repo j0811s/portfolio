@@ -30,6 +30,8 @@ export type DoorOverlay = {
   /** 今描いている進み具合 */
   frame: () => EntranceFrame;
   draw: (frame: EntranceFrame, lit: boolean) => void;
+  /** 奥の部屋を今の時刻の絵にする。本物の部屋と入れ替わるときに犬の場所が飛ばないよう、覆っているあいだ描き続ける */
+  drawRoom: () => void;
   setMascot: (rect: MascotRect) => void;
   setNaviVisible: (visible: boolean) => void;
   startNavi: () => void;
@@ -101,9 +103,10 @@ export function createDoorOverlay(
 
   const art = new RoomArt(roomCanvas);
   const clock = jstClockOf(Date.now());
-  // 本物の部屋と入れ替わるときに犬の場所が飛ばないよう、部屋と同じ時計の今の絵にする
-  const now = performance.now() / 1000;
-  art.draw(layout, scale, { theme, time: timeOfDayAt(clock.hour) }, now, clock, []);
+  const time = timeOfDayAt(clock.hour);
+  const drawRoom = () =>
+    art.draw(layout, scale, { theme, time }, performance.now() / 1000, clock, []);
+  drawRoom();
 
   const goal = {
     x: scale.originX + entranceX(layout),
@@ -155,6 +158,7 @@ export function createDoorOverlay(
       const { scale: s, centerY } = geometry.room;
       paintEntrance(ctx, frame, geometry, lit);
       room.style.visibility = frame.open > 0 ? 'visible' : 'hidden';
+      if (frame.open > 0) drawRoom();
       const clipLeft = Math.max(0, opening.x * dot);
       const clipTop = Math.max(0, opening.y * dot);
       const clipRight = Math.max(0, width - (opening.x + opening.width) * dot);
@@ -165,6 +169,7 @@ export function createDoorOverlay(
       roomCanvas.style.transform = `translate(${shiftX}px, ${shiftY}px) scale(${s})`;
       placeNavi(s, centerY);
     },
+    drawRoom,
     setMascot: (rect) => {
       mascot = rect;
     },
