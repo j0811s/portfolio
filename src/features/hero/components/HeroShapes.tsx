@@ -72,13 +72,15 @@ function HeroLogo({ skill, index, delay, onAppear }: Omit<ShapeProps, 'springX' 
   const ref = useRef<HTMLSpanElement>(null);
   const { shadow, floatY, floatDuration, floatDelay } = SHAPES[index];
 
-  const notifyAppear = useEffectEvent(() => {
-    if (ref.current) onAppear(ref.current);
-  });
+  const scheduleAppear = useEffectEvent(() =>
+    window.setTimeout(() => {
+      if (ref.current) onAppear(ref.current);
+    }, delay * 1000)
+  );
   useEffect(() => {
-    const id = setTimeout(() => notifyAppear(), delay * 1000);
-    return () => clearTimeout(id);
-  }, [delay]);
+    const id = scheduleAppear();
+    return () => window.clearTimeout(id);
+  }, []);
 
   return (
     <m.span

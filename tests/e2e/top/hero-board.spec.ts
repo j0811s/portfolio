@@ -5,8 +5,11 @@ const board = (page: Page) => page.locator('canvas[data-hero-board]');
 async function openTop(page: Page) {
   await page.goto('/');
   await expect(board(page)).toBeAttached();
-  const state = await board(page).getAttribute('data-hero-board');
-  test.skip(state === 'unsupported', 'WebGL2 が使えないブラウザ');
+  const supported = await page.evaluate(
+    () => document.createElement('canvas').getContext('webgl2') !== null
+  );
+  test.skip(!supported, 'WebGL2 が使えないブラウザ');
+  await expect(board(page)).not.toHaveAttribute('data-hero-board', 'unsupported');
 }
 
 test('ヒーローの盤面は画面の幅いっぱいに広がり、横スクロールを出さない', async ({ page }) => {

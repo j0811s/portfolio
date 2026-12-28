@@ -158,8 +158,11 @@ export class BoardRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /** 同じキャンバスに作り直せるよう、コンテキストは残して描画バッファだけを手放す */
   dispose(): void {
     this.gl.deleteProgram(this.program);
+    this.canvas.width = 0;
+    this.canvas.height = 0;
   }
 
   private location(name: string): WebGLUniformLocation | null {

@@ -92,6 +92,7 @@ export function mountBoard(canvas: HTMLCanvasElement, text: HTMLElement): Board 
       setState('unsupported');
     } else if (reducedMotion.matches) {
       pointer.strength = 0;
+      ripples.clear();
       setState('still');
       draw(STILL_TIME_S);
     } else if (onScreen && !document.hidden) {
@@ -104,8 +105,9 @@ export function mountBoard(canvas: HTMLCanvasElement, text: HTMLElement): Board 
 
   const start = () => {
     try {
+      const colors = readColors();
       const renderer = BoardRenderer.create(canvas);
-      active = renderer && { renderer, colors: readColors() };
+      active = renderer && { renderer, colors };
     } catch (error) {
       active = null;
       console.warn('[hero] 背景の盤面を表示できません', error);
