@@ -98,7 +98,7 @@ MicroCMS から取得したブログ記事の HTML は `html-react-parser` で�
 | ------------ | ----------------------------------------------------------------------------------------- |
 | `blog/`      | 記事一覧・詳細・カテゴリ・タグ・検索・アーカイブ・ToC・シンタックスハイライト。アーカイブ・カテゴリ・タグ別一覧ページは `BlogListLayout` で共通化 |
 | `contact/`   | お問い合わせフォーム（react-hook-form）。`POST /api/contact` へ送信し Resend でメール配信。実質使っていないため、フッター・PWA の `shortcuts`・404 の端末・マスコットの案内からはリンクも案内もしない（ページと API は残し、URL を知っていれば開ける） |
-| `hero/`      | トップページのヒーローセクション（スキルアイコンをランダム表示）。アニメーションは `motion` を `LazyMotion`（`domAnimation`）+ `m` で読み込む |
+| `hero/`      | トップページのヒーローセクション（スキルアイコンをランダム表示）。アニメーションは `motion` を `LazyMotion`（`domAnimation`）+ `m` で読み込む。後ろに、四角いドットが浮き沈みする盤面（`HeroStage`・`mountBoard.ts`・`renderer/BoardRenderer.ts`）を、`three` を使わず WebGL2 のシェーダー 1 枚で描く。ポインターの下で浮き、押した所とロゴが入れ替わる所から波が広がる。影の明暗は CSS 変数 `--neumorphism-light`・`--neumorphism-dark`（ニューモーフィズムの影と共通。シェーダーが読むので 16 進で書く）を使う。`main` の幅の上限に関わらず画面の幅いっぱいに置くため、`main` とその祖先に `position` を付けない。文字のまわりは、読みやすいよう平らにする。`whenIdle` を待って始め、30fps・dpr 1.5 までに抑え、画面の外とタブが隠れているあいだは止める。動きを減らす設定と、GPU が無く CPU で描く環境（描画装置の名前で見分ける。CI の Chromium もこれ。毎コマ描くとページ全体が重くなる）では静止した 1 枚だけを描き、WebGL2 が使えなければ何も出さない。状態はキャンバスの `data-hero-board`（`running`・`paused`・`still`・`unsupported`）に書き、e2e はこれを見る |
 | `agent-view/` | agent view（Markdown の生テキスト表示）の部品。`AgentView`（`<pre>` と操作ボタン）・`CopyMarkdownButton`・`ViewSwitcher`（human / agent の切り替え） |
 | `resume/`    | 職務経歴書ページ（`ResumeDocument`）の表示部品 |
 | `skills/`    | スキルセット一覧。アイコンの下に名前を文字で出し、アイコンは `alt=""`（名前を 2 回読ませない） |

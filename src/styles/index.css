@@ -22,10 +22,16 @@
     --white: #fff;
     --black: #333;
     --shadow: rgba(0, 0, 0, 0.1);
-    --neumorphism-shadow: 6px 6px 14px #c5c7cc, -6px -6px 14px #ffffff;
-    --neumorphism-shadow-hover: inset 5px 5px 10px #c5c7cc, inset -5px -5px 10px #ffffff;
-    --neumorphism-shadow-sm: 3px 3px 7px #c5c7cc, -3px -3px 7px #ffffff;
-    --neumorphism-shadow-sm-hover: inset 3px 3px 6px #c5c7cc, inset -3px -3px 6px #ffffff;
+    --neumorphism-light: #ffffff;
+    --neumorphism-dark: #c5c7cc;
+    --neumorphism-shadow:
+      6px 6px 14px var(--neumorphism-dark), -6px -6px 14px var(--neumorphism-light);
+    --neumorphism-shadow-hover:
+      inset 5px 5px 10px var(--neumorphism-dark), inset -5px -5px 10px var(--neumorphism-light);
+    --neumorphism-shadow-sm:
+      3px 3px 7px var(--neumorphism-dark), -3px -3px 7px var(--neumorphism-light);
+    --neumorphism-shadow-sm-hover:
+      inset 3px 3px 6px var(--neumorphism-dark), inset -3px -3px 6px var(--neumorphism-light);
     --text-primary: #3d3f47;
     --bg-primary: #e8eaf0;
     --bg-secondary: #dfe1e9;
@@ -66,10 +72,8 @@
 
   :root[data-theme="light"] {
     --shadow: rgba(0, 0, 0, 0.1);
-    --neumorphism-shadow: 6px 6px 14px #c5c7cc, -6px -6px 14px #ffffff;
-    --neumorphism-shadow-hover: inset 5px 5px 10px #c5c7cc, inset -5px -5px 10px #ffffff;
-    --neumorphism-shadow-sm: 3px 3px 7px #c5c7cc, -3px -3px 7px #ffffff;
-    --neumorphism-shadow-sm-hover: inset 3px 3px 6px #c5c7cc, inset -3px -3px 6px #ffffff;
+    --neumorphism-light: #ffffff;
+    --neumorphism-dark: #c5c7cc;
     --text-primary: #3d3f47;
     --bg-primary: #e8eaf0;
     --bg-secondary: #dfe1e9;
@@ -86,10 +90,8 @@
 
   :root[data-theme="dark"] {
     --shadow: rgba(255, 255, 255, 0.08);
-    --neumorphism-shadow: 6px 6px 14px #060708, -6px -6px 14px #30343a;
-    --neumorphism-shadow-hover: inset 5px 5px 10px #060708, inset -5px -5px 10px #30343a;
-    --neumorphism-shadow-sm: 3px 3px 7px #060708, -3px -3px 7px #30343a;
-    --neumorphism-shadow-sm-hover: inset 3px 3px 6px #060708, inset -3px -3px 6px #30343a;
+    --neumorphism-light: #30343a;
+    --neumorphism-dark: #060708;
     --text-primary: #e6e6e6;
     --bg-primary: #1a1c1e;
     --bg-secondary: #222527;
@@ -107,10 +109,8 @@
   @media (prefers-color-scheme: dark) {
     :root {
       --shadow: rgba(255, 255, 255, 0.08);
-      --neumorphism-shadow: 6px 6px 14px #060708, -6px -6px 14px #30343a;
-      --neumorphism-shadow-hover: inset 5px 5px 10px #060708, inset -5px -5px 10px #30343a;
-      --neumorphism-shadow-sm: 3px 3px 7px #060708, -3px -3px 7px #30343a;
-      --neumorphism-shadow-sm-hover: inset 3px 3px 6px #060708, inset -3px -3px 6px #30343a;
+      --neumorphism-light: #30343a;
+      --neumorphism-dark: #060708;
       --text-primary: #e6e6e6;
       --bg-primary: #1a1c1e;
       --bg-secondary: #222527;
