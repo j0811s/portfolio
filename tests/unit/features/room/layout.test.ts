@@ -4,6 +4,7 @@ import {
   CAP_BOTTOM,
   CAP_SIDE,
   CAP_TOP,
+  DOG,
   DOOR_BODY_OFFSET,
   layoutRoom,
   MIN_ROOM,
@@ -116,7 +117,9 @@ const issuesOf = (layout: RoomLayout): string[] => {
       issues.push(`${f.id} の前でほかの家具を調べる`);
   }
   const { dog } = layout.decor;
-  if (dog.x - 11 < layout.wallLeft || dog.x + 11 > layout.wallRight) issues.push('犬が壁の外');
+  if (dog.minX - DOG.width / 2 < layout.wallLeft || dog.maxX + DOG.width / 2 > layout.wallRight)
+    issues.push('犬が壁の外を歩く');
+  if (dog.minX >= dog.maxX) issues.push('犬の歩く幅が無い');
   const bed = floor.find((f) => f.id === 'bed');
   if (bed && (layout.pillow.x <= bed.x || layout.pillow.x >= bed.x + bed.width)) {
     issues.push('枕がベッドの外');

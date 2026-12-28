@@ -25,6 +25,9 @@ export type Furniture = Rect & {
   mount: 'floor' | 'wall' | 'top';
 };
 
+/** 犬の足元の y と、体の真ん中が動く範囲（ドット） */
+export type DogGround = { y: number; minX: number; maxX: number };
+
 type RoomDecor = {
   /** 壁に付けた棚（本と小さな植物を載せる）。y は棚板の上面 */
   wallShelves: readonly { x: number; y: number; width: number; plant: boolean }[];
@@ -38,8 +41,7 @@ type RoomDecor = {
   /** ベッドの横のスタンド。置く場所が無ければ null */
   floorLamp: { x: number } | null;
   rug: { x: number; width: number };
-  /** 床に伏せた犬（体の真ん中の x と、足元の y） */
-  dog: { x: number; y: number };
+  dog: DogGround;
 };
 
 /**
@@ -160,6 +162,10 @@ export const DOOR_BODY_OFFSET = 9;
 const SHELF_BELOW_DOOR = 3;
 /** 水槽（台を含む）の大きさ */
 const TANK = { width: 38, height: 40 } as const;
+/** 犬の絵の大きさ（どの姿も、どちらを向いても、体の真ん中と足元からこの範囲に収まる） */
+export const DOG = { width: 20, height: 13 } as const;
+/** 犬がいつもの場所から左右に歩く距離 */
+const DOG_REACH = { wide: 24, narrow: 14 } as const;
 /** ガーランドの高さ（天井の下からのずれ）と、窓・飾りを置ける上端（ガーランドの下） */
 const GARLAND_Y = 14;
 const DECOR_TOP = 30;
@@ -396,6 +402,7 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     bedX,
     bedWidth,
     freeLeft: plant ? plant.x + plant.width : floorLeft,
+    movingRight: plant ? plant.x + Math.round(s.plant / 2) + leafHalf + 1 : floorLeft,
     walkY,
     floorItems: furniture.filter((f) => f.mount !== 'wall'),
   });
@@ -445,6 +452,8 @@ type DecorInput = {
   bedWidth: number;
   /** ベッドの左の空いた床の左端 */
   freeLeft: number;
+  /** 床の家具のうち、毎フレーム描き直すもの（ドア・レコード・植物）の右端 */
+  movingRight: number;
   walkY: number;
   /** 床の家具と、その上に載せた物の外形（壁の飾りを重ねないため） */
   floorItems: readonly Rect[];
@@ -456,6 +465,19 @@ export const overlaps = (a: Rect, b: Rect, gap = 0): boolean =>
   b.x < a.x + a.width + gap &&
   a.y < b.y + b.height + gap &&
   b.y < a.y + a.height + gap;
+
+/**
+ * 犬の居場所。広い部屋では下のお知らせの右、狭い部屋では右下のチャットログの左（ラグの上）で、文字に隠れない。
+ * 床が浅く、頭が後ろの家具に掛かる部屋では、毎フレーム描き直す家具を避けて、その右（ベッドの前）に出す
+ */
+function layoutDog(d: DecorInput, rugX: number): DogGround {
+  const y = d.walkY - 1;
+  const half = DOG.width / 2;
+  const left = (y - DOG.height >= d.backY ? d.wallLeft : d.movingRight) + half;
+  const reach = d.narrow ? DOG_REACH.narrow : DOG_REACH.wide;
+  const home = Math.max(d.narrow ? rugX + 20 : Math.round(d.width * 0.68), left);
+  return { y, minX: Math.max(home - reach, left), maxX: home + reach };
+}
 
 /** 壁の飾り。窓の周り（毎フレーム描き直す範囲）には置かない */
 function layoutDecor(d: DecorInput): RoomDecor {
@@ -562,7 +584,6 @@ function layoutDecor(d: DecorInput): RoomDecor {
     hangLamp,
     floorLamp,
     rug: { x: rugX, width: rugWidth },
-    // 広い部屋では下のお知らせの右、狭い部屋では右下のチャットログの左に出し、文字に隠れないようにする
-    dog: { x: d.narrow ? rugX + 26 : Math.round(d.width * 0.68), y: d.walkY - 1 },
+    dog: layoutDog(d, rugX),
   };
 }

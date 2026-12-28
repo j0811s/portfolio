@@ -1,7 +1,7 @@
-import type { Gain } from '@/src/features/mascot';
+import { floorGain, type Gain } from '@/src/features/mascot';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
 import type { Theme } from '@/src/features/theme';
-import type { Box, Raster } from './raster';
+import { type Box, type Raster, SURFACE } from './raster';
 
 /** 部屋の明かり。kind で色が決まる（lamp: 電球の暖色、mon: 画面の青、win: 窓の外の光） */
 export type Light = { kind: 'lamp' | 'mon' | 'win'; x: number; y: number; r: number };
@@ -43,6 +43,8 @@ const BAYER = [
 ].map((row) => row.map((v) => (v + 0.5) / 16));
 /** 明るくしすぎない上限（白飛びを防ぐ） */
 const MAX_GAIN = 1.15;
+/** 生き物の明るさ（輝度）の下限。暗い部屋でも、白い体が床に埋もれない */
+const CREATURE_FLOOR = 0.6;
 
 type ActiveLight = { x: number; y: number; r: number; color: readonly number[]; s: number };
 
@@ -135,9 +137,23 @@ export function gainMap(
   return gains;
 }
 
+/** 生き物の画素 p に掛ける倍率。ディザの 1 周期（4×4）をならし、小さい体が網点で崩れないようにする */
+const creatureGain = (gains: GainMap, width: number, p: number): Gain => {
+  const sum: [number, number, number] = [0, 0, 0];
+  for (let dy = 0; dy < 4; dy++) {
+    for (let dx = 0; dx < 4; dx++) {
+      const i = (p + dy * width + dx) * 3;
+      sum[0] += gains[i];
+      sum[1] += gains[i + 1];
+      sum[2] += gains[i + 2];
+    }
+  }
+  return floorGain([sum[0] / 16, sum[1] / 16, sum[2] / 16], CREATURE_FLOOR);
+};
+
 /**
  * src の box の範囲に明かり（src と同じ大きさの gainMap）を掛けて、out（キャンバスへ写す RGBA）に書く。
- * 光る画素はそのまま写す
+ * 光る画素はそのまま写し、生き物の画素は CREATURE_FLOOR より暗くしない
  */
 export function applyLighting(
   src: Raster,
@@ -145,7 +161,7 @@ export function applyLighting(
   box: Box,
   gains: GainMap | null
 ): void {
-  const { width, data, emissive } = src;
+  const { width, data, surface } = src;
   const x0 = Math.max(0, box.x);
   const y0 = Math.max(0, box.y);
   const x1 = Math.min(width, box.x + box.width);
@@ -155,10 +171,14 @@ export function applyLighting(
     out.set(data.subarray((row + x0) * 4, (row + x1) * 4), (row + x0) * 4);
     if (!gains) continue;
     for (let p = row + x0; p < row + x1; p++) {
-      if (emissive[p]) continue;
-      out[p * 4] = data[p * 4] * gains[p * 3];
-      out[p * 4 + 1] = data[p * 4 + 1] * gains[p * 3 + 1];
-      out[p * 4 + 2] = data[p * 4 + 2] * gains[p * 3 + 2];
+      if (surface[p] === SURFACE.emissive) continue;
+      let red = gains[p * 3];
+      let green = gains[p * 3 + 1];
+      let blue = gains[p * 3 + 2];
+      if (surface[p] === SURFACE.creature) [red, green, blue] = creatureGain(gains, width, p);
+      out[p * 4] = data[p * 4] * red;
+      out[p * 4 + 1] = data[p * 4 + 1] * green;
+      out[p * 4 + 2] = data[p * 4 + 2] * blue;
     }
   }
 }

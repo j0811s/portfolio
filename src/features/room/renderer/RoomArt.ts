@@ -11,7 +11,7 @@ import {
   paintStatic,
   type RoomLive,
 } from './paint';
-import { Raster } from './raster';
+import { Raster, SURFACE } from './raster';
 
 /** 絵を決めるもの。テーマ（部屋の明るさ）と、窓の外の時刻 */
 export type RoomScene = { theme: Theme; time: TimeOfDay };
@@ -125,7 +125,10 @@ export class RoomArt {
     for (const id of highlighted) {
       const outline = this.outlines.get(id) ?? furnitureOutline(layout, id);
       this.outlines.set(id, outline);
-      for (const { x, y } of outline) ctx.fillRect(frame.originX + x, frame.originY + y, 1, 1);
+      for (const { x, y } of outline) {
+        if (this.work?.surfaceAt(x, y) === SURFACE.creature) continue;
+        ctx.fillRect(frame.originX + x, frame.originY + y, 1, 1);
+      }
     }
   }
 

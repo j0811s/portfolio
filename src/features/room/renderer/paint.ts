@@ -1,6 +1,7 @@
 import type { Furniture, FurnitureId, RoomLayout } from '@/src/features/room/libs/layout';
 import { DOOR_BODY_OFFSET, RECORD, WINDOW_MARGIN } from '@/src/features/room/libs/layout';
 import type { TimeOfDay } from '@/src/features/room/libs/timeOfDay';
+import { dogBox, drawDog } from './dog';
 import type { Light } from './lighting';
 import { type Box, type Color, Raster, seeded } from './raster';
 
@@ -62,9 +63,6 @@ const C = {
   weed: 0x3f9a5f,
   disc: 0x24262d,
   discL: 0x4a4e59,
-  dog: 0xffffff,
-  dogD: 0xb9bdca,
-  dogEar: 0xc9a880,
   tongue: 0xf0a0a0,
   bookShade: 0x000000,
 } as const;
@@ -657,51 +655,6 @@ function drawTankWater(r: Raster, tank: Box, t: number | null): void {
     r.rect(fx + (right ? 1 : 4), fy + 1, 1, 1, fish.tail, true);
     r.rect(fx + (right ? 5 : 0), fy + 1, 1, 1, C.ink, true);
   }
-}
-
-const dogBox = ({ x, y }: { x: number; y: number }): Box => ({
-  x: x - 11,
-  y: y - 9,
-  width: 22,
-  height: 9,
-});
-
-/** 白い犬。昼は起きてしっぽを振り、ときどきまばたきする。夜は伏せて眠る */
-function drawDog(
-  r: Raster,
-  dog: { x: number; y: number },
-  t: number | null,
-  time: TimeOfDay
-): void {
-  const { x, y } = dog;
-  const asleep = time === 'night';
-  const breath = t !== null && Math.sin(t * (asleep ? 1.2 : 3)) > 0 ? 1 : 0;
-  // しっぽ
-  if (asleep) r.rect(x - 11, y - 2, 4, 2, C.dog);
-  else {
-    const wag = t !== null && Math.sin(t * 9) > 0 ? 1 : 0;
-    r.rect(x - 10, y - 5, 3, 3, C.dog);
-    r.rect(x - 11 + wag, y - 7, 2, 2, C.dog);
-    r.rect(x - 9, y - 3, 1, 1, C.dogD);
-  }
-  // 体と足
-  r.roundRect(x - 8, y - 5 - breath, 13, 5 + breath, C.dog, false, 2);
-  r.rect(x - 5, y - 3, 1, 2, C.dogD);
-  r.rect(x - 8, y - 1, 13, 1, C.dogD);
-  r.rect(x + 4, y - 2, 6, 2, C.dog);
-  r.rect(x + 4, y - 1, 6, 1, C.dogD);
-  // 頭・垂れ耳・鼻
-  const hy = asleep ? y - 7 : y - 9;
-  r.roundRect(x + 1, hy, 8, 6, C.dog);
-  r.rect(x + 8, hy + 3, 3, 3, C.dog);
-  r.rect(x + 8, hy + 5, 3, 1, C.dogD);
-  r.rect(x + 1, hy + 1, 2, 4, C.dogEar);
-  r.rect(x + 10, hy + 3, 1, 1, C.ink);
-  if (!asleep) r.rect(x + 1, hy + 6, 6, 1, C.orange);
-  if (!asleep && breath) r.rect(x + 9, hy + 6, 1, 1, C.tongue);
-  const blink = t !== null && (t + 1) % 4.5 < 0.2;
-  if (asleep || blink) r.rect(x + 5, hy + 3, 2, 1, C.dogEar);
-  else r.rect(x + 6, hy + 2, 1, 2, C.ink);
 }
 
 function drawBed(r: Raster, layout: RoomLayout, bed: Furniture): void {

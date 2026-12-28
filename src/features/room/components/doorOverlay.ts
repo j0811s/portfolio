@@ -101,7 +101,9 @@ export function createDoorOverlay(
 
   const art = new RoomArt(roomCanvas);
   const clock = jstClockOf(Date.now());
-  art.draw(layout, scale, { theme, time: timeOfDayAt(clock.hour) }, null, clock, []);
+  // 本物の部屋と入れ替わるときに犬の場所が飛ばないよう、部屋と同じ時計の今の絵にする
+  const now = performance.now() / 1000;
+  art.draw(layout, scale, { theme, time: timeOfDayAt(clock.hour) }, now, clock, []);
 
   const goal = {
     x: scale.originX + entranceX(layout),

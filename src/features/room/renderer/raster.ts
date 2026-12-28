@@ -5,12 +5,19 @@ export type Color = number;
 export type Box = { x: number; y: number; width: number; height: number };
 
 /**
- * 部屋の絵を描く RGBA のバッファ（1 ドット = 1 画素）。キャンバスを使わずに描くので、jsdom のテストでも動く。
- * 光る画素（窓の空・画面・電球）は emissive に印を付け、暗い部屋の明かりの計算（lighting.ts）で暗くしない
+ * 画素の種類。emissive（窓の空・画面・電球）は光るので、暗い部屋でも暗くしない。
+ * creature（犬）は家具の手前にいて、暗い部屋でも形が見える明るさを残す
  */
+export const SURFACE = { plain: 0, emissive: 1, creature: 2 } as const;
+type Surface = (typeof SURFACE)[keyof typeof SURFACE];
+
+const surfaceOf = (em: boolean): Surface => (em ? SURFACE.emissive : SURFACE.plain);
+
+/** 部屋の絵を描く RGBA のバッファ（1 ドット = 1 画素）。キャンバスを使わずに描くので、jsdom のテストでも動く */
 export class Raster {
   readonly data: Uint8ClampedArray;
-  readonly emissive: Uint8Array;
+  /** 画素ごとの SURFACE */
+  readonly surface: Uint8Array;
   private clip: { x0: number; y0: number; x1: number; y1: number };
 
   constructor(
@@ -18,7 +25,7 @@ export class Raster {
     readonly height: number
   ) {
     this.data = new Uint8ClampedArray(width * height * 4);
-    this.emissive = new Uint8Array(width * height);
+    this.surface = new Uint8Array(width * height);
     this.clip = { x0: 0, y0: 0, x1: width, y1: height };
   }
 
@@ -34,7 +41,7 @@ export class Raster {
       : { x0: 0, y0: 0, x1: this.width, y1: this.height };
   }
 
-  /** other の同じ範囲の画素と光る印を写す（毎フレーム、動く部分の下地に戻す） */
+  /** other の同じ範囲の画素とその種類を写す（毎フレーム、動く部分の下地に戻す） */
   copyFrom(other: Raster, box: Box): void {
     const x0 = Math.max(0, box.x);
     const x1 = Math.min(this.width, box.x + box.width);
@@ -42,7 +49,7 @@ export class Raster {
       const start = y * this.width + x0;
       const end = y * this.width + x1;
       this.data.set(other.data.subarray(start * 4, end * 4), start * 4);
-      this.emissive.set(other.emissive.subarray(start, end), start);
+      this.surface.set(other.surface.subarray(start, end), start);
     }
   }
 
@@ -51,13 +58,24 @@ export class Raster {
     return this.data[(y * this.width + x) * 4 + 3] !== 0;
   }
 
+  surfaceAt(x: number, y: number): number {
+    return this.surface[y * this.width + x];
+  }
+
   /** 画素の色（テスト用） */
   colorAt(x: number, y: number): Color {
     const i = (y * this.width + x) * 4;
     return (this.data[i] << 16) | (this.data[i + 1] << 8) | this.data[i + 2];
   }
 
-  private fill(x0: number, y0: number, x1: number, y1: number, color: Color, em: boolean): void {
+  private fill(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    color: Color,
+    surface: Surface
+  ): void {
     const c = this.clip;
     const ax = Math.max(x0, c.x0);
     const ay = Math.max(y0, c.y0);
@@ -75,9 +93,14 @@ export class Raster {
         this.data[i + 1] = g;
         this.data[i + 2] = b;
         this.data[i + 3] = 255;
-        this.emissive[p] = em ? 1 : 0;
+        this.surface[p] = surface;
       }
     }
+  }
+
+  /** 1 ドット（座標は整数） */
+  dot(x: number, y: number, color: Color, surface: Surface): void {
+    this.fill(x, y, x + 1, y + 1, color, surface);
   }
 
   /** 長方形。座標は小数でもよく、丸めて最低 1 ドットにする */
@@ -89,7 +112,7 @@ export class Raster {
     let y1 = Math.round(y + h);
     if (x1 <= x0) x1 = x0 + 1;
     if (y1 <= y0) y1 = y0 + 1;
-    this.fill(x0, y0, x1, y1, color, em);
+    this.fill(x0, y0, x1, y1, color, surfaceOf(em));
   }
 
   /** 角を rad ドット落とした長方形 */
@@ -129,10 +152,10 @@ export class Raster {
         const x1 = Math.round(xs[i + 1]);
         if (x1 <= x0) continue;
         if (!checker) {
-          this.fill(x0, y, x1, y + 1, color, em);
+          this.fill(x0, y, x1, y + 1, color, surfaceOf(em));
           continue;
         }
-        for (let x = x0 + ((x0 + y) & 1); x < x1; x += 2) this.fill(x, y, x + 1, y + 1, color, em);
+        for (let x = x0 + ((x0 + y) & 1); x < x1; x += 2) this.dot(x, y, color, surfaceOf(em));
       }
     }
   }
@@ -143,7 +166,7 @@ export class Raster {
       const d = (y + 0.5 - cy) / ry;
       if (Math.abs(d) >= 1) continue;
       const half = rx * Math.sqrt(1 - d * d);
-      this.fill(Math.round(cx - half), y, Math.round(cx + half), y + 1, color, em);
+      this.fill(Math.round(cx - half), y, Math.round(cx + half), y + 1, color, surfaceOf(em));
     }
   }
 
@@ -159,7 +182,7 @@ export class Raster {
     const sy = y < ty ? 1 : -1;
     let e = dx + dy;
     for (let i = 0; i < 4000; i++) {
-      this.fill(x, y, x + 1, y + 1, color, false);
+      this.dot(x, y, color, SURFACE.plain);
       if (x === tx && y === ty) break;
       const e2 = 2 * e;
       if (e2 >= dy) {
