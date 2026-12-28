@@ -2,6 +2,7 @@ import type { Rgb } from '@/src/features/hero/libs/hexToRgb';
 import { MAX_RIPPLES } from '@/src/features/hero/libs/ripples';
 
 const MAX_DPR = 1.5;
+const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|basic render/i;
 
 export type BoardColors = { light: Rgb; dark: Rgb; accent: Rgb };
 
@@ -88,6 +89,11 @@ void main() {
   outColor = over(vec4(uAccent * accent, accent), relief);
 }`;
 
+function rendererName(gl: WebGL2RenderingContext): string {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+}
+
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
   const shader = gl.createShader(type);
   if (!shader) throw new Error('シェーダーを作れません');
@@ -100,6 +106,8 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string): WebG
 }
 
 export class BoardRenderer {
+  /** GPU が無く、CPU で描いているか */
+  readonly software: boolean;
   private readonly program: WebGLProgram;
   private readonly locations = new Map<string, WebGLUniformLocation | null>();
 
@@ -107,6 +115,7 @@ export class BoardRenderer {
     private readonly canvas: HTMLCanvasElement,
     private readonly gl: WebGL2RenderingContext
   ) {
+    this.software = SOFTWARE_RENDERER.test(rendererName(gl));
     const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
     const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
     this.program = gl.createProgram();

@@ -27,6 +27,7 @@ describe('mountBoard', () => {
   let reduced: ReturnType<typeof fakeMedia>;
   let pending: Map<number, FrameRequestCallback>;
   let now: number;
+  let software: boolean;
   const dispose = vi.fn();
 
   const step = () => {
@@ -50,6 +51,7 @@ describe('mountBoard', () => {
     frames = [];
     pending = new Map();
     now = 60_000;
+    software = false;
     reduced = fakeMedia();
     const other = fakeMedia();
     let id = 0;
@@ -67,7 +69,11 @@ describe('mountBoard', () => {
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     vi.spyOn(BoardRenderer, 'create').mockImplementation(
       () =>
-        ({ draw: (frame: BoardFrame) => frames.push(frame), dispose }) as unknown as BoardRenderer
+        ({
+          software,
+          draw: (frame: BoardFrame) => frames.push(frame),
+          dispose,
+        }) as unknown as BoardRenderer
     );
     setColors('#ffffff');
     canvas = document.createElement('canvas');
@@ -111,6 +117,20 @@ describe('mountBoard', () => {
     expect(canvas.dataset.heroBoard).toBe('still');
     expect(strengths()).toEqual([]);
     expect(pending.size).toBe(0);
+  });
+
+  it('GPU が無く CPU で描く環境では、1 枚だけ描いて静止する', () => {
+    board.unmount();
+    frames = [];
+    software = true;
+    board = mountBoard(canvas, document.createElement('div'));
+    expect(canvas.dataset.heroBoard).toBe('still');
+    expect(frames).toHaveLength(1);
+    expect(pending.size).toBe(0);
+
+    board.ripple(100, 100, 1);
+    step();
+    expect(frames).toHaveLength(1);
   });
 
   it('テーマが変わると、色を読み直す', async () => {

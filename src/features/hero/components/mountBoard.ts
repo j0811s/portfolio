@@ -90,7 +90,7 @@ export function mountBoard(canvas: HTMLCanvasElement, text: HTMLElement): Board 
     cancelAnimationFrame(raf);
     if (!active) {
       setState('unsupported');
-    } else if (reducedMotion.matches) {
+    } else if (reducedMotion.matches || active.renderer.software) {
       pointer.strength = 0;
       ripples.clear();
       setState('still');
@@ -130,7 +130,7 @@ export function mountBoard(canvas: HTMLCanvasElement, text: HTMLElement): Board 
       right: rect.right - base.left,
       bottom: rect.bottom - base.top,
     };
-    if (reducedMotion.matches) refresh();
+    if (canvas.dataset.heroBoard === 'still') refresh();
   };
 
   const ripple: Board['ripple'] = (clientX, clientY, strength) => {
