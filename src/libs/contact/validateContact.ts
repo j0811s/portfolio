@@ -24,8 +24,7 @@ export type ContactInput = {
 };
 
 export type ContactValidationResult =
-  | { ok: true; value: ContactInput }
-  | { ok: false; error: string };
+  { ok: true; value: ContactInput } | { ok: false; error: string };
 
 const FIELDS = [
   'name',

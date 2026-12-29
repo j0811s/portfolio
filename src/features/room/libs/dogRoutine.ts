@@ -15,8 +15,7 @@ const DOTS_PER_STEP = 2;
 
 /** 散歩の行き先は、歩ける範囲の左端を 0、右端を 1 とした割合 */
 type Act =
-  | { kind: 'sit' | 'stand'; facing: Facing; seconds: number }
-  | { kind: 'walk'; to: number };
+  { kind: 'sit' | 'stand'; facing: Facing; seconds: number } | { kind: 'walk'; to: number };
 
 /** ふだん座っている場所 */
 const HOME = 0.5;

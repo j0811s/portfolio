@@ -15,9 +15,7 @@
 const AUTH_BASE_PATH = '/api/auth';
 
 export type CredentialsSignInResult =
-  | { status: 'success'; url: string }
-  | { status: 'invalid-credentials' }
-  | { status: 'error' };
+  { status: 'success'; url: string } | { status: 'invalid-credentials' } | { status: 'error' };
 
 /** NextAuth が失敗の応答で `url` に指定するページ（`pages.signIn` の `/auth`、既定のサインイン・エラーページ） */
 const FAILURE_PATHNAMES = new Set([
