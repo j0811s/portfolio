@@ -1,6 +1,5 @@
 import { cookies, draftMode } from 'next/headers';
 import { Hono, type Context } from 'hono';
-import { handle } from '@hono/vercel';
 import { Resend } from 'resend';
 import Anthropic, {
   APIConnectionError,
@@ -346,5 +345,7 @@ app.post('/chat', async (c) => {
 });
 
 export type AppType = typeof app;
-export const GET = handle(app);
-export const POST = handle(app);
+// Next.js が第 2 引数で渡す context を Hono の env として受け取らないよう、req だけを渡す
+const handler = (req: Request) => app.fetch(req);
+export const GET = handler;
+export const POST = handler;
