@@ -70,6 +70,22 @@ describe('ThemeProvider', () => {
     expect(document.cookie).toContain('theme=light');
   });
 
+  it('外れたあとは、atom が変わっても data-theme と Cookie を書き換えない', () => {
+    document.documentElement.dataset.theme = 'light';
+    const store = createStore();
+    const { unmount } = render(
+      <Provider store={store}>
+        <ThemeProvider />
+      </Provider>
+    );
+
+    unmount();
+    store.set(themeAtom, 'dark');
+
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.cookie).toContain('theme=light');
+  });
+
   it('マウント後に atom が変わると data-theme と Cookie を更新する', () => {
     document.documentElement.dataset.theme = 'light';
     const store = renderProvider();

@@ -1,7 +1,7 @@
 'use client';
 
-import { useAtom } from 'jotai';
-import { useEffect, useRef } from 'react';
+import { useStore } from 'jotai';
+import { useEffect } from 'react';
 import { themeAtom } from '@/src/features/theme/stores/atoms';
 import type { Theme } from '@/src/features/theme';
 
@@ -20,16 +20,8 @@ const persistTheme = (theme: Theme) => {
  * ここではそれを読むだけにする（Cookie と `prefers-color-scheme` の判定を二重に持たない）。
  */
 export default function ThemeProvider() {
-  const [theme, setTheme] = useAtom(themeAtom);
-  const initialized = useRef(false);
+  const store = useStore();
 
-  // 先に定義: theme が変化したときに DOM と cookie を同期（初回マウントはスキップ）
-  useEffect(() => {
-    if (!initialized.current) return;
-    persistTheme(theme);
-  }, [theme]);
-
-  // 後に定義: マウント時に themeInitScript が決めたテーマを atom に反映し、Cookie にも保存する
   useEffect(() => {
     const current = document.documentElement.dataset.theme;
     // インラインスクリプトが例外で止まり data-theme が無い場合だけ、OS の設定に従う
@@ -40,14 +32,9 @@ export default function ThemeProvider() {
           ? 'dark'
           : 'light';
     persistTheme(initial);
-    setTheme(initial);
-    initialized.current = true;
-    // 開発時の StrictMode は effect を片付けてから再実行する。ref は残るため、戻さないと再実行された上の effect が
-    // 最初の描画の古い theme（atom の既定値 light）で data-theme と Cookie を上書きする
-    return () => {
-      initialized.current = false;
-    };
-  }, [setTheme]);
+    store.set(themeAtom, initial);
+    return store.sub(themeAtom, () => persistTheme(store.get(themeAtom)));
+  }, [store]);
 
   return null;
 }

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
-import { StrictMode } from 'react';
+import { Profiler, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { Mascot } from '@/src/features/mascot/components/Mascot';
 import { HOME_STORAGE_KEY } from '@/src/features/mascot/libs/placement';
@@ -202,6 +202,24 @@ describe('Mascot', () => {
     act(() => store.set(themeAtom, 'light'));
     expect(faceNow()).toBe('surprise');
     expect(renderer.setTheme).toHaveBeenLastCalledWith('light');
+  });
+
+  it('テーマを切り替えても再レンダーせず、レンダラーに色を伝える', () => {
+    const store = createStore();
+    const onRender = vi.fn();
+    render(
+      <Provider store={store}>
+        <Profiler id="mascot" onRender={onRender}>
+          <Mascot />
+        </Profiler>
+      </Provider>
+    );
+    onRender.mockClear();
+
+    act(() => store.set(themeAtom, 'dark'));
+
+    expect(renderer.setTheme).toHaveBeenLastCalledWith('dark');
+    expect(onRender).not.toHaveBeenCalled();
   });
 
   it('data-theme が dark で atom がまだ light のままマウントしても、light の色にせず、びっくりしない（StrictMode でも）', () => {
