@@ -1,4 +1,3 @@
-/** 部屋の家具の名前 */
 export type FurnitureId =
   'desk' | 'shelf' | 'record' | 'door' | 'tank' | 'window' | 'plant' | 'bed';
 

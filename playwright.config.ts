@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
-// CI には .env.local が無い（loadEnvFile はファイルが無いと例外を投げる）
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 
 const E2E_PORT = 3100;
