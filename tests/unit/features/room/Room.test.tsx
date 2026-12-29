@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createStore, Provider } from 'jotai';
+import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetWarnOnce } from '@/src/features/mascot/libs/warnOnce';
 import { Room } from '@/src/features/room/components/Room';
 import { layoutRoom } from '@/src/features/room/libs/layout';
 import { STEP_DOTS } from '@/src/features/room/libs/roomController';
 import { roomScale } from '@/src/features/room/libs/roomScale';
+import { themeAtom } from '@/src/features/theme';
 
 const { create, idle, roomLight, router } = vi.hoisted(() => ({
   router: { push: vi.fn() },
@@ -327,6 +330,34 @@ describe('Room', () => {
     await loadNavi();
     expect(room().dataset.navi).toBe('ready');
     expect(talk().disabled).toBe(false);
+  });
+
+  it('テーマを切り替えても再レンダーせず、ナビに色を伝える', async () => {
+    const setTheme = vi.fn();
+    create.mockReturnValue({
+      footLine: () => 36,
+      setBase: vi.fn(),
+      setTheme,
+      remeasure: vi.fn(),
+      start: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const store = createStore();
+    const onRender = vi.fn();
+    render(
+      <Provider store={store}>
+        <Profiler id="room" onRender={onRender}>
+          <Room posts={[]} pastPosts={[]} skillGroups={[]} />
+        </Profiler>
+      </Provider>
+    );
+    await loadNavi();
+    onRender.mockClear();
+
+    act(() => store.set(themeAtom, 'dark'));
+
+    expect(setTheme).toHaveBeenLastCalledWith('dark');
+    expect(onRender).not.toHaveBeenCalled();
   });
 
   it('吹き出しを閉じてすぐ（部屋が次に進む前に）もう一度調べても、吹き出しが開く', async () => {
