@@ -164,21 +164,21 @@
         <table>
           <thead><tr><th>領域</th><th>採用技術</th><th>バージョン</th><th>役割</th></tr></thead>
           <tbody>
-            <tr><td>フレームワーク</td><td>Next.js（App Router）</td><td class="v">16.5.1</td><td>SSG + ISR（<code>revalidate = 3600</code>）でページを生成</td></tr>
+            <tr><td>フレームワーク</td><td>Next.js（App Router）</td><td class="v">16.5.3</td><td>SSG + ISR（<code>revalidate = 3600</code>）でページを生成</td></tr>
             <tr><td>UI</td><td>React / TypeScript</td><td class="v">19.3.1 / 5.9.3</td><td>Server Component 中心。クライアント側は必要な所だけ</td></tr>
-            <tr><td>API</td><td>Hono / @hono/vercel</td><td class="v">5.0.0 / 1.0.1</td><td><code>/api/[[...route]]</code> の 1 つのアプリにブログ一覧（検索）・お問い合わせ・ドラフトの API をまとめる。Route Handler への接続は <code>@hono/vercel</code> の <code>handle</code></td></tr>
+            <tr><td>API</td><td>Hono</td><td class="v">5.0.6</td><td><code>/api/[[...route]]</code> の 1 つのアプリにブログ一覧（検索）・お問い合わせ・ドラフトの API をまとめる。Route Handler への接続は <code>app.fetch</code> を呼ぶだけの関数</td></tr>
             <tr><td>認証</td><td>NextAuth（Credentials）</td><td class="v">4.24.15</td><td>環境変数のユーザー名・パスワードを照合。JWT セッション</td></tr>
             <tr><td>CMS</td><td>microcms-js-sdk</td><td class="v">3.6.0</td><td>ブログ記事・スキルの取得</td></tr>
-            <tr><td>メール</td><td>Resend</td><td class="v">6.43.0</td><td>お問い合わせフォームの送信</td></tr>
-            <tr><td>状態管理</td><td>Jotai</td><td class="v">3.1.0</td><td>テーマ切替の状態。検索画面のデータ取得は <code>fetch</code> を直接使う</td></tr>
-            <tr><td>フォーム</td><td>react-hook-form</td><td class="v">7.93.0</td><td>お問い合わせフォーム（ログインフォームは <code>useState</code> で管理）</td></tr>
+            <tr><td>メール</td><td>Resend</td><td class="v">6.51.2</td><td>お問い合わせフォームの送信</td></tr>
+            <tr><td>状態管理</td><td>Jotai</td><td class="v">3.1.1</td><td>テーマ切替の状態。検索画面のデータ取得は <code>fetch</code> を直接使う</td></tr>
+            <tr><td>フォーム</td><td>react-hook-form</td><td class="v">7.94.0</td><td>お問い合わせフォーム（ログインフォームは <code>useState</code> で管理）</td></tr>
             <tr><td>スタイル</td><td>CSS Modules / kiso.css</td><td class="v">— / 1.2.5</td><td>ネストを使わないフラットなセレクター。カスケードレイヤーで重なり順を決め、リセットは kiso.css</td></tr>
             <tr><td>フォント</td><td>Noto Sans JP / JetBrains Mono</td><td class="v">—</td><td><code>next/font/google</code> でビルド時に自己ホスト（Noto Sans JP は可変フォント）</td></tr>
-            <tr><td>アニメーション</td><td>motion</td><td class="v">14.13.0</td><td>ヒーローのアイコン演出（<code>LazyMotion</code> で軽量に読み込み）</td></tr>
-            <tr><td>記事表示</td><td>html-react-parser / highlight.js</td><td class="v">6.1.11 / 11.12.0</td><td>microCMS の HTML を React に変換し、コードをハイライト</td></tr>
-            <tr><td>Lint・整形</td><td>Biome</td><td class="v">2.6.10</td><td>ESLint・Prettier の代わりに 1 つで lint とフォーマット</td></tr>
-            <tr><td>テスト</td><td>Vitest / Playwright</td><td class="v">5.1.2 / 1.65.2</td><td>ユニット（jsdom）と e2e（本番ビルド）</td></tr>
-            <tr><td>コミット時</td><td>husky + lint-staged</td><td class="v">9.1.7 / 17.7.0</td><td>ステージしたファイルだけ整形 + lint</td></tr>
+            <tr><td>アニメーション</td><td>motion</td><td class="v">15.0.3</td><td>ヒーローのアイコン演出（<code>LazyMotion</code> で軽量に読み込み）</td></tr>
+            <tr><td>記事表示</td><td>html-react-parser / highlight.js</td><td class="v">6.1.14 / 11.13.0</td><td>microCMS の HTML を React に変換し、コードをハイライト</td></tr>
+            <tr><td>Lint・整形</td><td>Biome</td><td class="v">2.6.12</td><td>ESLint・Prettier の代わりに 1 つで lint とフォーマット</td></tr>
+            <tr><td>テスト</td><td>Vitest / Playwright</td><td class="v">5.1.2 / 1.66.1</td><td>ユニット（jsdom）と e2e（本番ビルド）</td></tr>
+            <tr><td>コミット時</td><td>husky + lint-staged</td><td class="v">9.1.7 / 17.7.1</td><td>ステージしたファイルだけ整形 + lint</td></tr>
           </tbody>
         </table>
       </div>

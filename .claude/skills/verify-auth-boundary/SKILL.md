@@ -63,13 +63,13 @@ npx vitest run tests/unit/proxy
 
 - `src/proxy.ts` の `config.matcher`
 - `src/app` のルートのファイル名とフォルダー、`public/`、`next.config.js`
-- Next.js 16.5.1 の `getMiddlewareMatchers`（`next/dist/build/analysis/get-page-static-info`）・`getMiddlewareRouteMatcher`（`next/dist/shared/lib/router/utils/middleware-route-matcher`）・`createValidFileMatcher`（`next/dist/server/lib/find-page-file`）。どれも公開 API ではない
+- Next.js 16.5.3 の `getMiddlewareMatchers`（`next/dist/build/analysis/get-page-static-info`）・`getMiddlewareRouteMatcher`（`next/dist/shared/lib/router/utils/middleware-route-matcher`）・`createValidFileMatcher`（`next/dist/server/lib/find-page-file`）。どれも公開 API ではない
 - デコード前後の両方で照合する処理（`next/dist/server/lib/router-utils/resolve-routes.js` の `matchesMiddleware`）
 
-最後に一致を確かめたコミット: `699036d`
+最後に一致を確かめたコミット: `fb87ba8`
 
 ```bash
-git diff --stat 699036d -- src/proxy.ts src/app public next.config.js package.json
+git diff --stat fb87ba8 -- src/proxy.ts src/app public next.config.js package.json
 ```
 
 `src/app`・`public`・`matcher` の値はテストが毎回読み直すので、差があっても検証が通れば足りる。見直しが要るのは、`proxy.ts` の構造が変わった、Next.js の版が変わった（上に挙げた内部の処理とルートのファイル規約を読み直す）、新しい種類のルートのファイルを使い始めたとき。

@@ -1,7 +1,7 @@
+import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
-import dotenv from 'dotenv';
 
-dotenv.config({ path: '.env.local' });
+if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 
 const E2E_PORT = 3100;
 const E2E_BASE_URL = `http://localhost:${E2E_PORT}`;
@@ -22,7 +22,7 @@ export default defineConfig({
       timeout: 300 * 1000,
       reuseExistingServer: false,
       env: {
-        // dotenv で読み込んだ .env.local の NODE_ENV が引き継がれると本番ビルドが失敗するため明示する
+        // 上で読み込んだ .env.local の NODE_ENV が引き継がれると本番ビルドが失敗するため明示する
         NODE_ENV: 'production',
         // モックが外れても本物のメールを送らないよう、Resend のキーを空にする
         RESEND_API_KEY: '',

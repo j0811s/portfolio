@@ -1,13 +1,5 @@
-/** 部屋の家具の名前 */
 export type FurnitureId =
-  | 'desk'
-  | 'shelf'
-  | 'record'
-  | 'door'
-  | 'tank'
-  | 'window'
-  | 'plant'
-  | 'bed';
+  'desk' | 'shelf' | 'record' | 'door' | 'tank' | 'window' | 'plant' | 'bed';
 
 export type FurnitureAction = 'pc' | 'skills' | 'music' | 'leave' | 'sleep';
 

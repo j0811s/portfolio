@@ -13,10 +13,8 @@ const SPEED = 7;
 /** 足を 1 回運ぶあいだに進む距離（ドット）。足の運びを進んだ距離に合わせ、足が床をすべらないようにする */
 const DOTS_PER_STEP = 2;
 
-/** 散歩の行き先は、歩ける範囲の左端を 0、右端を 1 とした割合 */
 type Act =
-  | { kind: 'sit' | 'stand'; facing: Facing; seconds: number }
-  | { kind: 'walk'; to: number };
+  { kind: 'sit' | 'stand'; facing: Facing; seconds: number } | { kind: 'walk'; toRate: number };
 
 /** ふだん座っている場所 */
 const HOME = 0.5;
@@ -25,15 +23,15 @@ const HOME = 0.5;
 const ROUTINE: readonly Act[] = [
   { kind: 'sit', facing: 'right', seconds: 8 },
   { kind: 'stand', facing: 'right', seconds: 1.5 },
-  { kind: 'walk', to: 0.85 },
+  { kind: 'walk', toRate: 0.85 },
   { kind: 'stand', facing: 'right', seconds: 4 },
   { kind: 'stand', facing: 'left', seconds: 2 },
-  { kind: 'walk', to: 0.1 },
+  { kind: 'walk', toRate: 0.1 },
   { kind: 'stand', facing: 'left', seconds: 2 },
   { kind: 'sit', facing: 'left', seconds: 20 },
   { kind: 'stand', facing: 'left', seconds: 1.5 },
   { kind: 'stand', facing: 'right', seconds: 1.5 },
-  { kind: 'walk', to: HOME },
+  { kind: 'walk', toRate: HOME },
   { kind: 'stand', facing: 'right', seconds: 1.5 },
   { kind: 'sit', facing: 'right', seconds: 12 },
 ];
@@ -50,7 +48,7 @@ export function dogPoseAt(t: number | null, time: TimeOfDay, ground: DogGround):
   const timeline = ROUTINE.map((act) => {
     const from = x;
     if (act.kind !== 'walk') return { act, from, seconds: act.seconds };
-    x = xAt(act.to);
+    x = xAt(act.toRate);
     return { act, from, seconds: Math.abs(x - from) / SPEED };
   });
   let elapsed = t % timeline.reduce((sum, { seconds }) => sum + seconds, 0);
@@ -61,7 +59,7 @@ export function dogPoseAt(t: number | null, time: TimeOfDay, ground: DogGround):
     }
     if (act.kind !== 'walk') return { kind: act.kind, x: from, facing: act.facing };
     const walked = Math.floor(elapsed * SPEED);
-    const right = xAt(act.to) > from;
+    const right = xAt(act.toRate) > from;
     return {
       kind: 'walk',
       x: right ? from + walked : from - walked,

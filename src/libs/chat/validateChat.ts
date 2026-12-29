@@ -29,8 +29,7 @@ export const truncateAssistantContent = (content: string): string =>
 export const CHAT_MAX_MESSAGES = 19;
 
 export type ChatValidationResult =
-  | { ok: true; value: { messages: ChatMessage[] } }
-  | { ok: false; error: string };
+  { ok: true; value: { messages: ChatMessage[] } } | { ok: false; error: string };
 
 /**
  * 未検証のリクエストボディを、チャットの履歴として検証する。

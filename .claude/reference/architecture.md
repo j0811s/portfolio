@@ -20,7 +20,7 @@ next-auth の `SessionProvider` はどこにも置いていない。クライア
 
 ## API レイヤー（Hono）
 
-カスタム API ルートは `src/app/api/[[...route]]/route.ts` の単一 Hono アプリにまとめられている。Hono は v5 で、Next.js の Route Handler（`GET`・`POST`）への接続には `@hono/vercel` の `handle` を使う（v5 でアダプターが `hono/vercel` から別パッケージに移った。中身は `app.fetch(req)` を呼ぶだけ。#126）。エンドポイント：
+カスタム API ルートは `src/app/api/[[...route]]/route.ts` の単一 Hono アプリにまとめられている。Hono は v5 で、Next.js の Route Handler（`GET`・`POST`）への接続は、`app.fetch(req)` を呼ぶだけの関数を `route.ts` に置く（アダプターの `@hono/vercel` も同じ処理だけなので使わない）。Next.js が第 2 引数で渡す context を Hono の `env` として受け取らないよう、`app.fetch` をそのまま export しない。エンドポイント：
 
 - `GET /api/blog` — ブログ一覧・検索（`getServerSession` による認証必須。未ログインはクエリの検証や microCMS への問い合わせより前に 401 `{ error: 'Unauthorized' }` を返す。検索語は本文も `content[contains]` で探すため、未ログインで呼べると一致した記事の有無や totalCount から本文を 1 文字ずつ推測できた。#102）。`limit`（1〜100）・`offset`（0 以上）は整数の表記（`0`、または 1〜9 の数字で始まる半角数字の並び）だけを受け付け、範囲外や `abc`・`1.5`・`1e2` などは microCMS に送らず 400 `{ error: 'Invalid query' }` を返す（microCMS に送ると 400 → `notFound()` で 404 になっていたため。#73）。未指定・空文字は microCMS の既定値に任せる
 - `GET /api/draft` — Next.js ドラフトモード有効化、`draft_key` Cookie をセット、`/blog/:id/preview/` にリダイレクト
@@ -345,7 +345,7 @@ Biome（`biome.json`）で lint とフォーマットを一元管理する。ESL
   - ほとんどのテストプロジェクトは `setup` に依存し、そのストレージ状態を使用する。
   - `guest` プロジェクトのみ認証状態なしで `auth/page.spec.ts` と `tests/e2e/guest/` 配下を実行する（`playwright.config.ts` の `GUEST_SPECS`。ログイン済みプロジェクトからは除外）。
   - テスト対象のサーバーは、毎回 `next build` した本番ビルドを e2e 専用ポート 3100 で `next start` する（`reuseExistingServer: false`）。開発サーバーは初回アクセス時のコンパイル待ちで `page.goto` がタイムアウトしやすいため使わない。`next dev` は `.next/dev` を使うので、開発サーバーを起動したままでも e2e を実行できる。
-  - e2e 用サーバーの環境変数で `NODE_ENV=production`（dotenv で読み込んだ `.env.local` の値が引き継がれるとビルドが失敗するため）、`RESEND_API_KEY` を空（モックが外れても本物のメールを送らない）、`ANTHROPIC_API_KEY` を空（`page.route` の差し替えが外れても本物の Claude API を呼ばない）、`GA_ID`・`GTM_ID` を空（本番のアナリティクスにテストのページビューを送らない。外部スクリプトで load が遅れるのも防ぐ）、`NEXTAUTH_URL` を 3100 に上書きする。
+  - e2e 用サーバーの環境変数で `NODE_ENV=production`（`process.loadEnvFile` で読み込んだ `.env.local` の値が引き継がれるとビルドが失敗するため）、`RESEND_API_KEY` を空（モックが外れても本物のメールを送らない）、`ANTHROPIC_API_KEY` を空（`page.route` の差し替えが外れても本物の Claude API を呼ばない）、`GA_ID`・`GTM_ID` を空（本番のアナリティクスにテストのページビューを送らない。外部スクリプトで load が遅れるのも防ぐ）、`NEXTAUTH_URL` を 3100 に上書きする。
   - `serviceWorkers: 'block'` を既定にしている。Service Worker がページを制御すると `page.route` のモックがすり抜け、実 API にリクエストが届くため（オフラインのテストのみ `test.use({ serviceWorkers: 'allow' })`）。
   - retries は使わない（不安定さを隠さない）。手元では失敗時に `trace: 'retain-on-failure'` でトレースを残す。CI（`CI` 環境変数があるとき）はトレースとスクリーンショットを取らず（公開リポジトリのため）、レポーターは `github`（PR の注釈）と `list`、`forbidOnly` で `test.only` の取り残しを失敗にする。
 - **Lighthouse**: `npm run lighthouse`（`playwright.lighthouse.config.ts`・`tests/lighthouse/scores.spec.ts`）。e2e のサーバー（本番ビルド + ポート 3100）とログイン（`auth.setup.ts`）を使い、主なページを既定のモバイル設定で 1 回ずつ測って表を出す。手元の `next start` の値で、Vercel 本番の値ではない。`npm run e2e` と CI には入らない。
