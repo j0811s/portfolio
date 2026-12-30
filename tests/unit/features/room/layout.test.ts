@@ -14,6 +14,7 @@ import {
   WINDOW_MARGIN,
 } from '@/src/features/room/libs/layout';
 import { furnitureAt } from '@/src/features/room/libs/roomController';
+import { roomScale } from '@/src/features/room/libs/roomScale';
 import { dogBox } from '@/src/features/room/renderer/dog';
 import { animatedParts } from '@/src/features/room/renderer/paint';
 
@@ -111,6 +112,7 @@ const issuesOf = (layout: RoomLayout): string[] => {
     if (win && overlaps(record, windowArea(win))) issues.push('レコードが窓に重なる');
   }
   const door = floor.find((f) => f.id === 'door');
+  if (door && win && overlaps(door, windowArea(win))) issues.push('ドアがカーテン・窓台に重なる');
   if (door && shelf && shelf.y <= door.y + DOOR_BODY_OFFSET)
     issues.push('本棚がドア本体より低くない');
   // 床の家具の前に立って ↑ を押すと、その家具を調べる
@@ -252,7 +254,38 @@ describe('layoutRoom', () => {
     expect(desktop.decor.floorLamp).not.toBeNull();
   });
 
-  it('縦に長い部屋では、窓を大きくし、壁の上に棚を足す', () => {
+  it.each([
+    [320, 568, 2],
+    [360, 740, 3],
+    [390, 664, 3],
+    [390, 844, 3],
+    [430, 932, 3],
+    [540, 900, 2],
+  ])(
+    '縦向きのスマホ（%i×%i）では、窓が縦長になりすぎず、余った高さで本棚とドアを高くし、時計を掛ける',
+    (cssW, cssH, dpr) => {
+      const { width, height } = roomScale(cssW, cssH - 64, dpr);
+      const layout = layoutRoom(width, height);
+      const low = layoutRoom(width, 160);
+      const win = byId(layout, 'window');
+      expect(win.height / win.width).toBeLessThan(1.2);
+      expect(byId(layout, 'shelf').height).toBeGreaterThan(byId(low, 'shelf').height);
+      const door = layout.furniture.find((f) => f.id === 'door');
+      if (door) expect(door.height).toBeGreaterThan(byId(low, 'door').height);
+      expect(layout.decor.clock).not.toBeNull();
+    }
+  );
+
+  it('広い部屋では、壁の高さが余っても窓台・ドア・本棚を高くしない', () => {
+    const layout = layoutRoom(480, 270);
+    const win = byId(layout, 'window');
+    expect(layout.floorY - (win.y + win.height)).toBe(60);
+    expect(win.height).toBe(116);
+    expect(byId(layout, 'door').height).toBe(71);
+    expect(byId(layout, 'shelf').height).toBe(56);
+  });
+
+  it('縦に長い部屋では、背の低い部屋より窓を大きくし、壁の上に棚を足す', () => {
     const tall = room(390, 844);
     const short = room(844, 390);
     expect(byId(tall, 'window').height).toBeGreaterThan(byId(short, 'window').height);
