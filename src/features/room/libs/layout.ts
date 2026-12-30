@@ -98,7 +98,7 @@ const SIZES = {
     bed: 74,
     plant: 14,
     windowMaxWidth: 110,
-    windowMaxHeight: 130,
+    maxExtraHeight: 0,
   },
   narrow: {
     marginLeft: 2,
@@ -112,8 +112,8 @@ const SIZES = {
     doorGap: 2,
     bed: 60,
     plant: 12,
-    windowMaxWidth: 70,
-    windowMaxHeight: 140,
+    windowMaxWidth: 50,
+    maxExtraHeight: 20,
   },
 } as const;
 
@@ -161,10 +161,11 @@ const DOG_REACH = { wide: 24, narrow: 14 } as const;
 /** ガーランドの高さ（天井の下からのずれ）と、窓・飾りを置ける上端（ガーランドの下） */
 const GARLAND_Y = 14;
 const DECOR_TOP = 30;
-/** 窓の下端（窓台）を床の上端からどれだけ上に置くか。下の家具（植物・本棚）に重ならない高さ */
-const WINDOW_SILL_GAP = 60;
+const MIN_WINDOW_SILL_GAP = 60;
 /** 窓の下限の高さ。これより低くしか掛けられない（背の低い横向きのスマホ）ときは、窓を掛けない */
 const WINDOW_MIN_HEIGHT = 16;
+const WIDE_WINDOW_MAX_HEIGHT = 130;
+const NARROW_WINDOW_MAX_HEIGHT_PER_WIDTH = 1.1;
 /** 窓の周り（カーテン・カーテンレール・窓台）が窓の外へはみ出す量。窓の絵を毎フレーム描き直す範囲 */
 export const WINDOW_MARGIN = { x: 20, top: 10, bottom: 10 } as const;
 
@@ -176,7 +177,6 @@ const clamp = (value: number, min: number, max: number): number =>
  *
  * 机を左の壁際（椅子は机の真ん中の手前）、ベッドを右の壁際に置き、本棚とドアを机の右に並べる。残りの床の上の壁に窓を掛け、
  * 床が空いていればレコードの台・植物・水槽を置く。狭い部屋ではベッドを縮めて詰め、それでも入らなければドアを付けない。
- * 縦に長い部屋（スマホの縦向き）では、窓を大きくし、上の壁に棚・ポスター・時計を足して壁が空かないようにする
  */
 export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
   const width = Math.max(1, Math.floor(widthDots));
@@ -225,7 +225,7 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
   const freeCenter = Math.round((freeLeft + freeRight) / 2);
 
   const windowWidth = narrow
-    ? clamp(Math.round(width * 0.32), 40, s.windowMaxWidth)
+    ? clamp(Math.round(width * 0.23), 36, s.windowMaxWidth)
     : Math.min(s.windowMaxWidth, Math.round(width * 0.17));
   // 広い部屋では、カーテンがドアの真上に掛からないよう右へ寄せる
   const windowX = clamp(
@@ -233,12 +233,13 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     narrow ? wallLeft + WINDOW_MARGIN.x : freeLeft + 2 + WINDOW_MARGIN.x,
     wallRight - WINDOW_MARGIN.x - windowWidth
   );
-  // 窓台は床から WINDOW_SILL_GAP 上、窓の上端はガーランドの下（DECOR_TOP）まで。入らなければ掛けない
-  const windowBottom = floorY - WINDOW_SILL_GAP;
+  const windowSpace = floorY - MIN_WINDOW_SILL_GAP - (wallTop + DECOR_TOP + WINDOW_MARGIN.top);
   const windowHeight = Math.min(
-    s.windowMaxHeight,
-    windowBottom - (wallTop + DECOR_TOP + WINDOW_MARGIN.top)
+    narrow ? Math.round(windowWidth * NARROW_WINDOW_MAX_HEIGHT_PER_WIDTH) : WIDE_WINDOW_MAX_HEIGHT,
+    windowSpace
   );
+  const extraHeight = clamp(windowSpace - windowHeight, 0, s.maxExtraHeight);
+  const windowBottom = floorY - MIN_WINDOW_SILL_GAP - extraHeight;
   const win: Rect | null =
     windowHeight >= WINDOW_MIN_HEIGHT
       ? { x: windowX, y: windowBottom - windowHeight, width: windowWidth, height: windowHeight }
@@ -255,10 +256,13 @@ export function layoutRoom(widthDots: number, heightDots: number): RoomLayout {
     action: 'pc',
     mount: 'floor',
   };
-  const doorHeight = Math.max(MIN_DOOR_HEIGHT, Math.min(s.doorHeight, backY - wallTop - DECOR_TOP));
+  const doorHeight = Math.max(
+    MIN_DOOR_HEIGHT,
+    Math.min(s.doorHeight + extraHeight, backY - wallTop - DECOR_TOP)
+  );
   const shelfHeight = hasDoor
-    ? Math.min(s.shelfHeight, doorHeight - DOOR_BODY_OFFSET - SHELF_BELOW_DOOR)
-    : s.shelfHeight;
+    ? Math.min(s.shelfHeight + extraHeight, doorHeight - DOOR_BODY_OFFSET - SHELF_BELOW_DOOR)
+    : s.shelfHeight + extraHeight;
   const furniture: Furniture[] = [
     desk,
     {
